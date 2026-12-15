@@ -5,12 +5,17 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use tauri::AppHandle;
 
+/// Hosted CustomSkinAPI shared by Mono players. Viewing shared skins needs no
+/// key; publishing uses the upload key configured in Settings. Set the URL to
+/// an empty string in settings.json to opt out, or point it at your own Worker.
+pub const DEFAULT_SKIN_API: &str = "https://mono-skin-api.skin-api.workers.dev";
+
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
-    /// Optional CustomSkinAPI root used for skins shared between Mono users.
+    /// CustomSkinAPI root used for skins shared between Mono users.
     pub skin_api: String,
-    /// Optional upload key for the skin server. Empty for public/read-only APIs.
+    /// Optional upload key for the skin server. Empty for read-only viewing.
     pub skin_api_key: String,
     /// Set after the first-run welcome card is dismissed.
     pub welcome_seen: bool,
@@ -19,7 +24,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            skin_api: String::new(),
+            skin_api: DEFAULT_SKIN_API.into(),
             skin_api_key: String::new(),
             welcome_seen: false,
         }
@@ -106,6 +111,10 @@ mod tests {
 
     #[test]
     fn normalizes_and_validates_the_skin_server() {
+        let defaults = super::Settings::default();
+        assert_eq!(defaults.skin_api, super::DEFAULT_SKIN_API);
+        assert!(defaults.skin_api_key.is_empty());
+
         let settings = Settings {
             skin_api: " https://skins.example.com/mono/ ".into(),
             skin_api_key: " secret ".into(),

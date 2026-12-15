@@ -196,9 +196,15 @@ Current builds are unsigned.
 Tauri's distribution guide:
 <https://v2.tauri.app/distribute/>.
 
-## 8. Deploy the skin server (optional)
+## 8. Skin server
 
-Local skins need no server. Shared skins need one endpoint that all players use.
+Local skins need no server. Mono defaults to the project-hosted Worker at
+`https://mono-skin-api.skin-api.workers.dev`; viewing shared skins requires no
+setup. Publishing from another PC needs the `MONO_KEY` upload key entered in
+**Settings → Skin sharing**. The upload key can overwrite any player's texture,
+so only share it with people you trust.
+
+To host your own server instead:
 
 ```bash
 cd services/skin-api
@@ -215,8 +221,12 @@ contract and `curl` checks are in [`services/skin-api/README.md`](../services/sk
 Notes:
 
 - The server is read-public and write-protected by `MONO_KEY`.
-- CustomSkinLoader is downloaded automatically on launch when **Bundle client
-  mod** is enabled and the instance uses a modded loader.
+- CustomSkinLoader is downloaded automatically on launch when **Skin support**
+  is enabled. Modded instances add it to their loader; vanilla instances launch
+  Fabric + CustomSkinLoader only for skins, keeping their mods and saves
+  untouched, and fall back to plain vanilla if unavailable.
+- The `Tukkoez/mono-launcher` Worker is `mono-skin-api` under the Cloudflare
+  account that owns KV namespace `cb7454d3e0ce47ec956640b4251dd386`.
 - Mojang/Microsoft skins are not provided by this service.
 - If the worker is deleted, already-uploaded skins stop resolving but local
   `LocalSkin` textures keep working.

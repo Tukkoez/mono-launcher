@@ -10,6 +10,8 @@ Mono (Settings)  ──PUT──▶  Worker + KV  ◀──GET──  CustomSkin
 ```
 
 Reads are public. Writes require `x-mono-key` when `MONO_KEY` is configured.
+The public Mono launcher points at the project-hosted deployment by default;
+follow this guide only if you want to run your own server or migrate it.
 
 ## Deploy
 
@@ -26,7 +28,9 @@ Reads are public. Writes require `x-mono-key` when `MONO_KEY` is configured.
    wrangler kv namespace create SKINS
    ```
 
-3. Edit `wrangler.toml` and replace `REPLACE_WITH_KV_NAMESPACE_ID`.
+3. Edit `wrangler.toml`. The repo already has the project-hosted Worker's KV
+   namespace id, so for your own deployment replace `id` with the namespace you
+   just created.
 
 4. Set an upload key. Use a long random value; this is the only thing stopping
    strangers from overwriting textures:
@@ -43,8 +47,9 @@ Reads are public. Writes require `x-mono-key` when `MONO_KEY` is configured.
 
    Wrangler prints a URL such as `https://mono-skin-api.your-name.workers.dev`.
 
-6. In Mono, open **Settings → Skin sharing** and paste the same URL and key.
-   Leave the key empty only if you intentionally run an open server.
+6. In Mono, open **Settings → Skin sharing**, replace the default URL with your
+   Worker URL, and paste the same key. Leave the key empty only for read-only
+   viewing or if you intentionally run an open server.
 
 7. On **Skins**, apply a texture and enable **Share with other Mono players**.
    Everyone using the same URL sees it in-game through CustomSkinLoader.

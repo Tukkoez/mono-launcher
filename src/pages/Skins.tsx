@@ -33,7 +33,7 @@ export function Skins({ c }: { c: Ctx }) {
   useEffect(() => {
     let alive = true;
     api.getSettings()
-      .then((s) => { if (alive) { setSkinApi(s.skinApi); setPublish(Boolean(s.skinApi)); } })
+      .then((s) => { if (alive) { setSkinApi(s.skinApi); setPublish(Boolean(s.skinApi && s.skinApiKey)); } })
       .catch(() => {});
     return () => { alive = false; };
   }, []);

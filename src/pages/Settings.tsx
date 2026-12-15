@@ -177,10 +177,10 @@ export function Settings({ c }: { c: Ctx }) {
                   spellCheck={false}
                 />
               </label>
-              <label className="field">Upload key (optional)
+              <label className="field">Upload key (needed to publish)
                 <input
                   type="password"
-                  placeholder="Leave empty for an open upload endpoint"
+                  placeholder="Leave empty to view shared skins only"
                   value={skinSettings.skinApiKey}
                   onChange={(e) => editSkin({ skinApiKey: e.target.value })}
                   autoComplete="off"
@@ -188,9 +188,10 @@ export function Settings({ c }: { c: Ctx }) {
                 />
               </label>
               <p className="muted small-text">
-                Everyone who uses the same server and has CustomSkinLoader installed sees each other's skins. Deploy the
-                free Cloudflare Worker in <code>services/skin-api</code>, then paste its URL here. Vanilla instances
-                keep their own skin handling.
+                Mono uses its hosted skin server by default, so every Mono player sees shared skins in-game on both
+                modded and vanilla instances. Publishing needs the upload key; leave it empty for read-only viewing.
+                To run your own server, deploy the Cloudflare Worker in <code>services/skin-api</code> and paste its
+                URL and key here.
               </p>
               <div className="save-bar">
                 <span className={skinDirty ? "save-state dirty" : "save-state"}>

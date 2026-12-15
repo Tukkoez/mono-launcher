@@ -27,8 +27,8 @@ Tauri 2 (Rust) · React · TypeScript · `skinview3d`
   setup, native extraction, asset indexing, classpath construction, live logs,
   stop/cancel, and clean process-tree shutdown.
 - **Skins that other Mono players can see.** Local textures are written into
-  CustomSkinLoader's `LocalSkin` folder on every launch. Point Mono at the
-  included skin API and publish your skin so other players on the same server see
+  CustomSkinLoader's `LocalSkin` folder on every launch. Mono's hosted skin
+  server is preconfigured, so publish your skin and other players using Mono see
   it in-game, even with a Mono Account. Works on both modded and vanilla instances.
 - **Mono Accounts done properly.** Local profiles need no password. Names are
   validated and player UUIDs match Java's offline-mode algorithm,
@@ -112,9 +112,17 @@ Local skins work immediately with no server:
 
 For skins that other players can see:
 
-1. Deploy the Cloudflare Worker in [`services/skin-api`](services/skin-api/).
-2. In **Settings → Skin sharing**, paste the worker URL and upload key.
-3. On **Skins**, enable **Share with other Mono players** before applying.
+1. Mono points at its hosted skin server by default. Viewing shared skins needs
+   no setup; to publish from a PC, paste the upload key in **Settings → Skin
+   sharing** (leave it empty for read-only viewing).
+2. On **Skins**, enable **Share with other Mono players** (on by default when an
+   upload key is set) before applying.
+3. Applying uploads the active account's skin and cape under its player name.
+
+The upload key can overwrite any player's texture on the shared server, so only
+share it with people you trust. To run your own server instead, deploy the
+Cloudflare Worker in [`services/skin-api`](services/skin-api/) and paste its URL
+and key into **Settings → Skin sharing**.
 
 Skin support works on both modded and vanilla instances. Everyone who wants to
 see shared skins needs CustomSkinLoader, so when an instance's **Skin support**
