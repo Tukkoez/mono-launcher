@@ -1244,7 +1244,7 @@ async fn launch_inner(
         ("version_type", "Mono".into()),
         ("natives_directory", natives_dir.to_string_lossy().to_string()),
         ("launcher_name", "Mono".into()),
-        ("launcher_version", "0.1.0".into()),
+        ("launcher_version", env!("CARGO_PKG_VERSION").into()),
         ("classpath", classpath),
         ("library_directory", shared.join("libraries").to_string_lossy().to_string()),
         ("classpath_separator", sep.into()),

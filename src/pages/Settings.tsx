@@ -200,7 +200,7 @@ export function Settings({ c }: { c: Ctx }) {
           </div>
           <div className="about-mark"><span>M</span><div><strong>MONO</strong><span>LAUNCHER</span></div></div>
           <dl className="about-list">
-            <div><dt>Version</dt><dd>0.1.0 · Preview</dd></div>
+            <div><dt>Version</dt><dd>0.2.0 · Preview</dd></div>
             <div><dt>Runtime</dt><dd>Tauri 2 · React 18</dd></div>
             <div><dt>Launching</dt><dd><span className="status-pill ok"><span className="status-dot" />Connected</span></dd></div>
           </dl>

@@ -186,7 +186,7 @@ function wireAssets(release) {
 async function initReleases() {
   if (!CONFIGURED) {
     const pill = $("#version-pill");
-    if (pill) pill.textContent = "0.1.0";
+    if (pill) pill.textContent = "0.2.0";
     return;
   }
   try {

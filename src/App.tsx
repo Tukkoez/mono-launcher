@@ -193,7 +193,7 @@ export default function App() {
                 <AnyIcon name={activeRunning ? "terminal" : "play"} size={15} />
               </button>
             </div>
-            <p className="side-version"><span className="status-dot" />v0.1.0{activeRunning ? " · game running" : ""}</p>
+            <p className="side-version"><span className="status-dot" />v0.2.0{activeRunning ? " · game running" : ""}</p>
           </div>
         </aside>
 
