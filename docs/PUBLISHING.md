@@ -229,7 +229,7 @@ Notes:
 - [ ] Website loads, the version pill and changelog show the new release.
 - [ ] Download buttons resolve to the right asset per platform.
 - [ ] Instances and skins survive replacing the previous build.
-- [ ] A fresh offline account can create an instance and launch.
+- [ ] A fresh Mono Account can create an instance and launch.
 - [ ] Importing an `.mrpack` pins the expected loader version.
 - [ ] If skin sharing is configured, a second account sees the uploaded skin.
 

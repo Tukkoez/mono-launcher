@@ -29,9 +29,10 @@ Tauri 2 (Rust) · React · TypeScript · `skinview3d`
 - **Skins that other Mono players can see.** Local textures are written into
   CustomSkinLoader's `LocalSkin` folder on every launch. Point Mono at the
   included skin API and publish your skin so other players on the same server see
-  it in-game, even with an offline account.
-- **Offline accounts done properly.** Names are validated and offline UUIDs match
-  Java's `UUID.nameUUIDFromBytes("OfflinePlayer:<name>")` algorithm.
+  it in-game, even with a Mono Account.
+- **Mono Accounts done properly.** Local profiles need no password. Names are
+  validated and player UUIDs match Java's offline-mode algorithm,
+  `UUID.nameUUIDFromBytes("OfflinePlayer:<name>")`.
 - **Small by design.** Networking, caching, hashing and filesystem work live in
   Rust. Downloads stream to `.part` files with incremental hashing. Heavy pages
   and the 3D skin viewer are lazy-loaded, and the UI keeps no large JSON in the
@@ -91,7 +92,7 @@ builds `.msi`/`.exe` on Windows, a universal `.dmg` on macOS, and
 Inside the root:
 
 ```
-accounts.json          offline accounts and cached profile textures
+accounts.json          Mono Accounts and cached profile textures
 settings.json          skin server URL/key, welcome state
 instances/<id>/        per-instance metadata and .minecraft
 shared/                Minecraft versions, libraries, assets, runtimes
@@ -144,8 +145,9 @@ docs/PUBLISHING.md    release + website checklist
 
 ## Limitations
 
-- **Offline accounts only.** Microsoft/Mojang sign-in is not implemented, so
-  official skins and capes are not available yet.
+- **Mono Accounts are local only.** Microsoft/Mojang sign-in is not implemented,
+  so official skins, capes, Realms and online-mode servers are not available yet.
+  Mono Accounts work on servers that allow offline mode.
 - **CurseForge is not connected.** Modrinth covers mods, packs, resource packs
   and shaders. A CurseForge API key would be needed.
 - **No silent auto-updater.** Settings checks GitHub Releases and opens the

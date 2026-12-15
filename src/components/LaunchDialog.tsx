@@ -136,7 +136,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       {(!active || !player) && (
         <div className="setup-hints">
           {!active && <p><strong>No instance yet.</strong> Create one and press Play to launch Minecraft.</p>}
-          {!player && <p><strong>No account.</strong> Add an offline profile in Accounts.</p>}
+          {!player && <p><strong>No account.</strong> Create a Mono Account in Accounts.</p>}
         </div>
       )}
     </Modal>

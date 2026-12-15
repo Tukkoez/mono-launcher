@@ -53,23 +53,23 @@ export function Accounts({ c }: { c: Ctx }) {
       <PageHeader
         kicker="Profiles"
         title="Accounts"
-        sub="The active account's name is used for skin and cape files and, later, for launching."
-        actions={<span className="tag">{c.accounts.accounts.length} {c.accounts.accounts.length === 1 ? "profile" : "profiles"}</span>}
+        sub="Mono Accounts are local player profiles for playing without a Microsoft login. The active account's name is used for skins, capes and launching."
+        actions={<span className="tag">{c.accounts.accounts.length} {c.accounts.accounts.length === 1 ? "account" : "accounts"}</span>}
       />
 
       <div className="accounts-layout">
         <form className="panel account-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <div className="panel-head">
             <div>
-              <h2>Add an offline profile</h2>
-              <p className="muted small-text">No password needed. The offline UUID is generated for you.</p>
+              <h2>Create a Mono Account</h2>
+              <p className="muted small-text">No password needed. Mono generates your player UUID from the name, just like vanilla offline mode.</p>
             </div>
             <span className="tag tinted"><span className="tag-dot" />Works now</span>
           </div>
           <div className="account-preview">
             <PlayerAvatar size="large" placeholder="none" />
             <div className="col">
-              <span className="tiny muted">Profile preview</span>
+              <span className="tiny muted">Account preview</span>
               <strong>{name.trim() || "Player name"}</strong>
               <span className="tiny muted">1–16 letters, digits or underscores</span>
             </div>
@@ -78,7 +78,7 @@ export function Accounts({ c }: { c: Ctx }) {
             <input value={name} maxLength={16} placeholder="Steve" onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} />
           </label>
           <button className="solid wide with-icon" disabled={adding || !name.trim()}>
-            <Icon name="plus" size={16} />{adding ? "Adding…" : "Add offline profile"}
+            <Icon name="plus" size={16} />{adding ? "Creating…" : "Create Mono Account"}
           </button>
         </form>
 
@@ -102,14 +102,14 @@ export function Accounts({ c }: { c: Ctx }) {
 
       <div className="section-head accounts-head">
         <div>
-          <h2>Your profiles</h2>
-          <p className="muted small-text">Click a profile to make it active.</p>
+          <h2>Your accounts</h2>
+          <p className="muted small-text">Click an account to make it active.</p>
         </div>
       </div>
 
       {c.accounts.accounts.length === 0 ? (
         <EmptyState icon="user" title="No accounts yet">
-          Add an offline profile above to start syncing skins and capes.
+          Create a Mono Account above to start syncing skins and capes.
         </EmptyState>
       ) : (
         <ul className="account-rows">
@@ -123,7 +123,7 @@ export function Accounts({ c }: { c: Ctx }) {
                     <span className="account-name">
                       <strong>{a.name}</strong>
                       {on && <span className="tag inv">Active</span>}
-                      <span className="tag">{a.kind}</span>
+                      <span className="tag">{a.kind === "offline" ? "Mono Account" : "Microsoft"}</span>
                     </span>
                     <span className="uuid" title={a.uuid}>{shortUuid(a.uuid)}</span>
                   </span>

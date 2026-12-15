@@ -140,7 +140,7 @@ export function Home({ c }: { c: Ctx }) {
       ) : (
         <div className="start-steps">
           <Step n="01" title="Create an instance" text="Name it, pick a Minecraft version and a loader." onClick={() => c.openCreateInstance()} />
-          <Step n="02" title="Add a player profile" text="Offline accounts work now; Microsoft sign-in is coming." onClick={() => c.navigate("Accounts")} />
+          <Step n="02" title="Add a Mono Account" text="Mono Accounts work now; Microsoft sign-in is coming." onClick={() => c.navigate("Accounts")} />
           <Step n="03" title="Style your character" text="Upload a skin and cape, then apply them to the instance." onClick={() => c.navigate("Skins")} />
         </div>
       )}

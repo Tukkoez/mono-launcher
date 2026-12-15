@@ -164,7 +164,7 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>Skin sharing</h2>
-              <p className="muted small-text">Make your skin and cape visible to other Mono players, even on offline accounts.</p>
+              <p className="muted small-text">Make your skin and cape visible to other Mono players, even on Mono Accounts.</p>
             </div>
           </div>
           {skinSettings ? (
