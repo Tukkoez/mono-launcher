@@ -9,6 +9,7 @@ const ASSET_EXT = {
   windows: [".msi", ".exe"],
   macos: [".dmg"],
   linux: [".AppImage", ".deb", ".rpm"],
+  arch: [".pkg.tar.zst"],
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -40,10 +41,11 @@ function detectPlatform() {
   const platform = (navigator.userAgentData && navigator.userAgentData.platform || navigator.platform || "").toLowerCase();
   if (ua.includes("windows") || platform.includes("win")) return "windows";
   if (ua.includes("mac") || platform.includes("mac")) return "macos";
+  if (ua.includes("cachyos") || ua.includes("arch linux")) return "arch";
   return "linux";
 }
 
-const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" };
+const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux", arch: "Arch / CachyOS" };
 const platform = detectPlatform();
 
 function markPlatform() {
@@ -51,7 +53,15 @@ function markPlatform() {
   const card = document.querySelector(`[data-platform="${platform}"]`);
   if (card) card.classList.add("detected");
   const link = card && card.querySelector(".platform-link");
-  if (link) link.textContent = platform === "windows" ? ".msi / .exe" : platform === "macos" ? ".dmg" : ".AppImage / .deb";
+  if (link) {
+    link.textContent = platform === "windows"
+      ? ".msi / .exe"
+      : platform === "macos"
+        ? ".dmg"
+        : platform === "arch"
+          ? ".pkg.tar.zst"
+          : ".AppImage / .deb / .rpm";
+  }
 }
 
 /* ---------- Links ---------- */

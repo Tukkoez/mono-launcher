@@ -7,7 +7,7 @@ Mono publishes in two independent tracks:
 
 | Track | What | Where |
 | --- | --- | --- |
-| Releases | `.msi`/`.exe`, `.dmg`, `.AppImage`/`.deb`/`.rpm` | GitHub Releases |
+| Releases | `.msi`/`.exe`, `.dmg`, `.AppImage`/`.deb`/`.rpm`, Arch/CachyOS `.pkg.tar.zst` | GitHub Releases |
 | Website | Welcome, downloads, changelog | GitHub Pages (`website/`) |
 
 Both are automated by GitHub Actions. A release is triggered by a version tag; the
@@ -124,10 +124,13 @@ git push origin v0.2.0
 
 The **Release** workflow (`.github/workflows/release.yml`) now:
 
-1. Builds on `ubuntu-22.04`, `windows-latest` and `macos-latest` in parallel.
-2. Produces Linux `.AppImage`/`.deb`/`.rpm`, Windows `.msi`/`.exe`, and a universal
-   macOS `.dmg` (`--target universal-apple-darwin`).
-3. Creates the GitHub Release `Mono Launcher v0.2.0` and uploads all bundles.
+1. Builds on `ubuntu-22.04`, `windows-latest`, `macos-latest` and an
+   `archlinux:base-devel` container in parallel.
+2. Produces Linux `.AppImage`/`.deb`/`.rpm`, Windows `.msi`/`.exe`, a universal
+   macOS `.dmg` (`--target universal-apple-darwin`), and an Arch/CachyOS
+   `.pkg.tar.zst` built with `makepkg` inside the Arch container.
+3. Creates the GitHub Release `Mono Launcher v0.2.0` and uploads all bundles
+   (the Arch job waits for the release to exist, then uploads its package).
 4. Compiles the launcher with `MONO_GITHUB_REPO=<owner>/<repo>` so
    **Settings → Check for updates** works in that build.
 
@@ -140,6 +143,12 @@ present, and edit the notes if the auto-generated body needs more detail.
 - **Linux:** the job installs `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`,
   `librsvg2-dev`, `patchelf` and `rpm`. If a dependency is renamed on a future
   runner image, update the apt step.
+- **Arch/CachyOS:** the job runs inside `archlinux:base-devel` with
+  `webkit2gtk-4.1`, `gtk3`, `librsvg`, `rust`, `nodejs`, `npm` and `github-cli`.
+  Tauri's `pacman` target creates the payload archive and `PKGBUILD`; the job
+  runs `makepkg --noconfirm` as a non-root user to produce the installable
+  `.pkg.tar.zst`, then uploads it once the release exists. If `makepkg` complains
+  about root ownership, make sure the workspace was chowned to the builder user.
 - **macOS universal:** both `aarch64-apple-darwin` and `x86_64-apple-darwin` must
   be installed; the workflow does this. A missing target fails the bundle step.
 - **Windows:** the runner needs no extra setup for MSI/NSIS.
@@ -191,7 +200,7 @@ Current builds are unsigned.
   Add `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
   `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID` secrets, then let `tauri-action`
   sign and notarize.
-- **Linux:** no signing is expected for AppImage/deb/rpm.
+- **Linux:** no per-package signing is expected for AppImage/deb/rpm/Arch `.pkg.tar.zst`.
 
 Tauri's distribution guide:
 <https://v2.tauri.app/distribute/>.
@@ -233,11 +242,12 @@ Notes:
 
 ## 9. Post-release checklist
 
-- [ ] Release page lists installers for all three platforms.
+- [ ] Release page lists installers for Windows, macOS and Linux, including the Arch/CachyOS `.pkg.tar.zst`.
 - [ ] `Mono Launcher vX.Y.Z` opens and the version matches the tag.
 - [ ] **Settings → Check for updates** says the build is current.
 - [ ] Website loads, the version pill and changelog show the new release.
-- [ ] Download buttons resolve to the right asset per platform.
+- [ ] Download buttons resolve to the right asset per platform (including Arch/CachyOS `.pkg.tar.zst`).
+- [ ] On CachyOS/Arch, `sudo pacman -U <package>.pkg.tar.zst` installs a launchable app with a desktop entry.
 - [ ] Instances and skins survive replacing the previous build.
 - [ ] A fresh Mono Account can create an instance and launch.
 - [ ] A password-protected Mono Account asks for its password when switching, launching and being removed.

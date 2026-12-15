@@ -6,9 +6,10 @@ Tauri 2 (Rust) · React · TypeScript · `skinview3d`
 
 [Website](website/) · [Publishing guide](docs/PUBLISHING.md) · [Skin server](services/skin-api/) · [Releases](https://github.com/Tukkoez/mono-launcher/releases)
 
-> **Status:** early public beta. Linux is the main development platform; Windows
-> and macOS installers are built by GitHub Actions. Expect rough edges, and back
-> up worlds before testing new modpacks.
+> **Status:** early public beta. Linux (including Arch/CachyOS) is the main
+> development platform; Windows, macOS and Arch/CachyOS installers are built by
+> GitHub Actions. Expect rough edges, and back up worlds before testing new
+> modpacks.
 
 ## What it does
 
@@ -67,6 +68,13 @@ sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
   build-essential curl wget file libssl-dev libayatana-appindicator3-dev
 ```
 
+Arch Linux / CachyOS:
+
+```bash
+sudo pacman -S --needed base-devel webkit2gtk-4.1 gtk3 librsvg curl wget \
+  file openssl rust nodejs npm
+```
+
 macOS: Xcode command line tools. Windows: Microsoft C++ Build Tools and
 WebView2 (installed by default on Windows 10/11). See the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for details.
@@ -91,8 +99,23 @@ npm run tauri build
 ```
 
 Bundles land in `src-tauri/target/release/bundle/`. The GitHub release workflow
-builds `.msi`/`.exe` on Windows, a universal `.dmg` on macOS, and
-`.AppImage`/`.deb`/`.rpm` on Linux.
+builds `.msi`/`.exe` on Windows, a universal `.dmg` on macOS,
+`.AppImage`/`.deb`/`.rpm` on Ubuntu, and a native Arch/CachyOS `.pkg.tar.zst`
+package on Arch Linux.
+
+To build and test the Arch/CachyOS package locally:
+
+```bash
+npm run tauri build -- --bundles pacman --ci
+cd src-tauri/target/release/bundle/pacman
+makepkg --noconfirm
+sudo pacman -U mono-launcher-bin-*.pkg.tar.zst
+```
+
+Tauri's `pacman` target prepares an AUR-style `PKGBUILD` plus payload archive;
+`makepkg` turns those into the installable `.pkg.tar.zst` that is attached to
+each release. On Arch-based systems prefer the native package over the AppImage
+so WebKit and system libraries stay in sync with your rolling release.
 
 ## Data locations
 

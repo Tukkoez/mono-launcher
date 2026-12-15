@@ -30,12 +30,23 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "shortDescription": "A monochrome Minecraft launcher that stays out of the way.",
+    "longDescription": "Mono Launcher is a monochrome Minecraft launcher with isolated instances, Modrinth modpacks, shared skins, password-locked Mono Accounts, friend world hosting and one-click Mono Boost.",
+    "publisher": "Tukkoez",
+    "homepage": "https://tukkoez.github.io/mono-launcher/",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "pacman": {
+        "pkgname": "mono-launcher-bin",
+        "maintainer": "Tukkoez <368219270+Tukkoez@users.noreply.github.com>",
+        "optdepends": ["xdg-utils: open links in your default browser"]
+      }
+    }
   }
 }

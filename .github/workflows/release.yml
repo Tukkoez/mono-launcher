@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - platform: ubuntu-22.04
-            args: ""
+            args: "--bundles deb,rpm,appimage"
           - platform: windows-latest
             args: ""
           - platform: macos-latest
@@ -69,6 +69,44 @@ jobs:
             **Windows** · `.msi` or `.exe`
             **macOS** · universal `.dmg` (Intel + Apple Silicon)
             **Linux** · `.AppImage`, `.deb` or `.rpm`
+            **Arch / CachyOS** · native `.pkg.tar.zst` (`sudo pacman -U …`)
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  arch:
+    name: archlinux
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed \
+            git nodejs npm rust webkit2gtk-4.1 gtk3 librsvg \
+            curl wget file openssl github-cli
+
+      - uses: actions/checkout@v4
+
+      - name: Build pacman payload and PKGBUILD
+        env:
+          MONO_GITHUB_REPO: ${{ github.repository }}
+        run: npm run tauri build -- --bundles pacman --ci
+
+      - name: Build and upload Arch/CachyOS package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          runuser -u builder -- bash -lc "cd '$GITHUB_WORKSPACE/src-tauri/target/release/bundle/pacman' && makepkg --noconfirm"
+          for attempt in $(seq 1 60); do
+            if gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+              gh release upload "${{ github.ref_name }}" src-tauri/target/release/bundle/pacman/*.pkg.tar.zst --repo "${{ github.repository }}" --clobber
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Timed out waiting for release ${{ github.ref_name }}" >&2
+          exit 1
