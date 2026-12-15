@@ -18,6 +18,15 @@ pub struct Instance {
     pub jvm_args: String,
     pub ram_mb: u32,
     pub bundle_client_mod: bool,
+    /// Install e4mc on launch so an opened LAN world gets a public address that
+    /// friends can join without extra setup. Vanilla instances get a Fabric
+    /// layer for it, just like skin support.
+    #[serde(default)]
+    pub friend_hosting: bool,
+    /// Set by the one-click performance profile (tuned JVM flags + Sodium and
+    /// friends). Vanilla instances launch with a Fabric layer while this is on.
+    #[serde(default)]
+    pub performance_profile: bool,
 }
 
 fn valid_name(name: &str) -> bool {
@@ -136,6 +145,8 @@ pub fn create_instance(
         jvm_args: "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=130".into(),
         ram_mb: 4096,
         bundle_client_mod: true,
+        friend_hosting: false,
+        performance_profile: false,
     };
     validate(&inst)?;
     let game = game_dir(&app, &inst.id)?;

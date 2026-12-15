@@ -3,7 +3,7 @@
 //! Everything here runs in Rust. The webview only receives progress, log lines and
 //! exit events, so a launch never holds the full asset/library manifest in JS memory.
 use crate::{
-    dedupe, fsutil, instances::Instance, modrinth,
+    boost, dedupe, fsutil, instances::Instance, modrinth,
     net::{self, Job},
     paths::{game_dir, instance_dir, root},
 };
@@ -1117,15 +1117,42 @@ async fn launch_inner(
         return Err("Launch cancelled.".into());
     }
 
-    // A vanilla instance with skin support launches Fabric solely to load
-    // CustomSkinLoader. If the jar could not be installed, it stays vanilla.
+    // Vanilla instances stay vanilla on disk, but Mono layers Fabric on top at
+    // launch when the instance needs mods: skin support, friend hosting, or the
+    // performance profile. Skin support alone falls back to plain vanilla if
+    // Fabric has no build for this Minecraft version.
     let mut launch_inst = inst.clone();
-    let vanilla_with_skins = inst.loader == "vanilla"
-        && inst.bundle_client_mod
-        && has_skin_mod(&game.join("mods")).await;
-    if vanilla_with_skins {
-        launch_inst.loader = "fabric".into();
-        launch_inst.loader_version.clear();
+    let mut fabric_fallback_ok = false;
+    if inst.loader == "vanilla" {
+        let skin_ok = inst.bundle_client_mod && has_skin_mod(&game.join("mods")).await;
+        if inst.friend_hosting {
+            progress(app, id, "Preparing friend hosting", 0, 1);
+            boost::ensure_friend_hosting(app, id, &inst.mc_version, "fabric").await?;
+        }
+        let needs_fabric = skin_ok || inst.friend_hosting || inst.performance_profile;
+        if needs_fabric {
+            launch_inst.loader = "fabric".into();
+            launch_inst.loader_version.clear();
+            // Only skin support is best-effort; explicit hosting/performance
+            // features should report a clear error instead of silently skipping.
+            fabric_fallback_ok = !inst.friend_hosting && !inst.performance_profile;
+        }
+    } else if inst.friend_hosting {
+        progress(app, id, "Preparing friend hosting", 0, 1);
+        boost::ensure_friend_hosting(app, id, &inst.mc_version, &inst.loader).await?;
+    }
+    if inst.friend_hosting {
+        let _ = app.emit(
+            "game-log",
+            LogLine {
+                instance_id: id.to_string(),
+                stream: "sys".into(),
+                line: "Friend hosting is ready: open your world in-game, press Esc, choose Open to LAN, then share the e4mc domain shown in chat. Friends can join from vanilla or modded Minecraft.".into(),
+            },
+        );
+    }
+    if is_stopping(app, id) {
+        return Err("Launch cancelled.".into());
     }
 
     progress(app, id, "Resolving version", 0, 1);
@@ -1134,12 +1161,24 @@ async fn launch_inner(
     let java = find_java(app, &inst, &shared, major).await?;
     let version_id = match resolve_version_id(app, &launch_inst, &shared, &java).await {
         Ok(id) => id,
-        Err(err) if vanilla_with_skins => {
+        Err(err) if fabric_fallback_ok => {
             // Fabric has no build for this Minecraft version, or the network is
             // down. Still start the game instead of failing the launch.
             eprintln!("Skin loader unavailable, launching vanilla instead: {err}");
             progress(app, id, "Skin support unavailable - launching vanilla", 0, 1);
             inst.mc_version.clone()
+        }
+        Err(err) if launch_inst.loader != inst.loader && inst.loader == "vanilla" => {
+            return Err(format!(
+                "Fabric is required for {}, but it could not start: {err}. Try another Minecraft version or turn the feature off in Settings.",
+                if inst.friend_hosting && inst.performance_profile {
+                    "friend hosting and the performance profile"
+                } else if inst.friend_hosting {
+                    "friend hosting"
+                } else {
+                    "the performance profile"
+                }
+            ));
         }
         Err(err) => return Err(err),
     };
@@ -1282,10 +1321,17 @@ pub async fn launch_game(
     instance_id: String,
     player_name: String,
     player_uuid: String,
+    player_password: Option<String>,
 ) -> Result<(), String> {
     if !valid_player_name(&player_name) {
         return Err("Select a valid account before launching".into());
     }
+    crate::accounts::verify_launch_credentials(
+        &app,
+        &player_name,
+        &player_uuid,
+        player_password.as_deref(),
+    )?;
     reserve(&app, &instance_id)?;
     let result = launch_inner(&app, &instance_id, player_name, player_uuid).await;
     if result.is_err() {

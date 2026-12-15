@@ -12,9 +12,19 @@ export interface Instance {
   jvmArgs: string;
   ramMb: number;
   bundleClientMod: boolean;
+  friendHosting: boolean;
+  performanceProfile: boolean;
 }
-export interface Account { id: string; name: string; kind: "offline" | "microsoft"; uuid: string }
+export interface Account { id: string; name: string; kind: "offline" | "microsoft"; uuid: string; hasPassword: boolean }
 export interface AccountStore { accounts: Account[]; active: string | null }
+
+export interface BoostResult {
+  instance: Instance;
+  effectiveLoader: Loader;
+  installed: string[];
+  skipped: string[];
+  jvmArgs: string;
+}
 
 export interface LauncherSettings {
   skinApi: string;
@@ -51,9 +61,17 @@ export const api = {
   deleteInstance: (id: string) => invoke<void>("delete_instance", { id }),
 
   listAccounts: () => invoke<AccountStore>("list_accounts"),
-  addOffline: (name: string) => invoke<AccountStore>("add_offline_account", { name }),
-  setActive: (id: string) => invoke<AccountStore>("set_active_account", { id }),
-  removeAccount: (id: string) => invoke<AccountStore>("remove_account", { id }),
+  addOffline: (name: string, password?: string) =>
+    invoke<AccountStore>("add_offline_account", { name, password: password || null }),
+  setActive: (id: string, password?: string) =>
+    invoke<AccountStore>("set_active_account", { id, password: password || null }),
+  removeAccount: (id: string, password?: string) =>
+    invoke<AccountStore>("remove_account", { id, password: password || null }),
+  changePassword: (id: string, currentPassword?: string, newPassword?: string) =>
+    invoke<AccountStore>("change_account_password", {
+      id, currentPassword: currentPassword || null, newPassword: newPassword || null,
+    }),
+  optimizeInstance: (instanceId: string) => invoke<BoostResult>("optimize_instance", { instanceId }),
 
   syncCsl: (instanceId: string, playerName: string, skin: number[] | null, cape: number[] | null) =>
     invoke<void>("sync_csl", { instanceId, playerName, skin, cape }),
@@ -89,8 +107,8 @@ export const api = {
   resolveModrinth: <T>(projectId: string, mc: string, loaders: string[], installed: string[]) =>
     invoke<T[]>("resolve_modrinth", { projectId, mc, loaders, installed }),
 
-  launchGame: (instanceId: string, playerName: string, playerUuid: string) =>
-    invoke<void>("launch_game", { instanceId, playerName, playerUuid }),
+  launchGame: (instanceId: string, playerName: string, playerUuid: string, playerPassword?: string) =>
+    invoke<void>("launch_game", { instanceId, playerName, playerUuid, playerPassword: playerPassword || null }),
   stopGame: (instanceId: string) => invoke<void>("stop_game", { instanceId }),
   runningInstances: () => invoke<string[]>("running_instances"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),

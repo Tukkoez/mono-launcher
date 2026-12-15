@@ -3,6 +3,7 @@ import type { GameSession } from "./game";
 
 export type Tab = "Home" | "Instances" | "Mods" | "Skins" | "Accounts" | "Settings";
 export type Theme = "dark" | "light";
+export type Accent = "green" | "aqua" | "violet" | "amber";
 
 export interface Ctx {
   instances: Instance[];
@@ -18,6 +19,8 @@ export interface Ctx {
   setTheme: (t: Theme) => void;
   accents: boolean;
   setAccents: (b: boolean) => void;
+  accent: Accent;
+  setAccent: (a: Accent) => void;
   openLaunch: (instanceId?: string) => void;
   createOpen: boolean;
   setCreateOpen: (open: boolean) => void;

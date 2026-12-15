@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Ctx } from "../lib/ctx";
 import { diagnose, lineLevel } from "../lib/game";
 import { loaderName } from "../lib/palette";
@@ -22,11 +22,37 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   const exit = g.exits[id];
   const consoleRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const [password, setPassword] = useState("");
+  const [launchErr, setLaunchErr] = useState<string | null>(null);
+  const needsPassword = Boolean(player?.hasPassword) && !running;
 
   useEffect(() => {
     const el = consoleRef.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [lines.length, open]);
+
+  useEffect(() => {
+    if (!open) {
+      setPassword("");
+      setLaunchErr(null);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setPassword("");
+    setLaunchErr(null);
+  }, [player?.id, active?.id]);
+
+  useEffect(() => {
+    if (!needsPassword) setLaunchErr(null);
+  }, [needsPassword]);
+
+  const doLaunch = async () => {
+    if (!active || !player || busy || (needsPassword && !password)) return;
+    setLaunchErr(null);
+    const err = await g.launch(active, player, needsPassword ? password : undefined);
+    if (err) setLaunchErr(err);
+  };
 
   const go = (tab: "Accounts" | "Settings") => {
     onClose();
@@ -64,8 +90,9 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             {running ? (
               <button className="solid danger with-icon" onClick={() => g.stop(id)}><AnyIcon name="stop" size={14} />Stop game</button>
             ) : (
-              <button className="solid with-icon" disabled={busy} onClick={() => active && player && g.launch(active, player)}>
-                <Icon name="play" size={14} />{busy ? "Preparing…" : "Launch game"}
+              <button className="solid with-icon" disabled={busy || (needsPassword && !password)} onClick={doLaunch}>
+                <AnyIcon name={needsPassword ? "lock" : "play"} size={14} />
+                {busy ? "Preparing…" : needsPassword ? "Unlock & launch" : "Launch game"}
               </button>
             )}
           </>
@@ -78,6 +105,53 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         <div className="summary-cell"><span className="summary-label">Memory</span><strong className="mono">{active ? gb(active.ramMb) : "—"}</strong></div>
         <div className="summary-cell"><span className="summary-label">Java</span><strong>{active?.javaPath ? "Custom" : "Automatic"}</strong></div>
       </div>
+
+      {active && (active.friendHosting || active.performanceProfile) && (
+        <div className="launch-features">
+          {active.performanceProfile && (
+            <span className="tag feature-tag"><AnyIcon name="bolt" size={12} />Mono Boost active</span>
+          )}
+          {active.friendHosting && (
+            <span className="tag feature-tag"><AnyIcon name="globe" size={12} />Friends can join</span>
+          )}
+        </div>
+      )}
+
+      {active && player && needsPassword && (
+        <div className="launch-unlock">
+          <div className="launch-unlock-head">
+            <span className="setting-icon"><AnyIcon name="lock" size={17} /></span>
+            <div className="col">
+              <strong>Protected Mono Account</strong>
+              <span className="muted tiny">Enter the password for {player.name} to launch. It is checked locally and never leaves this PC.</span>
+            </div>
+          </div>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); setLaunchErr(null); }}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void doLaunch(); } }}
+            placeholder={`Password for ${player.name}`}
+            aria-label="Mono Account password"
+            autoComplete="current-password"
+          />
+        </div>
+      )}
+
+      {launchErr && <p className="error launch-error" role="alert">{launchErr}</p>}
+
+      {active?.friendHosting && (
+        <div className="notice host-note">
+          <span className="notice-icon"><AnyIcon name="globe" size={18} /></span>
+          <div>
+            <strong>Host your world for friends</strong>
+            <p>
+              Launch, load a world, press <kbd>Esc</kbd> → <strong>Open to LAN</strong>, then share the e4mc domain shown in chat.
+              Friends can join from vanilla or modded Minecraft without installing anything extra.
+            </p>
+          </div>
+        </div>
+      )}
 
       {ready && (
         <div className="launch-status">

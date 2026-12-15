@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod accounts;
+mod boost;
 mod cache;
 mod content;
 mod csl;
@@ -43,7 +44,9 @@ fn main() {
             accounts::list_accounts,
             accounts::add_offline_account,
             accounts::set_active_account,
+            accounts::change_account_password,
             accounts::remove_account,
+            boost::optimize_instance,
             launch::launch_game,
             launch::stop_game,
             launch::running_instances,

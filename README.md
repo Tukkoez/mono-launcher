@@ -30,16 +30,29 @@ Tauri 2 (Rust) · React · TypeScript · `skinview3d`
   CustomSkinLoader's `LocalSkin` folder on every launch. Mono's hosted skin
   server is preconfigured, so publish your skin and other players using Mono see
   it in-game, even with a Mono Account. Works on both modded and vanilla instances.
-- **Mono Accounts done properly.** Local profiles need no password. Names are
-  validated and player UUIDs match Java's offline-mode algorithm,
-  `UUID.nameUUIDFromBytes("OfflinePlayer:<name>")`.
+- **Mono Accounts with optional passwords.** Local profiles work without a
+  password, or can be locked with an Argon2id-hashed password. Protected accounts
+  ask for their password when switching, launching, changing protection or being
+  removed. Names are validated and player UUIDs match Java's offline-mode
+  algorithm, `UUID.nameUUIDFromBytes("OfflinePlayer:<name>")`.
+- **Mono Boost performance profile.** One click installs a curated,
+  Sodium-compatible optimization stack from Modrinth for the instance's loader
+  and Minecraft version, then applies tuned G1GC JVM flags. Existing mods stay
+  untouched, and unsupported individual projects are skipped while the rest are
+  still applied.
+- **Host worlds for friends.** Turn on **Host worlds for friends** and Mono
+  installs e4mc automatically on launch (plus a Fabric layer on vanilla
+  instances). Load a world, press **Esc → Open to LAN**, and share the e4mc
+  domain shown in chat — friends can join from vanilla or modded Minecraft
+  without installing anything extra.
 - **Small by design.** Networking, caching, hashing and filesystem work live in
   Rust. Downloads stream to `.part` files with incremental hashing. Heavy pages
   and the 3D skin viewer are lazy-loaded, and the UI keeps no large JSON in the
   webview.
-- **Monochrome UI.** Dark and light themes, optional green accent, Minecraft
-  Ten/Five typography, a Minecraft news feed, an error boundary and keyboard
-  focus states.
+- **Monochrome UI, customizable.** Dark and light themes, four optional accent
+  palettes (Mono Green, Aqua, Violet, Amber) or strict monochrome, a custom
+  themed title bar with a quick theme switch, Minecraft Ten/Five typography, a
+  Minecraft news feed, an error boundary and keyboard focus states.
 
 ## Requirements
 
@@ -142,6 +155,35 @@ with the same skin server URL see each other's skins.
 > CustomSkinLoader is a third-party mod. Mono only downloads and configures it;
 > it is not bundled into the installer.
 
+## Mono Boost and friend world hosting
+
+Both features live on the active instance's **Settings** page.
+
+**Mono Boost** installs a loader-appropriate optimization stack and updates the
+instance's JVM arguments. It never bundles third-party jars in the installer;
+mods are resolved from Modrinth with their required dependencies, verified and
+recorded in the instance manifest like any other content.
+
+| Effective loader | Mods in the profile |
+| --- | --- |
+| Fabric / Quilt / Vanilla (Fabric layer) | Sodium, Lithium, FerriteCore, ImmediatelyFast, EntityCulling, Dynamic FPS, ModernFix, Noisium |
+| NeoForge | Sodium, Lithium, FerriteCore, ImmediatelyFast, EntityCulling, Dynamic FPS, ModernFix |
+| Forge | Embeddium, Radium, Saturn, FerriteCore, ImmediatelyFast, EntityCulling, ModernFix |
+
+The stack is built around Sodium-compatible rendering on every loader and
+leaves room for other mods you add. Projects without a build for the exact
+Minecraft version are skipped and reported; if none match, Mono leaves the JVM
+arguments unchanged and shows the error. The profile itself is a managed set of
+Modrinth mods plus tuned flags rather than a custom compiled jar, so it works
+with Sodium and other mods and can be refreshed as Modrinth builds update.
+
+**Host worlds for friends** uses [e4mc](https://modrinth.com/mod/e4mc), resolved
+from Modrinth on the first launch after enabling it (its required dependencies,
+such as Fabric API, are installed too). Vanilla instances launch with a Fabric
+layer while hosting or the performance profile is on, and keep their saves and
+mods untouched. If e4mc has no build for the exact Minecraft version and loader,
+the launch stops with a clear message instead of starting without hosting.
+
 ## Project layout
 
 ```
@@ -150,8 +192,10 @@ src/                  React UI (pages are lazy-loaded)
   components/         titlebar, dialogs, toasts, 3D preview, error boundary
 src-tauri/src/        Rust core
   launch.rs           Java, loader, assets, process lifecycle
+  boost.rs            Mono Boost performance profile + e4mc friend hosting
   content.rs          Modrinth installs and .mrpack import/export
   instances.rs        instance model, validation, isolation
+  accounts.rs         Mono Accounts, UUIDs and Argon2id password locks
   csl.rs              CustomSkinLoader local + shared sources
   skinshare.rs        upload to a CustomSkinAPI server
   net.rs              streamed verified downloads
@@ -166,7 +210,17 @@ docs/PUBLISHING.md    release + website checklist
 
 - **Mono Accounts are local only.** Microsoft/Mojang sign-in is not implemented,
   so official skins, capes, Realms and online-mode servers are not available yet.
-  Mono Accounts work on servers that allow offline mode.
+  Mono Accounts work on servers that allow offline mode. Passwords hash with
+  Argon2id and gate switching, launching, changing protection and removing an
+  account inside Mono; they are a local profile lock, not online authentication
+  and not disk encryption for instances or saves.
+- **Friend hosting depends on e4mc builds.** e4mc supports many Fabric, Quilt,
+  NeoForge and select Forge versions, but not every Minecraft version. The
+  launcher reports an unsupported combination before starting the game.
+- **Mono Boost needs Modrinth builds.** Projects unavailable for an exact
+  Minecraft version are skipped; the JVM flags are left alone if nothing can be
+  installed. Upstream mods and e4mc are third-party and not bundled in the
+  installer.
 - **CurseForge is not connected.** Modrinth covers mods, packs, resource packs
   and shaders. A CurseForge API key would be needed.
 - **No silent auto-updater.** Settings checks GitHub Releases and opens the

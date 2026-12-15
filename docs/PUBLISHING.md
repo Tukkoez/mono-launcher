@@ -240,7 +240,10 @@ Notes:
 - [ ] Download buttons resolve to the right asset per platform.
 - [ ] Instances and skins survive replacing the previous build.
 - [ ] A fresh Mono Account can create an instance and launch.
+- [ ] A password-protected Mono Account asks for its password when switching, launching and being removed.
 - [ ] Importing an `.mrpack` pins the expected loader version.
+- [ ] **Mono Boost** on a supported instance installs optimization mods and updates JVM arguments; an unsupported version reports a clear error.
+- [ ] **Host worlds for friends** shows the Open to LAN/e4mc instructions, or a clear unsupported-version error for versions without an e4mc build.
 - [ ] If skin sharing is configured, a second account sees the uploaded skin.
 
 ## 10. Troubleshooting

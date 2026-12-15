@@ -300,6 +300,8 @@ export function Instances({ c }: { c: Ctx }) {
                     <div className="inst-tags">
                       <span className="tag loader-tag" data-loader={i.loader}><span className="tag-dot" />{loaderName(i.loader)}</span>
                       <span className="tag">{i.bundleClientMod ? "Skin support" : "No skin support"}</span>
+                      {i.performanceProfile && <span className="tag boost-tag">Boost</span>}
+                      {i.friendHosting && <span className="tag host-tag">Friends</span>}
                     </div>
                   </div>
                 </div>

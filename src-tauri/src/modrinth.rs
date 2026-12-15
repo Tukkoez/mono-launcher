@@ -123,31 +123,29 @@ pub async fn modrinth_versions(
 }
 
 /// Resolve a project plus every required dependency (up to three levels deep).
-/// Returns full Modrinth version objects so the normal install command can
-/// download and verify each file without a second API round-trip.
-#[tauri::command]
-pub async fn resolve_modrinth(
-    project_id: String,
-    mc: String,
-    loaders: Option<Vec<String>>,
+/// Returns full Modrinth version objects so a caller can download and verify
+/// each file without a second API round-trip.
+pub async fn resolve_with_deps(
+    project_id: &str,
+    mc: &str,
+    loaders: &[String],
     installed: Option<Vec<String>>,
 ) -> Result<Vec<Value>, String> {
-    if !safe_project_id(&project_id) {
+    if !safe_project_id(project_id) {
         return Err("Invalid Modrinth project id".into());
     }
     if mc.trim().is_empty() {
         return Err("Select a Minecraft version first".into());
     }
     let loaders: Vec<String> = loaders
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|l| loader_name(&l).map(String::from))
+        .iter()
+        .filter_map(|l| loader_name(l).map(String::from))
         .filter(|l| l != "vanilla")
         .collect();
 
     let mut seen: HashSet<String> = installed.unwrap_or_default().into_iter().collect();
-    seen.remove(&project_id);
-    let mut queue = VecDeque::from([(project_id, 0usize, None::<String>)]);
+    seen.remove(project_id);
+    let mut queue = VecDeque::from([(project_id.to_string(), 0usize, None::<String>)]);
     let mut out: Vec<Value> = vec![];
 
     while let Some((pid, depth, wanted)) = queue.pop_front() {
@@ -155,7 +153,7 @@ pub async fn resolve_modrinth(
             continue;
         }
         seen.insert(pid.clone());
-        let versions = versions_for(&pid, Some(&mc), &loaders).await?;
+        let versions = versions_for(&pid, Some(mc), &loaders).await?;
         let chosen = wanted
             .as_deref()
             .and_then(|wanted| versions.iter().find(|v| v["id"].as_str() == Some(wanted)))
@@ -191,6 +189,17 @@ pub async fn resolve_modrinth(
         }
     }
     Ok(out)
+}
+
+/// Webview command wrapper around `resolve_with_deps`.
+#[tauri::command]
+pub async fn resolve_modrinth(
+    project_id: String,
+    mc: String,
+    loaders: Option<Vec<String>>,
+    installed: Option<Vec<String>>,
+) -> Result<Vec<Value>, String> {
+    resolve_with_deps(&project_id, &mc, &loaders.unwrap_or_default(), installed).await
 }
 
 /// Latest compatible version object for internal features such as the bundled

@@ -2,9 +2,13 @@
 .window { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); background: var(--bg); }
 .window > .app { height: auto; flex: 1; min-height: 0; }
 .titlebar { flex: none; display: flex; align-items: center; justify-content: space-between; height: 36px; padding-left: 14px; background: var(--surface); border-bottom: 1px solid var(--line); user-select: none; }
-.tb-title { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted-strong); }
-.tb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--play); }
-.tb-controls { display: flex; height: 100%; }
+.tb-title { display: flex; align-items: center; gap: 9px; min-width: 0; overflow: hidden; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted-strong); white-space: nowrap; }
+.tb-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--play); box-shadow: 0 0 8px var(--glow); }
+.tb-sep { opacity: .35; }
+.tb-page { overflow: hidden; color: var(--muted); font-weight: 500; text-overflow: ellipsis; }
+.tb-drag-fill { flex: 1; height: 100%; }
+.tb-controls { display: flex; flex: none; height: 100%; }
+.tb-controls button.tb-theme { width: 40px; }
 .tb-controls button { display: grid; place-items: center; width: 46px; height: 100%; border: 0; border-radius: 0; background: none; color: var(--muted); cursor: pointer; transition: background .12s, color .12s; }
 .tb-controls button:hover { background: var(--hover); color: var(--fg); }
 .tb-controls .tb-close:hover { background: var(--danger); color: var(--danger-ink); }
@@ -85,3 +89,47 @@
 
 /* Skin publishing toggle under the apply button */
 .apply-share { justify-content: space-between; width: 100%; margin-top: 10px; }
+
+/* Mono Accounts: optional password protection */
+.tag.lock-tag { border-color: var(--line-strong); color: var(--muted-strong); }
+.tag.lock-tag svg { flex: none; }
+.account-passwords .optional { margin-left: 4px; color: var(--muted); font-size: 10px; text-transform: lowercase; }
+.account-auth-id { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.account-auth-id .col { gap: 1px; }
+
+/* Launch dialog: account unlock, Mono Boost + friend hosting notes */
+.tag.boost-tag { border-color: var(--play); color: var(--play); }
+.tag.host-tag { border-color: var(--info); color: var(--info); }
+.launch-features { display: flex; flex-wrap: wrap; gap: 7px; }
+.launch-unlock { display: flex; flex-direction: column; gap: 10px; padding: 13px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-2); }
+.launch-unlock-head { display: flex; align-items: center; gap: 11px; }
+.launch-unlock-head .col { gap: 1px; }
+.launch-unlock input { width: 100%; }
+.launch-error { margin-top: 0; }
+.notice.host-note { border-left-color: var(--info); }
+.host-note kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); font-family: var(--mono); font-size: 11px; }
+
+/* Settings: accent palettes, friend hosting and Mono Boost */
+.accent-picker { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.accent-options { display: flex; flex-wrap: wrap; gap: 7px; }
+.accent-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-family: var(--mono); font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; }
+.accent-chip:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); color: var(--fg); }
+.accent-chip.on { border-color: var(--fg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.accent-swatch { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #25b45f; }
+.accent-chip[data-accent-choice="aqua"] .accent-swatch { background: #3cc6d6; }
+.accent-chip[data-accent-choice="violet"] .accent-swatch { background: #8f72ee; }
+.accent-chip[data-accent-choice="amber"] .accent-swatch { background: #e0a13d; }
+.setting-copy strong .tag { margin-left: 8px; vertical-align: middle; }
+.host-steps { display: flex; flex-wrap: wrap; gap: 8px; }
+.host-steps span { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted-strong); font-size: 11.5px; }
+.host-steps b { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--raised); color: var(--fg); font-family: var(--mono); font-size: 9px; }
+.boost-row { align-items: flex-start; }
+.boost-btn { flex: none; align-self: center; white-space: nowrap; }
+.boost-result { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-left: 2px solid var(--play); border-radius: 10px; background: var(--surface-2); }
+.boost-result strong { font-size: 13px; }
+.boost-active { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.boost-active .status-dot { color: var(--play); }
+@media (max-width: 760px) {
+  .boost-row { flex-wrap: wrap; }
+  .boost-btn { margin-left: 47px; }
+}

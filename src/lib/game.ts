@@ -12,7 +12,7 @@ export interface GameSession {
   progress: Record<string, LaunchProgress | undefined>;
   logs: Record<string, LogEntry[]>;
   exits: Record<string, number | null | undefined>;
-  launch: (inst: Instance, player: Account) => Promise<void>;
+  launch: (inst: Instance, player: Account, password?: string) => Promise<string | null>;
   stop: (id: string) => Promise<void>;
   clear: (id: string) => void;
 }
@@ -76,24 +76,26 @@ export function useGame(onError: (message: string) => void): GameSession {
     };
   }, [push]);
 
-  const launch = useCallback(async (inst: Instance, player: Account) => {
+  const launch = useCallback(async (inst: Instance, player: Account, password?: string) => {
     setBusy((b) => ({ ...b, [inst.id]: true }));
     setExits((x) => ({ ...x, [inst.id]: undefined }));
     setProgress((p) => ({ ...p, [inst.id]: { stage: "Starting", done: 0, total: 1 } }));
     push(inst.id, "sys", `Launching ${inst.name} (Minecraft ${inst.mcVersion}, ${inst.loader}) as ${player.name}…`);
     const startedAt = Date.now();
     try {
-      await api.launchGame(inst.id, player.name, player.uuid);
+      await api.launchGame(inst.id, player.name, player.uuid, password);
       // A very fast crash can emit game-exit before invoke resolves. Do not
       // flip the instance back to "running" in that case.
       const exited = (exitedAt.current[inst.id] ?? 0) >= startedAt;
       setRunning((r) => ({ ...r, [inst.id]: !exited }));
+      return null;
     } catch (e) {
       const message = errorText(e);
       push(inst.id, "sys", `Launch failed: ${message}`);
       setExits((x) => ({ ...x, [inst.id]: -1 }));
       onError(message);
       setProgress((p) => ({ ...p, [inst.id]: undefined }));
+      return message;
     } finally {
       setBusy((b) => ({ ...b, [inst.id]: false }));
     }

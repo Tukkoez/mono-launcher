@@ -3,6 +3,7 @@ import { gb } from "../lib/format";
 import { initials, loaderName } from "../lib/palette";
 import { instanceUsedAt } from "../lib/recent";
 import { NewsFeed } from "../components/NewsFeed";
+import { AnyIcon } from "../components/icons-extra";
 import { Icon, PageHeader } from "../components/ui";
 
 export function Home({ c }: { c: Ctx }) {
@@ -57,7 +58,9 @@ export function Home({ c }: { c: Ctx }) {
                 <span className="tag-dot" />{loaderName(active.loader)}
               </span>
               <span className="tag">{gb(active.ramMb)}</span>
-              {active.bundleClientMod && <span className="tag">Mono mod</span>}
+              {active.performanceProfile && <span className="tag boost-tag"><AnyIcon name="bolt" size={11} />Mono Boost</span>}
+              {active.friendHosting && <span className="tag host-tag"><AnyIcon name="globe" size={11} />Friends can join</span>}
+              {active.bundleClientMod && <span className="tag">Skins</span>}
               {player ? (
                 <span className="tag"><span className="tag-dot ok-dot" />{player.name}</span>
               ) : (
@@ -140,7 +143,7 @@ export function Home({ c }: { c: Ctx }) {
       ) : (
         <div className="start-steps">
           <Step n="01" title="Create an instance" text="Name it, pick a Minecraft version and a loader." onClick={() => c.openCreateInstance()} />
-          <Step n="02" title="Add a Mono Account" text="Mono Accounts work now; Microsoft sign-in is coming." onClick={() => c.navigate("Accounts")} />
+          <Step n="02" title="Add a Mono Account" text="Create a local profile, optionally protected with a password." onClick={() => c.navigate("Accounts")} />
           <Step n="03" title="Style your character" text="Upload a skin and cape, then apply them to the instance." onClick={() => c.navigate("Skins")} />
         </div>
       )}

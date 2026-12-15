@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mono Launcher — a quiet place to play</title>
-  <meta name="description" content="A monochrome Minecraft launcher with isolated instances, Modrinth modpacks, shared skins and a tiny Rust core. Windows, macOS and Linux." />
+  <meta name="description" content="A monochrome Minecraft launcher with isolated instances, Modrinth modpacks, shared skins, password-locked Mono Accounts, friend world hosting, one-click Mono Boost and a tiny Rust core. Windows, macOS and Linux." />
   <meta name="theme-color" content="#060606" />
   <meta property="og:title" content="Mono Launcher" />
-  <meta property="og:description" content="A monochrome Minecraft launcher with isolated instances, Modrinth modpacks and shared skins." />
+  <meta property="og:description" content="A monochrome Minecraft launcher with isolated instances, Modrinth modpacks, shared skins, friend world hosting and one-click performance tuning." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="style.css" />
@@ -45,8 +45,8 @@
         <h1>A quiet place<br />to play.</h1>
         <p class="lede">
           A monochrome Minecraft launcher that stays out of the way. Isolated instances,
-          Modrinth modpacks, skins your friends can actually see, and a Rust core that
-          keeps memory and disk use small.
+          Modrinth modpacks, skins your friends can actually see, friend world hosting,
+          one-click performance tuning, and a Rust core that keeps memory and disk use small.
         </p>
         <div class="hero-actions">
           <a class="btn btn-solid btn-lg" id="download-btn" href="#download">
@@ -130,15 +130,19 @@
         <span>Streamed downloads</span><span>·</span>
         <span>SHA-1 + SHA-512 checks</span><span>·</span>
         <span>CustomSkinLoader</span><span>·</span>
-        <span>Mono Accounts</span><span>·</span>
-        <span>Dark &amp; light themes</span><span>·</span>
+        <span>Password-locked Mono Accounts</span><span>·</span>
+        <span>Friend world hosting</span><span>·</span>
+        <span>Mono Boost</span><span>·</span>
+        <span>Theme + accent palettes</span><span>·</span>
         <span>Per-instance isolation</span><span>·</span>
         <span>Modrinth modpacks</span><span>·</span>
         <span>Streamed downloads</span><span>·</span>
         <span>SHA-1 + SHA-512 checks</span><span>·</span>
         <span>CustomSkinLoader</span><span>·</span>
-        <span>Mono Accounts</span><span>·</span>
-        <span>Dark &amp; light themes</span><span>·</span>
+        <span>Password-locked Mono Accounts</span><span>·</span>
+        <span>Friend world hosting</span><span>·</span>
+        <span>Mono Boost</span><span>·</span>
+        <span>Theme + accent palettes</span><span>·</span>
       </div>
     </div>
 
@@ -189,10 +193,24 @@
         </article>
         <article class="feature">
           <span class="feature-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M13 2 4.5 13H11l-1 9L19.5 10H13V2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </span>
+          <h3>Mono Boost performance profile</h3>
+          <p>One click installs a Sodium-compatible optimization stack for the instance's loader and tunes G1GC flags. Existing mods stay untouched, and unsupported versions get a clear summary.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </span>
+          <h3>Host worlds for friends</h3>
+          <p>Turn on friend hosting and Mono sets up e4mc automatically on launch. Open your world to LAN and share the domain in chat — friends join from vanilla or modded Minecraft without extra setup.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Built for the long session</h3>
-          <p>Dark and light monochrome themes, an optional green accent, Minecraft Ten/Five typography, a news feed and a console you can read.</p>
+          <p>Dark and light themes, four accent palettes or strict monochrome, a custom themed title bar, Minecraft Ten/Five typography, password-locked Mono Accounts, a news feed and a readable console.</p>
         </article>
       </div>
     </section>

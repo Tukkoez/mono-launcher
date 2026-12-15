@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
-import { api, type Instance, type LauncherSettings, type UpdateInfo } from "../lib/api";
-import type { Ctx } from "../lib/ctx";
+import { api, type BoostResult, type Instance, type LauncherSettings, type UpdateInfo } from "../lib/api";
+import type { Accent, Ctx } from "../lib/ctx";
 import { errorText, gb } from "../lib/format";
 import { LINKS } from "../lib/links";
 import { loaderName } from "../lib/palette";
 import { AnyIcon } from "../components/icons-extra";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader, Toggle } from "../components/ui";
+
+const ACCENTS: { id: Accent; label: string }[] = [
+  { id: "green", label: "Mono Green" },
+  { id: "aqua", label: "Aqua" },
+  { id: "violet", label: "Violet" },
+  { id: "amber", label: "Amber" },
+];
 
 export function Settings({ c }: { c: Ctx }) {
   const toast = useToast();
@@ -18,9 +25,12 @@ export function Settings({ c }: { c: Ctx }) {
   const [skinSaving, setSkinSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [boosting, setBoosting] = useState(false);
+  const [boostResult, setBoostResult] = useState<BoostResult | null>(null);
 
   useEffect(() => {
     setDraft(active);
+    setBoostResult(null);
   }, [active?.id]);
 
   useEffect(() => {
@@ -86,9 +96,27 @@ export function Settings({ c }: { c: Ctx }) {
       draft.ramMb !== active.ramMb ||
       draft.javaPath.trim() !== active.javaPath.trim() ||
       draft.jvmArgs !== active.jvmArgs ||
-      draft.bundleClientMod !== active.bundleClientMod
+      draft.bundleClientMod !== active.bundleClientMod ||
+      draft.friendHosting !== active.friendHosting ||
+      draft.performanceProfile !== active.performanceProfile
     )
   );
+
+  const boost = async () => {
+    if (!active || boosting) return;
+    setBoosting(true);
+    try {
+      const result = await api.optimizeInstance(active.id);
+      await c.refresh();
+      setDraft(result.instance);
+      setBoostResult(result);
+      toast("Mono Boost performance profile applied", "success");
+    } catch (e) {
+      toast(errorText(e), "error");
+    } finally {
+      setBoosting(false);
+    }
+  };
 
   const save = async () => {
     if (!draft) return;
@@ -137,10 +165,30 @@ export function Settings({ c }: { c: Ctx }) {
             <span className="setting-icon"><Icon name="sparkles" size={18} /></span>
             <div className="col setting-copy">
               <strong>Accent colors</strong>
-              <p className="muted small-text">Green launch actions and loader-tinted badges. Turn off for strict monochrome.</p>
+              <p className="muted small-text">Colored launch actions and loader-tinted badges. Pick a palette or turn off for strict monochrome.</p>
             </div>
             <Toggle checked={c.accents} onChange={c.setAccents} label="Toggle accent colors" />
           </div>
+
+          {c.accents && (
+            <div className="accent-picker">
+              <span className="muted tiny">Accent palette</span>
+              <div className="accent-options" role="group" aria-label="Accent palette">
+                {ACCENTS.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={c.accent === a.id ? "accent-chip on" : "accent-chip"}
+                    data-accent-choice={a.id}
+                    aria-pressed={c.accent === a.id}
+                    onClick={() => c.setAccent(a.id)}
+                  >
+                    <span className="accent-swatch" />{a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="panel about-panel">
@@ -331,6 +379,63 @@ export function Settings({ c }: { c: Ctx }) {
                 </div>
                 <Toggle checked={draft.bundleClientMod} onChange={(v) => edit({ bundleClientMod: v })} label="Toggle skin support" />
               </div>
+            </div>
+
+            <div className="setting-section">
+              <div className="setting-row">
+                <span className="setting-icon"><AnyIcon name="globe" size={18} /></span>
+                <div className="col setting-copy">
+                  <strong>Host worlds for friends</strong>
+                  <p className="muted small-text">Installs e4mc automatically on launch so your opened LAN world gets a public domain friends can join — they don't need any mods. Vanilla instances add a Fabric layer for it. If e4mc has no build for this exact Minecraft version or loader yet, Mono tells you before starting.</p>
+                </div>
+                <Toggle checked={draft.friendHosting} onChange={(v) => edit({ friendHosting: v })} label="Toggle friend world hosting" />
+              </div>
+              {draft.friendHosting && (
+                <div className="host-steps">
+                  <span><b>1</b>Launch and load a world</span>
+                  <span><b>2</b>Press Esc → Open to LAN</span>
+                  <span><b>3</b>Share the e4mc domain shown in chat</span>
+                </div>
+              )}
+            </div>
+
+            <div className="setting-section">
+              <div className="setting-row boost-row">
+                <span className="setting-icon"><AnyIcon name="bolt" size={18} /></span>
+                <div className="col setting-copy">
+                  <strong>
+                    Mono Boost performance profile
+                    {draft.performanceProfile && <span className="tag boost-tag"><span className="tag-dot ok-dot" />Active</span>}
+                  </strong>
+                  <p className="muted small-text">
+                    One click installs the best Sodium-compatible optimization stack for Minecraft {draft.mcVersion} on {active.loader === "vanilla" ? "Fabric (layered on vanilla)" : loaderName(active.loader)} and tunes G1GC flags for steadier frame times and faster loading. Existing mods stay untouched.
+                  </p>
+                </div>
+                <button
+                  className="solid with-icon boost-btn"
+                  onClick={boost}
+                  disabled={boosting || saving || dirty || Boolean(active && (c.game.running[active.id] || c.game.busy[active.id]))}
+                  title={dirty ? "Save or reset your changes first" : active && (c.game.running[active.id] || c.game.busy[active.id]) ? "Stop the game first" : undefined}
+                >
+                  <AnyIcon name={boosting ? "reset" : "bolt"} size={15} className={boosting ? "spin" : undefined} />
+                  {boosting ? "Optimizing…" : draft.performanceProfile ? "Refresh boost" : "Boost this instance"}
+                </button>
+              </div>
+              {boostResult ? (
+                <div className="boost-result" role="status">
+                  <strong>Installed for {draft.mcVersion}: {boostResult.installed.join(", ")}</strong>
+                  {boostResult.skipped.length > 0 && (
+                    <span className="muted small-text">No build for this version yet, skipped: {boostResult.skipped.join(", ")}</span>
+                  )}
+                  <span className="muted small-text">
+                    JVM arguments were tuned. Mono Boost mods stay compatible with Sodium and other mods you add; the next launch starts with the tuned flags{draft.loader === "vanilla" ? " and a Fabric layer for vanilla" : ""}.
+                  </span>
+                </div>
+              ) : draft.performanceProfile && (
+                <p className="muted small-text boost-active">
+                  <span className="status-dot" />Mono Boost is active for this instance. Refresh it to update mods or re-apply tuned JVM flags.
+                </p>
+              )}
             </div>
 
             {dirty && (

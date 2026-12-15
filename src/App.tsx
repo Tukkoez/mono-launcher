@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, type AccountStore, type Instance } from "./lib/api";
-import type { Ctx, Tab, Theme } from "./lib/ctx";
+import type { Accent, Ctx, Tab, Theme } from "./lib/ctx";
 import { errorText, pngDataUrl } from "./lib/format";
 import { useGame } from "./lib/game";
 import { markInstanceUsed } from "./lib/recent";
@@ -38,6 +38,10 @@ export default function App() {
   const [accounts, setAccounts] = useState<AccountStore>({ accounts: [], active: null });
   const [theme, setThemeState] = useState<Theme>((localStorage.getItem("theme") as Theme) ?? "dark");
   const [accents, setAccentsState] = useState(localStorage.getItem("accents") !== "off");
+  const [accent, setAccentState] = useState<Accent>(() => {
+    const saved = localStorage.getItem("accent");
+    return saved === "aqua" || saved === "violet" || saved === "amber" ? saved : "green";
+  });
   const [loading, setLoading] = useState(true);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -70,6 +74,7 @@ export default function App() {
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { document.documentElement.dataset.accents = accents ? "on" : "off"; }, [accents]);
+  useEffect(() => { document.documentElement.dataset.accent = accent; }, [accent]);
 
   useEffect(() => {
     if (!instances.length) {
@@ -95,6 +100,7 @@ export default function App() {
   };
   const setTheme = (t: Theme) => { localStorage.setItem("theme", t); setThemeState(t); };
   const setAccents = (on: boolean) => { localStorage.setItem("accents", on ? "on" : "off"); setAccentsState(on); };
+  const setAccent = (a: Accent) => { localStorage.setItem("accent", a); setAccentState(a); };
 
   const openLaunch = (instanceId?: string) => {
     if (instanceId) setActiveId(instanceId);
@@ -139,7 +145,7 @@ export default function App() {
   const ctx: Ctx = {
     instances, active, setActiveId, refresh, accounts, setAccounts,
     skinHeads, capeUrls, refreshSkins,
-    theme, setTheme, accents, setAccents,
+    theme, setTheme, accents, setAccents, accent, setAccent,
     openLaunch,
     createOpen, setCreateOpen, openCreateInstance,
     navigate: setTab,
@@ -149,7 +155,7 @@ export default function App() {
 
   return (
     <div className="window">
-      <TitleBar />
+      <TitleBar theme={theme} tab={tab} onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")} />
       <div className="app">
         <aside className="sidebar">
           <div className="brand">
