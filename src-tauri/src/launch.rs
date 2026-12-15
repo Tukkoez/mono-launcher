@@ -979,20 +979,32 @@ async fn has_skin_mod(mods: &Path) -> bool {
     false
 }
 
+/// Loader family used to run CustomSkinLoader. Vanilla instances get Fabric
+/// when skin support is enabled, so skins work without turning the instance
+/// into a content-modded pack or touching its mods and saves.
+fn skin_loader(inst: &Instance) -> &str {
+    if inst.loader == "vanilla" {
+        "fabric"
+    } else {
+        inst.loader.as_str()
+    }
+}
+
 /// Best-effort CustomSkinLoader install. Skins/capes are synced into the
 /// instance regardless; without the mod the game simply uses its own defaults.
 async fn ensure_skin_mod(app: &AppHandle, inst: &Instance, game: &Path) {
-    if !inst.bundle_client_mod || inst.loader == "vanilla" {
+    if !inst.bundle_client_mod {
         return;
     }
     let mods = game.join("mods");
     if has_skin_mod(&mods).await {
         return;
     }
-    let loaders: Vec<String> = if inst.loader == "quilt" {
+    let loader = skin_loader(inst);
+    let loaders: Vec<String> = if loader == "quilt" {
         vec!["quilt".into(), "fabric".into()]
     } else {
-        vec![inst.loader.clone()]
+        vec![loader.to_string()]
     };
     let Ok(Some(version)) = modrinth::latest_compatible("customskinloader", &inst.mc_version, &loaders).await else {
         return;
@@ -1105,11 +1117,32 @@ async fn launch_inner(
         return Err("Launch cancelled.".into());
     }
 
+    // A vanilla instance with skin support launches Fabric solely to load
+    // CustomSkinLoader. If the jar could not be installed, it stays vanilla.
+    let mut launch_inst = inst.clone();
+    let vanilla_with_skins = inst.loader == "vanilla"
+        && inst.bundle_client_mod
+        && has_skin_mod(&game.join("mods")).await;
+    if vanilla_with_skins {
+        launch_inst.loader = "fabric".into();
+        launch_inst.loader_version.clear();
+    }
+
     progress(app, id, "Resolving version", 0, 1);
     let vanilla = load_version(&shared, &inst.mc_version).await?;
     let major = vanilla["javaVersion"]["majorVersion"].as_u64().unwrap_or(8) as u32;
     let java = find_java(app, &inst, &shared, major).await?;
-    let version_id = resolve_version_id(app, &inst, &shared, &java).await?;
+    let version_id = match resolve_version_id(app, &launch_inst, &shared, &java).await {
+        Ok(id) => id,
+        Err(err) if vanilla_with_skins => {
+            // Fabric has no build for this Minecraft version, or the network is
+            // down. Still start the game instead of failing the launch.
+            eprintln!("Skin loader unavailable, launching vanilla instead: {err}");
+            progress(app, id, "Skin support unavailable - launching vanilla", 0, 1);
+            inst.mc_version.clone()
+        }
+        Err(err) => return Err(err),
+    };
     let v = load_version(&shared, &version_id).await?;
     if is_stopping(app, id) {
         return Err("Launch cancelled.".into());

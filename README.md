@@ -29,7 +29,7 @@ Tauri 2 (Rust) · React · TypeScript · `skinview3d`
 - **Skins that other Mono players can see.** Local textures are written into
   CustomSkinLoader's `LocalSkin` folder on every launch. Point Mono at the
   included skin API and publish your skin so other players on the same server see
-  it in-game, even with a Mono Account.
+  it in-game, even with a Mono Account. Works on both modded and vanilla instances.
 - **Mono Accounts done properly.** Local profiles need no password. Names are
   validated and player UUIDs match Java's offline-mode algorithm,
   `UUID.nameUUIDFromBytes("OfflinePlayer:<name>")`.
@@ -116,9 +116,20 @@ For skins that other players can see:
 2. In **Settings → Skin sharing**, paste the worker URL and upload key.
 3. On **Skins**, enable **Share with other Mono players** before applying.
 
-Everyone who wants to see shared skins needs CustomSkinLoader in the instance.
-Mono installs it automatically on launch when the instance's **Bundle client
-mod** setting is on and the loader is modded. Vanilla instances are untouched.
+Skin support works on both modded and vanilla instances. Everyone who wants to
+see shared skins needs CustomSkinLoader, so when an instance's **Skin support**
+setting is on Mono installs it automatically on launch:
+
+- **Modded instances** (Fabric, Quilt, Forge, NeoForge): CustomSkinLoader is
+  added to that loader.
+- **Vanilla instances**: Mono launches the game with Fabric plus CustomSkinLoader
+  only for skin support. The instance stays free of content mods and can still
+  join vanilla servers; if Fabric or CustomSkinLoader is unavailable for that
+  Minecraft version, Mono falls back to a plain vanilla launch.
+
+Plain vanilla clients outside Mono still cannot display custom skins — that is a
+Minecraft limitation. Players using Mono (or another CustomSkinLoader setup)
+with the same skin server URL see each other's skins.
 
 > CustomSkinLoader is a third-party mod. Mono only downloads and configures it;
 > it is not bundled into the installer.

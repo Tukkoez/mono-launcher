@@ -326,7 +326,7 @@ export function Settings({ c }: { c: Ctx }) {
                 <span className="setting-icon"><Icon name="sparkles" size={18} /></span>
                 <div className="col setting-copy">
                   <strong>Keep skins in this instance</strong>
-                  <p className="muted small-text">Installs CustomSkinLoader on the next modded launch so your skin and cape apply. Vanilla instances use their own skin handling.</p>
+                  <p className="muted small-text">Installs CustomSkinLoader on the next launch so your skin and cape apply, including shared Mono skins. Vanilla instances add Fabric with CustomSkinLoader automatically while keeping their mods and saves untouched.</p>
                 </div>
                 <Toggle checked={draft.bundleClientMod} onChange={(v) => edit({ bundleClientMod: v })} label="Toggle skin support" />
               </div>
