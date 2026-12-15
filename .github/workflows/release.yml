@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+            args: ""
+          - platform: windows-latest
+            args: ""
+          - platform: macos-latest
+            args: "--target universal-apple-darwin"
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            rpm
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Compile-time value used by Settings → Check for updates.
+          MONO_GITHUB_REPO: ${{ github.repository }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Mono Launcher v__VERSION__"
+          releaseBody: |
+            Mono Launcher v__VERSION__.
+
+            Download the installer for your platform below. Existing instances,
+            worlds and skins are kept when you replace the app.
+
+            **Windows** · `.msi` or `.exe`
+            **macOS** · universal `.dmg` (Intel + Apple Silicon)
+            **Linux** · `.AppImage`, `.deb` or `.rpm`
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

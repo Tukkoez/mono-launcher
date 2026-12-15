@@ -1,0 +1,165 @@
+# Mono Launcher
+
+A monochrome Minecraft launcher that stays out of the way.
+
+Tauri 2 (Rust) · React · TypeScript · `skinview3d`
+
+[Website](website/) · [Publishing guide](docs/PUBLISHING.md) · [Skin server](services/skin-api/) · [Releases](https://github.com/Tukkoez/mono-launcher/releases)
+
+> **Status:** early public beta. Linux is the main development platform; Windows
+> and macOS installers are built by GitHub Actions. Expect rough edges, and back
+> up worlds before testing new modpacks.
+
+## What it does
+
+- **Instances are truly isolated.** Each one lives in its own
+  `<data>/instances/<id>/.minecraft` folder with its own mods, configs, worlds,
+  resource packs, shaders, Java path, JVM args, RAM limit and download manifest.
+  Duplicate, export or delete one without touching the others.
+- **Modpacks keep their exact loader.** Import a Modrinth `.mrpack` (or a Mono
+  `.zip` backup), and Mono pins the pack's Minecraft version and Fabric, Quilt,
+  Forge or NeoForge build instead of silently upgrading it. Browse Modrinth packs
+  on the Mods page, choose a version, and get a new instance.
+- **Mods, resource packs and shaders from Modrinth.** Search, install with
+  dependency resolution, update and remove content per instance. Every file is
+  verified with SHA-1/SHA-512 before it is installed.
+- **A real launch pipeline.** Java discovery or managed runtime install, loader
+  setup, native extraction, asset indexing, classpath construction, live logs,
+  stop/cancel, and clean process-tree shutdown.
+- **Skins that other Mono players can see.** Local textures are written into
+  CustomSkinLoader's `LocalSkin` folder on every launch. Point Mono at the
+  included skin API and publish your skin so other players on the same server see
+  it in-game, even with an offline account.
+- **Offline accounts done properly.** Names are validated and offline UUIDs match
+  Java's `UUID.nameUUIDFromBytes("OfflinePlayer:<name>")` algorithm.
+- **Small by design.** Networking, caching, hashing and filesystem work live in
+  Rust. Downloads stream to `.part` files with incremental hashing. Heavy pages
+  and the 3D skin viewer are lazy-loaded, and the UI keeps no large JSON in the
+  webview.
+- **Monochrome UI.** Dark and light themes, optional green accent, Minecraft
+  Ten/Five typography, a Minecraft news feed, an error boundary and keyboard
+  focus states.
+
+## Requirements
+
+- Node.js 20+
+- Rust stable
+- Tauri 2 system dependencies
+
+Linux (Debian/Ubuntu):
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+  build-essential curl wget file libssl-dev libayatana-appindicator3-dev
+```
+
+macOS: Xcode command line tools. Windows: Microsoft C++ Build Tools and
+WebView2 (installed by default on Windows 10/11). See the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for details.
+
+## Develop
+
+```bash
+npm install
+npm run tauri dev
+```
+
+Frontend only (Vite, no Tauri commands available):
+
+```bash
+npm run dev
+```
+
+## Build installers
+
+```bash
+npm run tauri build
+```
+
+Bundles land in `src-tauri/target/release/bundle/`. The GitHub release workflow
+builds `.msi`/`.exe` on Windows, a universal `.dmg` on macOS, and
+`.AppImage`/`.deb`/`.rpm` on Linux.
+
+## Data locations
+
+| Platform | Root |
+| --- | --- |
+| Linux | `~/.local/share/app.mono.launcher` |
+| macOS | `~/Library/Application Support/app.mono.launcher` |
+| Windows | `%APPDATA%\app.mono.launcher` |
+
+Inside the root:
+
+```
+accounts.json          offline accounts and cached profile textures
+settings.json          skin server URL/key, welcome state
+instances/<id>/        per-instance metadata and .minecraft
+shared/                Minecraft versions, libraries, assets, runtimes
+cache/                 Modrinth/news metadata
+```
+
+The real library is never touched by tests; test fixtures use temporary folders.
+
+## Skin sharing
+
+Local skins work immediately with no server:
+
+1. Open **Skins**, choose a classic/slim texture and a cape.
+2. Apply it to the active instance.
+3. Mono writes `CustomSkinLoader/LocalSkin/{skins,capes}/<Player>.png` and keeps
+   `CustomSkinLoader.json` ordered as `LocalSkin` → shared Mono API → Mojang.
+
+For skins that other players can see:
+
+1. Deploy the Cloudflare Worker in [`services/skin-api`](services/skin-api/).
+2. In **Settings → Skin sharing**, paste the worker URL and upload key.
+3. On **Skins**, enable **Share with other Mono players** before applying.
+
+Everyone who wants to see shared skins needs CustomSkinLoader in the instance.
+Mono installs it automatically on launch when the instance's **Bundle client
+mod** setting is on and the loader is modded. Vanilla instances are untouched.
+
+> CustomSkinLoader is a third-party mod. Mono only downloads and configures it;
+> it is not bundled into the installer.
+
+## Project layout
+
+```
+src/                  React UI (pages are lazy-loaded)
+  lib/                typed command wrappers, launch state, formatting
+  components/         titlebar, dialogs, toasts, 3D preview, error boundary
+src-tauri/src/        Rust core
+  launch.rs           Java, loader, assets, process lifecycle
+  content.rs          Modrinth installs and .mrpack import/export
+  instances.rs        instance model, validation, isolation
+  csl.rs              CustomSkinLoader local + shared sources
+  skinshare.rs        upload to a CustomSkinAPI server
+  net.rs              streamed verified downloads
+  settings.rs         global launcher settings
+  updates.rs          GitHub Releases check
+website/              static landing page (GitHub Pages)
+services/skin-api/    Cloudflare Worker template
+docs/PUBLISHING.md    release + website checklist
+```
+
+## Limitations
+
+- **Offline accounts only.** Microsoft/Mojang sign-in is not implemented, so
+  official skins and capes are not available yet.
+- **CurseForge is not connected.** Modrinth covers mods, packs, resource packs
+  and shaders. A CurseForge API key would be needed.
+- **No silent auto-updater.** Settings checks GitHub Releases and opens the
+  release page. Replace the app manually; your instances stay in place.
+- **Builds are unsigned.** Windows SmartScreen and macOS Gatekeeper will warn
+  until signing/notarization certificates are configured.
+- **Cross-platform CI, Linux-first testing.** Windows and macOS builds are
+  produced on every release but receive less manual testing.
+
+## Publishing
+
+Everything needed to publish is in [`docs/PUBLISHING.md`](docs/PUBLISHING.md):
+creating the repository, replacing URL placeholders, tagging a release, enabling
+GitHub Pages, deploying the skin server and signing builds.
+
+Mono is not affiliated with Mojang or Microsoft. Minecraft is a trademark of
+Mojang AB.
