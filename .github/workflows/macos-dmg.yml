@@ -1,0 +1,50 @@
+name: macOS DMG
+
+# Manual fallback for when the release matrix cannot acquire a macos-latest
+# runner. Builds the universal .dmg and attaches it to an existing release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to attach the .dmg to"
+        required: true
+        default: "v0.2.0"
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - run: npm ci
+
+      - name: Build universal .dmg
+        env:
+          MONO_GITHUB_REPO: ${{ github.repository }}
+        run: npm run tauri build -- --target universal-apple-darwin
+
+      - name: Attach .dmg to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DMG=$(find src-tauri/target/universal-apple-darwin/release/bundle/dmg -name "*.dmg" | head -n 1)
+          test -n "$DMG"
+          gh release upload "${{ inputs.tag }}" "$DMG" --clobber
