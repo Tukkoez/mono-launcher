@@ -1,6 +1,7 @@
-//! Launcher profile texture cache. CustomSkinLoader still receives the real
-//! skin and cape for each instance; these copies give every account stable
-//! previews and avatars independent of instance folders and name collisions.
+//! Launcher profile texture cache. Mono stages these textures into each
+//! instance for the bundled Mono mod; the cached copies also give every account
+//! stable previews and avatars independent of instance folders and name
+//! collisions.
 use crate::{fsutil, paths::root};
 use std::fs;
 use std::path::PathBuf;

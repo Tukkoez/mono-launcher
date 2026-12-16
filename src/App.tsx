@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { api, type AccountStore, type Instance } from "./lib/api";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, type AccountStore, type FriendsView, type Instance, type LauncherSettings, type UpdateInfo } from "./lib/api";
 import type { Accent, Ctx, Tab, Theme } from "./lib/ctx";
 import { errorText, pngDataUrl } from "./lib/format";
 import { useGame } from "./lib/game";
 import { markInstanceUsed } from "./lib/recent";
 import { LaunchDialog } from "./components/LaunchDialog";
+import { IntroModal } from "./components/IntroModal";
 import { PlayerAvatar } from "./components/PlayerAvatar";
 import { TitleBar } from "./components/TitleBar";
 import { ResizeHandles } from "./components/ResizeHandles";
@@ -16,26 +17,35 @@ import type { IconName } from "./components/ui";
 // Each page is a separate chunk. The 3D skin viewer only loads when Skins is opened.
 const Home = lazy(() => import("./pages/Home").then((m) => ({ default: m.Home })));
 const Instances = lazy(() => import("./pages/Instances").then((m) => ({ default: m.Instances })));
-const Mods = lazy(() => import("./pages/Mods").then((m) => ({ default: m.Mods })));
 const Skins = lazy(() => import("./pages/Skins").then((m) => ({ default: m.Skins })));
+const Friends = lazy(() => import("./pages/Friends").then((m) => ({ default: m.Friends })));
 const Accounts = lazy(() => import("./pages/Accounts").then((m) => ({ default: m.Accounts })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 
 const TABS: { name: Tab; icon: IconName | ExtraIconName }[] = [
   { name: "Home", icon: "home" },
   { name: "Instances", icon: "box" },
-  { name: "Mods", icon: "puzzle" },
   { name: "Skins", icon: "shirt" },
+  { name: "Friends", icon: "users" },
   { name: "Accounts", icon: "user" },
   { name: "Settings", icon: "sliders" },
 ];
+
+const FRIEND_POLL_MS = 25_000;
 
 export default function App() {
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("Home");
   const [instances, setInstances] = useState<Instance[]>([]);
   const [activeId, setActiveIdState] = useState(localStorage.getItem("activeInstance") ?? "");
-  const [accounts, setAccounts] = useState<AccountStore>({ accounts: [], active: null });
+  const [accounts, setAccounts] = useState<AccountStore>({ accounts: [], active: null, legacy: [] });
+  const [friends, setFriends] = useState<FriendsView | null>(null);
+  const [hostedWorld, setHostedWorld] = useState<string | null>(null);
+  const [unread, setUnread] = useState<Record<string, number>>({});
+  const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
+  const [updateNotice, setUpdateNotice] = useState<UpdateInfo | null>(null);
+  const [settings, setSettings] = useState<LauncherSettings | null>(null);
+  const [introOpen, setIntroOpen] = useState(false);
   const [theme, setThemeState] = useState<Theme>((localStorage.getItem("theme") as Theme) ?? "dark");
   const [accents, setAccentsState] = useState(localStorage.getItem("accents") !== "off");
   const [accent, setAccentState] = useState<Accent>(() => {
@@ -59,10 +69,18 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const [list, store] = await Promise.all([api.listInstances(), api.listAccounts()]);
+        const [list, store, loadedSettings] = await Promise.all([
+          api.listInstances(),
+          api.listAccounts(),
+          api.getSettings().catch(() => null),
+        ]);
         if (cancelled) return;
         setInstances(list);
         setAccounts(store);
+        if (loadedSettings) {
+          setSettings(loadedSettings);
+          if (!loadedSettings.welcomeSeen) setIntroOpen(true);
+        }
       } catch (e) {
         if (!cancelled) toast(errorText(e), "error");
       } finally {
@@ -116,6 +134,96 @@ export default function App() {
   const active = instances.find((i) => i.id === activeId) ?? instances[0];
   const player = accounts.accounts.find((a) => a.id === accounts.active);
   const activeRunning = Boolean(active && game.running[active.id]);
+  const signedInId = player?.signedIn ? player.id : null;
+
+  // Friends, presence and the shared world address are synced through the
+  // hosted Mono Account. Polling every 25s also acts as the online heartbeat
+  // (the service shows a friend online for 90s after their last request).
+  useEffect(() => {
+    if (!signedInId) {
+      setFriends(null);
+      setHostedWorld(null);
+      setUnread({});
+      return;
+    }
+    let cancelled = false;
+    let first = true;
+    const sync = async () => {
+      try {
+        const [view, world, counts] = await Promise.all([
+          api.listFriends(),
+          api.getFriendPresence(),
+          api.unreadMessages().catch(() => null),
+        ]);
+        if (cancelled) return;
+        setFriends(view);
+        setHostedWorld(world);
+        if (counts) setUnread(counts.counts);
+      } catch (e) {
+        if (!cancelled && first) toast(errorText(e), "error");
+      } finally {
+        first = false;
+      }
+    };
+    void sync();
+    const timer = window.setInterval(sync, FRIEND_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [signedInId, toast]);
+
+  const refreshFriends = useCallback(async () => {
+    if (!signedInId) return;
+    const [view, world] = await Promise.all([api.listFriends(), api.getFriendPresence()]);
+    setFriends(view);
+    setHostedWorld(world);
+  }, [signedInId]);
+
+  const refreshUnread = useCallback(async () => {
+    if (!signedInId) return;
+    try {
+      const view = await api.unreadMessages();
+      setUnread(view.counts);
+    } catch {
+      /* presence polling retries later */
+    }
+  }, [signedInId]);
+
+  // Detect a new signed release once per app start and nudge the user to
+  // Settings, where the Tauri updater verifies and installs it in place.
+  useEffect(() => {
+    if (loading) return;
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const info = await api.checkUpdate();
+        if (!alive || !info.available) return;
+        setUpdateNotice(info);
+        toast(`Mono ${info.latest} is available — open Settings to install it.`, "info");
+      } catch {
+        /* offline or no release yet */
+      }
+    }, 2500);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [loading, toast]);
+
+  const openIntro = useCallback(() => setIntroOpen(true), []);
+
+  const closeIntro = useCallback(async () => {
+    setIntroOpen(false);
+    if (!settings || settings.welcomeSeen) return;
+    const next = { ...settings, welcomeSeen: true };
+    setSettings(next);
+    try {
+      await api.saveSettings(next);
+    } catch (e) {
+      toast(errorText(e), "error");
+    }
+  }, [settings, toast]);
 
   useEffect(() => {
     if (!accounts.accounts.length) {
@@ -142,16 +250,23 @@ export default function App() {
 
   const refreshSkins = useCallback(() => setSkinRev((v) => v + 1), []);
 
-  const ctx: Ctx = {
+  const ctx: Ctx = useMemo(() => ({
     instances, active, setActiveId, refresh, accounts, setAccounts,
     skinHeads, capeUrls, refreshSkins,
+    friends, setFriends, refreshFriends, hostedWorld,
+    unread, refreshUnread, pendingJoinCode, setPendingJoinCode,
+    openIntro,
     theme, setTheme, accents, setAccents, accent, setAccent,
     openLaunch,
     createOpen, setCreateOpen, openCreateInstance,
     navigate: setTab,
     loading,
     game,
-  };
+  }), [
+    instances, active, refresh, accounts, skinHeads, capeUrls, refreshSkins,
+    friends, refreshFriends, hostedWorld, unread, refreshUnread, pendingJoinCode,
+    openIntro, theme, accents, accent, loading, createOpen, game,
+  ]);
 
   return (
     <div className="window">
@@ -166,11 +281,16 @@ export default function App() {
           <nav className="nav-list" aria-label="Main navigation">
             {TABS.map((t) => {
               const on = t.name === tab;
+              const unreadTotal = Object.values(unread).reduce((sum, n) => sum + n, 0);
+              const badge = t.name === "Friends"
+                ? (friends ? friends.incoming.length + friends.friends.filter((f) => f.hosting && f.world).length : 0) + unreadTotal
+                : 0;
               return (
                 <button key={t.name} className={on ? "tab on" : "tab"} onClick={() => setTab(t.name)}
                   aria-current={on ? "page" : undefined} aria-label={t.name} title={t.name}>
                   <AnyIcon name={t.icon} />
                   <span className="tab-label">{t.name}</span>
+                  {badge > 0 && t.name !== tab && <span className="tab-badge" aria-label={`${badge} friend updates`}>{badge}</span>}
                   {on && <span className="tab-mark" />}
                 </button>
               );
@@ -193,7 +313,12 @@ export default function App() {
                 <AnyIcon name={activeRunning ? "terminal" : "play"} size={15} />
               </button>
             </div>
-            <p className="side-version"><span className="status-dot" />v0.2.0{activeRunning ? " · game running" : ""}</p>
+            <p className="side-version"><span className="status-dot" />v0.3.0 Beta{activeRunning ? " · game running" : ""}</p>
+            {updateNotice && (
+              <button type="button" className="side-update" onClick={() => setTab("Settings")}>
+                <AnyIcon name="download" size={12} />Mono {updateNotice.latest} available
+              </button>
+            )}
           </div>
         </aside>
 
@@ -203,8 +328,8 @@ export default function App() {
               <Suspense fallback={<PageFallback />}>
                 {tab === "Home" && <Home c={ctx} />}
                 {tab === "Instances" && <Instances c={ctx} />}
-                {tab === "Mods" && <Mods c={ctx} />}
                 {tab === "Skins" && <Skins c={ctx} />}
+                {tab === "Friends" && <Friends c={ctx} />}
                 {tab === "Accounts" && <Accounts c={ctx} />}
                 {tab === "Settings" && <Settings c={ctx} />}
               </Suspense>
@@ -214,6 +339,7 @@ export default function App() {
 
         <LaunchDialog c={ctx} open={launchOpen} onClose={() => setLaunchOpen(false)} />
       </div>
+      <IntroModal open={introOpen} onClose={closeIntro} />
       <ResizeHandles />
     </div>
   );

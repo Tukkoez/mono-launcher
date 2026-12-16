@@ -15,8 +15,48 @@ export interface Instance {
   friendHosting: boolean;
   performanceProfile: boolean;
 }
-export interface Account { id: string; name: string; kind: "offline" | "microsoft"; uuid: string; hasPassword: boolean }
-export interface AccountStore { accounts: Account[]; active: string | null }
+export interface Account {
+  id: string;
+  name: string;
+  kind: "mono" | "microsoft";
+  uuid: string;
+  /** True when this account has an unlocked in-memory session for this app run. */
+  signedIn: boolean;
+}
+export interface LegacyAccount { id: string; name: string; uuid: string }
+export interface AccountStore { accounts: Account[]; active: string | null; legacy: LegacyAccount[] }
+
+export interface Friend {
+  id: string;
+  username: string;
+  uuid: string;
+  online: boolean;
+  hosting: boolean;
+  world: string | null;
+  lastSeen: string;
+}
+export interface FriendRequest { id: string; username: string; uuid: string; createdAt: string }
+export interface FriendsView { friends: Friend[]; incoming: FriendRequest[]; outgoing: FriendRequest[] }
+export interface ChatMessage {
+  id: string;
+  from: string;
+  to: string;
+  kind: "text" | "voice";
+  body: string;
+  durationMs: number;
+  createdAt: number;
+  read: boolean;
+}
+export interface MessagesView { messages: ChatMessage[] }
+export interface UnreadView { counts: Record<string, number>; total: number }
+export interface WorldStatus {
+  hosting: boolean;
+  code: string | null;
+  joining: boolean;
+  licensed: boolean;
+  error: string | null;
+}
+export interface UpdateProgress { stage: "downloading" | "installing" | "installed"; downloaded: number; total: number }
 
 export interface BoostResult {
   instance: Instance;
@@ -39,18 +79,9 @@ export interface UpdateInfo {
   url: string;
   notes: string;
   publishedAt: string;
+  /** True when this installation can download and install the update in-app. */
+  selfUpdate: boolean;
 }
-
-export type ContentKind = "mod" | "resourcepack" | "shader";
-export interface InstalledEntry {
-  kind: ContentKind;
-  projectId: string;
-  versionId: string;
-  filename: string;
-  sha1: string;
-  sha512: string;
-}
-export type InstallResult = "installed" | "updated" | "skipped";
 
 export const api = {
   listInstances: () => invoke<Instance[]>("list_instances"),
@@ -61,16 +92,40 @@ export const api = {
   deleteInstance: (id: string) => invoke<void>("delete_instance", { id }),
 
   listAccounts: () => invoke<AccountStore>("list_accounts"),
-  addOffline: (name: string, password?: string) =>
-    invoke<AccountStore>("add_offline_account", { name, password: password || null }),
-  setActive: (id: string, password?: string) =>
-    invoke<AccountStore>("set_active_account", { id, password: password || null }),
-  removeAccount: (id: string, password?: string) =>
-    invoke<AccountStore>("remove_account", { id, password: password || null }),
-  changePassword: (id: string, currentPassword?: string, newPassword?: string) =>
-    invoke<AccountStore>("change_account_password", {
-      id, currentPassword: currentPassword || null, newPassword: newPassword || null,
-    }),
+  registerAccount: (username: string, password: string) =>
+    invoke<AccountStore>("register_account", { username, password }),
+  loginAccount: (username: string, password: string) =>
+    invoke<AccountStore>("login_account", { username, password }),
+  setActive: (id: string, password: string) =>
+    invoke<AccountStore>("set_active_account", { id, password }),
+  logoutAccount: (id: string) => invoke<AccountStore>("logout_account", { id }),
+  removeAccount: (id: string) => invoke<AccountStore>("remove_account", { id }),
+  changePassword: (id: string, currentPassword: string, newPassword: string) =>
+    invoke<AccountStore>("change_account_password", { id, currentPassword, newPassword }),
+  googleSignIn: () => invoke<AccountStore>("google_sign_in"),
+
+  listFriends: () => invoke<FriendsView>("list_friends"),
+  requestFriend: (username: string) => invoke<FriendsView>("request_friend", { username }),
+  acceptFriend: (id: string) => invoke<FriendsView>("accept_friend", { id }),
+  declineFriend: (id: string) => invoke<FriendsView>("decline_friend", { id }),
+  removeFriend: (id: string) => invoke<FriendsView>("remove_friend", { id }),
+  getFriendPresence: () => invoke<string | null>("get_friend_presence"),
+  setFriendPresence: (world: string | null) =>
+    invoke<string | null>("set_friend_presence", { world }),
+  listMessages: (friendId: string, after = 0) =>
+    invoke<MessagesView>("list_messages", { friendId, after }),
+  sendMessage: (friendId: string, kind: "text" | "voice", body: string, durationMs = 0) =>
+    invoke<ChatMessage>("send_message", { friendId, kind, body, durationMs }),
+  markMessagesRead: (friendId: string) =>
+    invoke<void>("mark_messages_read", { friendId }),
+  unreadMessages: () => invoke<UnreadView>("unread_messages"),
+
+  worldStatus: (instanceId: string) => invoke<WorldStatus>("world_status", { instanceId }),
+  hostWorld: (instanceId: string) => invoke<WorldStatus>("host_world", { instanceId }),
+  joinWorld: (instanceId: string, code: string) =>
+    invoke<WorldStatus>("join_world", { instanceId, code }),
+  stopWorld: (instanceId: string) => invoke<WorldStatus>("stop_world", { instanceId }),
+
   optimizeInstance: (instanceId: string) => invoke<BoostResult>("optimize_instance", { instanceId }),
 
   syncCsl: (instanceId: string, playerName: string, skin: number[] | null, cape: number[] | null) =>
@@ -89,41 +144,21 @@ export const api = {
   shareSkin: (playerName: string, playerUuid: string) =>
     invoke<{ url: string }>("share_skin", { playerName, playerUuid }),
   checkUpdate: () => invoke<UpdateInfo>("check_update"),
-
-  checkDownload: (instanceId: string, kind: string, projectId: string, versionId: string, sha512?: string) =>
-    invoke<{ status: "skip" | "swap" | "download"; filename?: string }>("check_download", {
-      instanceId, kind, projectId, versionId, sha512,
-    }),
+  installUpdate: () => invoke<void>("install_update"),
+  restartApp: () => invoke<void>("restart_app"),
 
   minecraftVersions: <T>() => invoke<T[]>("minecraft_versions"),
   minecraftNews: <T>() => invoke<T[]>("minecraft_news"),
 
-  modrinthSearch: <T>(a: {
-    query: string; projectType: string; mc?: string; loaders?: string[];
-    sort: string; offset: number; limit?: number;
-  }) => invoke<{ hits: T[]; total_hits: number }>("modrinth_search", a),
-  modrinthVersions: <T>(projectId: string, mc?: string, loaders?: string[]) =>
-    invoke<T[]>("modrinth_versions", { projectId, mc, loaders }),
-  resolveModrinth: <T>(projectId: string, mc: string, loaders: string[], installed: string[]) =>
-    invoke<T[]>("resolve_modrinth", { projectId, mc, loaders, installed }),
-
-  launchGame: (instanceId: string, playerName: string, playerUuid: string, playerPassword?: string) =>
-    invoke<void>("launch_game", { instanceId, playerName, playerUuid, playerPassword: playerPassword || null }),
+  launchGame: (instanceId: string, playerName: string, playerUuid: string, joinCode: string | null = null) =>
+    invoke<void>("launch_game", { instanceId, playerName, playerUuid, joinCode }),
   stopGame: (instanceId: string) => invoke<void>("stop_game", { instanceId }),
   runningInstances: () => invoke<string[]>("running_instances"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
 
-  installContent: (a: {
-    instanceId: string; kind: ContentKind; projectId: string; versionId: string;
-    url: string; filename: string; sha1?: string; sha512?: string; size?: number;
-  }) => invoke<InstallResult>("install_content", a),
-  listInstalled: (instanceId: string) => invoke<InstalledEntry[]>("list_installed", { instanceId }),
-  removeContent: (instanceId: string, kind: ContentKind, filename: string) =>
-    invoke<void>("remove_content", { instanceId, kind, filename }),
-  installMrpack: (url: string, name?: string) => invoke<Instance>("install_mrpack", { url, name }),
   importInstance: (path: string) => invoke<Instance>("import_instance", { path }),
-  exportInstance: (instanceId: string, path: string, format: "zip" | "mrpack") =>
-    invoke<void>("export_instance", { instanceId, path, format }),
+  exportInstance: (instanceId: string, path: string) =>
+    invoke<void>("export_instance", { instanceId, path }),
 };
 
 export const fileBytes = async (f: File) => Array.from(new Uint8Array(await f.arrayBuffer()));

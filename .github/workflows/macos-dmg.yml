@@ -8,7 +8,7 @@ on:
       tag:
         description: "Existing release tag to attach the .dmg to"
         required: true
-        default: "v0.2.0"
+        default: "v0.3.0"
 
 permissions:
   contents: write
@@ -20,6 +20,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build bundled Mono mod
+        run: |
+          ./mono-mod/gradlew -p mono-mod build --console=plain
+          mkdir -p src-tauri/resources
+          cp mono-mod/build/libs/mono-mod-*.jar src-tauri/resources/mono-mod.jar
 
       - uses: actions/setup-node@v4
         with:
@@ -39,6 +50,7 @@ jobs:
       - name: Build universal .dmg
         env:
           MONO_GITHUB_REPO: ${{ github.repository }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: npm run tauri build -- --target universal-apple-darwin
 
       - name: Attach .dmg to release

@@ -9,3 +9,7 @@ Thumbs.db
 *.log
 services/skin-api/.wrangler
 services/skin-api/node_modules
+services/accounts-api/.wrangler
+services/accounts-api/node_modules
+mono-mod/build
+mono-mod/.gradle

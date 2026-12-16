@@ -1,5 +1,5 @@
 /**
- * Mono skin API — a tiny CustomSkinAPI-compatible server for Cloudflare Workers.
+ * Mono skin API — a tiny shared skin server for Cloudflare Workers.
  *
  * Routes (a path prefix is allowed, e.g. /mono):
  *   PUT    /api/skins/:name/skin.png
@@ -8,7 +8,7 @@
  *   GET    /api/skins/:name/cape.png
  *   DELETE /api/skins/:name/skin.png
  *   DELETE /api/skins/:name/cape.png
- *   GET    /:name.json            CustomSkinAPI manifest used by CustomSkinLoader
+ *   GET    /:name.json            legacy manifest for tools that expect it
  *   GET    /                      health text
  *
  * Writes require `x-mono-key` when the MONO_KEY secret is set. Reads are public.
@@ -181,7 +181,7 @@ export default {
     if (match.kind === "health") {
       return new Response(
         "Mono skin API is running.\n\n" +
-          "GET /<player>.json returns a CustomSkinAPI manifest.\n" +
+          "GET /<player>.json returns a legacy skin manifest.\n" +
           "PUT /api/skins/<player>/skin.png with x-mono-key to publish.\n",
         { headers: { "content-type": "text/plain; charset=utf-8", ...cors(env) } },
       );

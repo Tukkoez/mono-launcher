@@ -3,7 +3,7 @@
 //! Everything here runs in Rust. The webview only receives progress, log lines and
 //! exit events, so a launch never holds the full asset/library manifest in JS memory.
 use crate::{
-    boost, dedupe, fsutil, instances::Instance, modrinth,
+    fsutil, instances::Instance,
     net::{self, Job},
     paths::{game_dir, instance_dir, root},
 };
@@ -120,22 +120,6 @@ fn safe_version(value: &str) -> bool {
 
 fn valid_player_name(name: &str) -> bool {
     (1..=16).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-fn safe_file_name(value: &str) -> Option<String> {
-    // Treat both separators as separators even when running on Unix, so an
-    // archive made on Windows cannot smuggle a path into a file name.
-    let name = value.rsplit(['/', '\\']).next()?;
-    if name.is_empty()
-        || name == "."
-        || name == ".."
-        || name.contains('/')
-        || name.contains('\\')
-        || name.chars().any(|c| c.is_control())
-    {
-        return None;
-    }
-    Some(name.to_string())
 }
 
 /// Mojang rule semantics: with rules present the item is denied until an applicable rule allows it.
@@ -575,8 +559,8 @@ async fn install_forge_like(
                 .ok_or_else(|| format!("Forge has no build for Minecraft {mc}"))?;
             format!("{mc}-{ver}")
         } else {
-            // Modrinth stores the Forge loader as "47.2.0"; Forge's maven uses
-            // the full "1.20.1-47.2.0" coordinate. Accept either form.
+            // Imported instances may store just the Forge build ("47.2.0");
+            // Forge's maven uses the full "1.20.1-47.2.0" coordinate. Accept either form.
             if pinned.starts_with(&format!("{mc}-")) {
                 pinned.to_string()
             } else {
@@ -966,80 +950,39 @@ fn read_instance(app: &AppHandle, id: &str) -> Result<Instance, String> {
     serde_json::from_str(&text).map_err(e2s)
 }
 
-// ---------------------------------------------------------------- Bundled skin support
+// ---------------------------------------------------------------- Bundled first-party Mono mod
 
-async fn has_skin_mod(mods: &Path) -> bool {
-    let Ok(mut dir) = tokio::fs::read_dir(mods).await else { return false };
-    while let Ok(Some(entry)) = dir.next_entry().await {
-        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        if name.starts_with("customskinloader") && name.ends_with(".jar") {
-            return true;
+/// Locates the Mono mod jar bundled with the launcher. In an installed build
+/// Tauri copies it to the resource directory; during development it sits next
+/// to the Rust crate. Nothing is downloaded into the instance's mods folder.
+fn bundled_mod_jar(app: &AppHandle) -> Result<PathBuf, String> {
+    let mut candidates = Vec::new();
+    if let Ok(dir) = app.path().resource_dir() {
+        candidates.push(dir.join("resources").join("mono-mod.jar"));
+        candidates.push(dir.join("mono-mod.jar"));
+    }
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("resources")
+            .join("mono-mod.jar"),
+    );
+    for path in candidates {
+        if path.is_file() {
+            return Ok(path);
         }
     }
-    false
+    Err("The bundled Mono mod (mono-mod.jar) is missing from this Mono Launcher build.".into())
 }
 
-/// Loader family used to run CustomSkinLoader. Vanilla instances get Fabric
-/// when skin support is enabled, so skins work without turning the instance
-/// into a content-modded pack or touching its mods and saves.
-fn skin_loader(inst: &Instance) -> &str {
-    if inst.loader == "vanilla" {
-        "fabric"
-    } else {
-        inst.loader.as_str()
-    }
-}
-
-/// Best-effort CustomSkinLoader install. Skins/capes are synced into the
-/// instance regardless; without the mod the game simply uses its own defaults.
-async fn ensure_skin_mod(app: &AppHandle, inst: &Instance, game: &Path) {
-    if !inst.bundle_client_mod {
-        return;
-    }
-    let mods = game.join("mods");
-    if has_skin_mod(&mods).await {
-        return;
-    }
-    let loader = skin_loader(inst);
-    let loaders: Vec<String> = if loader == "quilt" {
-        vec!["quilt".into(), "fabric".into()]
-    } else {
-        vec![loader.to_string()]
-    };
-    let Ok(Some(version)) = modrinth::latest_compatible("customskinloader", &inst.mc_version, &loaders).await else {
-        return;
-    };
-    let Some(file) = version["files"]
-        .as_array()
-        .and_then(|files| files.iter().find(|f| f["primary"].as_bool() == Some(true)).or_else(|| files.first()))
-    else {
-        return;
-    };
-    let (Some(url), Some(raw_name)) = (file["url"].as_str(), file["filename"].as_str()) else {
-        return;
-    };
-    let Some(filename) = safe_file_name(raw_name) else { return };
-    progress(app, &inst.id, "Installing skin support", 0, 1);
-    let dest = mods.join(&filename);
-    let result = net::download(
-        url,
-        &dest,
-        file["hashes"]["sha1"].as_str(),
-        file["size"].as_u64(),
-    )
-    .await;
-    if result.is_ok() {
-        let _ = dedupe::record_download(
-            app.clone(),
-            inst.id.clone(),
-            "mod".into(),
-            "customskinloader".into(),
-            "customskinloader".into(),
-            filename,
-        )
-        .await;
-    }
-    progress(app, &inst.id, "Skin support ready", 1, 1);
+fn pick_control_port() -> Result<u16, String> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .map_err(|e| format!("Could not reserve a loopback port for the Mono mod: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("Could not read the Mono mod control port: {e}"))?
+        .port();
+    drop(listener);
+    Ok(port)
 }
 
 // ---------------------------------------------------------------- Running state
@@ -1100,6 +1043,7 @@ async fn launch_inner(
     instance_id: &str,
     player_name: String,
     player_uuid: String,
+    join_code: Option<String>,
 ) -> Result<(), String> {
     let inst = read_instance(app, instance_id)?;
     let shared = shared(app)?;
@@ -1107,48 +1051,49 @@ async fn launch_inner(
     std::fs::create_dir_all(&game).map_err(e2s)?;
     let id = instance_id;
 
-    // Refresh LocalSkin from the account cache before every launch. A missing
+    // Refresh local skins from the account cache before every launch. A missing
     // or invalid texture must not stop the game from starting.
     if let Err(err) = crate::csl::sync_local_textures(app, id, &player_name, &player_uuid) {
         eprintln!("Could not sync local skins for {id}: {err}");
     }
-    ensure_skin_mod(app, &inst, &game).await;
     if is_stopping(app, id) {
         return Err("Launch cancelled.".into());
     }
 
-    // Vanilla instances stay vanilla on disk, but Mono layers Fabric on top at
-    // launch when the instance needs mods: skin support, friend hosting, or the
-    // performance profile. Skin support alone falls back to plain vanilla if
-    // Fabric has no build for this Minecraft version.
+    // The first-party Mono mod is bundled with the launcher and injected into
+    // Fabric via `-Dfabric.addMods=<jar>`. Nothing is downloaded into the
+    // instance's mods folder. Vanilla instances get a launch-time Fabric layer
+    // without changing their files on disk.
+    let mod_jar = bundled_mod_jar(app).ok();
+    let loader_supports_mod = matches!(inst.loader.as_str(), "vanilla" | "fabric" | "quilt");
+    let version_supports_mod = inst.mc_version == "1.21.1";
+    let mut use_mono_mod = version_supports_mod && loader_supports_mod && mod_jar.is_some();
+    if version_supports_mod && loader_supports_mod && mod_jar.is_none() {
+        eprintln!("Mono mod jar is missing; launching without Mono features.");
+    }
+
     let mut launch_inst = inst.clone();
     let mut fabric_fallback_ok = false;
-    if inst.loader == "vanilla" {
-        let skin_ok = inst.bundle_client_mod && has_skin_mod(&game.join("mods")).await;
-        if inst.friend_hosting {
-            progress(app, id, "Preparing friend hosting", 0, 1);
-            boost::ensure_friend_hosting(app, id, &inst.mc_version, "fabric").await?;
-        }
-        let needs_fabric = skin_ok || inst.friend_hosting || inst.performance_profile;
-        if needs_fabric {
-            launch_inst.loader = "fabric".into();
-            launch_inst.loader_version.clear();
-            // Only skin support is best-effort; explicit hosting/performance
-            // features should report a clear error instead of silently skipping.
-            fabric_fallback_ok = !inst.friend_hosting && !inst.performance_profile;
-        }
-    } else if inst.friend_hosting {
-        progress(app, id, "Preparing friend hosting", 0, 1);
-        boost::ensure_friend_hosting(app, id, &inst.mc_version, &inst.loader).await?;
+    if use_mono_mod && inst.loader == "vanilla" {
+        progress(app, id, "Preparing Mono layer", 0, 1);
+        launch_inst.loader = "fabric".into();
+        launch_inst.loader_version.clear();
+        fabric_fallback_ok = true;
     }
-    if inst.friend_hosting {
+    if !use_mono_mod {
+        let reason = if !version_supports_mod {
+            format!(
+                "Mono features (friends, chat, world hosting and tweaks) currently need Minecraft 1.21.1; this instance is {}.",
+                inst.mc_version
+            )
+        } else if !loader_supports_mod {
+            "The Mono mod is a Fabric mod, so Forge/NeoForge instances launch without friends, chat and Mono world hosting.".to_string()
+        } else {
+            "The bundled Mono mod could not be found; launching without Mono features.".to_string()
+        };
         let _ = app.emit(
             "game-log",
-            LogLine {
-                instance_id: id.to_string(),
-                stream: "sys".into(),
-                line: "Friend hosting is ready: open your world in-game, press Esc, choose Open to LAN, then share the e4mc domain shown in chat. Friends can join from vanilla or modded Minecraft.".into(),
-            },
+            LogLine { instance_id: id.to_string(), stream: "sys".into(), line: reason },
         );
     }
     if is_stopping(app, id) {
@@ -1164,21 +1109,10 @@ async fn launch_inner(
         Err(err) if fabric_fallback_ok => {
             // Fabric has no build for this Minecraft version, or the network is
             // down. Still start the game instead of failing the launch.
-            eprintln!("Skin loader unavailable, launching vanilla instead: {err}");
-            progress(app, id, "Skin support unavailable - launching vanilla", 0, 1);
+            eprintln!("Fabric layer unavailable, launching vanilla without the Mono mod: {err}");
+            progress(app, id, "Mono layer unavailable - launching vanilla", 0, 1);
+            use_mono_mod = false;
             inst.mc_version.clone()
-        }
-        Err(err) if launch_inst.loader != inst.loader && inst.loader == "vanilla" => {
-            return Err(format!(
-                "Fabric is required for {}, but it could not start: {err}. Try another Minecraft version or turn the feature off in Settings.",
-                if inst.friend_hosting && inst.performance_profile {
-                    "friend hosting and the performance profile"
-                } else if inst.friend_hosting {
-                    "friend hosting"
-                } else {
-                    "the performance profile"
-                }
-            ));
         }
         Err(err) => return Err(err),
     };
@@ -1228,7 +1162,7 @@ async fn launch_inner(
 
     let uuid = player_uuid.replace('-', "");
     let vars: Vec<(&str, String)> = vec![
-        ("auth_player_name", player_name),
+        ("auth_player_name", player_name.clone()),
         ("version_name", version_id.clone()),
         ("game_directory", game.to_string_lossy().to_string()),
         ("assets_root", shared.join("assets").to_string_lossy().to_string()),
@@ -1271,12 +1205,58 @@ async fn launch_inner(
         collect_args(&v, "game").iter().map(|a| subst(a)).collect()
     };
 
+    let mut mod_args: Vec<String> = Vec::new();
+    let mut mod_control: Option<(u16, String)> = None;
+    if use_mono_mod {
+        let jar = mod_jar.as_ref().expect("checked above");
+        match crate::accounts::mod_token(app).await {
+            Ok((mod_token, mod_api)) => match pick_control_port() {
+                Ok(control_port) => {
+                    let control_token = uuid::Uuid::new_v4().simple().to_string();
+                    mod_args.push(format!("-Dmono.api={mod_api}"));
+                    mod_args.push(format!("-Dmono.token={mod_token}"));
+                    mod_args.push(format!("-Dmono.username={player_name}"));
+                    mod_args.push(format!("-Dmono.uuid={player_uuid}"));
+                    mod_args.push(format!("-Dmono.controlPort={control_port}"));
+                    mod_args.push(format!("-Dmono.controlToken={control_token}"));
+                    let skin_api = crate::settings::current(app).skin_api;
+                    if !skin_api.is_empty() {
+                        mod_args.push(format!("-Dmono.skinApi={skin_api}"));
+                    }
+                    mod_args.push(format!("-Dfabric.addMods={}", jar.display()));
+                    if let Some(code) = &join_code {
+                        mod_args.push(format!("-Dmono.joinCode={code}"));
+                    }
+                    mod_control = Some((control_port, control_token));
+                    progress(app, id, "Mono mod verified", 1, 1);
+                }
+                Err(err) => {
+                    let line = format!("{err} Launching without Mono features.");
+                    eprintln!("{line}");
+                    let _ = app.emit(
+                        "game-log",
+                        LogLine { instance_id: id.to_string(), stream: "sys".into(), line },
+                    );
+                }
+            },
+            Err(err) => {
+                let line = format!("Could not authorize the Mono mod ({err}); launching without Mono features.");
+                eprintln!("{line}");
+                let _ = app.emit(
+                    "game-log",
+                    LogLine { instance_id: id.to_string(), stream: "sys".into(), line },
+                );
+            }
+        }
+    }
+
     let mut args: Vec<String> = vec![
         format!("-Xms{}M", (inst.ram_mb / 4).clamp(512, 4096)),
         format!("-Xmx{}M", inst.ram_mb),
     ];
     args.extend(split_args(&inst.jvm_args));
     args.extend(jvm);
+    args.extend(mod_args);
     args.push(v["mainClass"].as_str().ok_or("Version has no main class")?.to_string());
     args.extend(game_args);
 
@@ -1292,6 +1272,9 @@ async fn launch_inner(
         let _ = child.kill().await;
         let _ = child.wait().await;
         return Err("Launch cancelled.".into());
+    }
+    if let Some((port, token)) = mod_control {
+        crate::world::register_control(app, id, port, token);
     }
     if let Some(out) = child.stdout.take() {
         spawn_reader(app.clone(), id.to_string(), "out", out);
@@ -1309,6 +1292,7 @@ async fn launch_inner(
                 child.wait().await.ok()
             }
         };
+        crate::world::unregister_control(&app2, &id2);
         release(&app2, &id2);
         let _ = app2.emit("game-exit", Exit { instance_id: id2, code: status.and_then(|s| s.code()) });
     });
@@ -1321,19 +1305,21 @@ pub async fn launch_game(
     instance_id: String,
     player_name: String,
     player_uuid: String,
-    player_password: Option<String>,
+    join_code: Option<String>,
 ) -> Result<(), String> {
     if !valid_player_name(&player_name) {
         return Err("Select a valid account before launching".into());
     }
-    crate::accounts::verify_launch_credentials(
-        &app,
-        &player_name,
-        &player_uuid,
-        player_password.as_deref(),
-    )?;
+    // Credentials are enforced in Rust: only a saved, active hosted Mono
+    // Account with a live session created by a successful password sign-in can
+    // start a game, even if the webview is bypassed.
+    crate::accounts::verify_launch_credentials(&app, &player_name, &player_uuid)?;
+    let join_code = match join_code {
+        Some(raw) if !raw.trim().is_empty() => Some(crate::friends::validate_world_address(&raw)?),
+        _ => None,
+    };
     reserve(&app, &instance_id)?;
-    let result = launch_inner(&app, &instance_id, player_name, player_uuid).await;
+    let result = launch_inner(&app, &instance_id, player_name, player_uuid, join_code).await;
     if result.is_err() {
         release(&app, &instance_id);
     }
@@ -1366,7 +1352,7 @@ pub fn running_instances(state: State<'_, Running>) -> Result<Vec<String>, Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{safe_file_name, safe_id, split_args};
+    use super::{safe_id, split_args};
 
     #[test]
     fn splits_quoted_arguments() {
@@ -1387,9 +1373,5 @@ mod tests {
         assert!(!safe_id(".."));
         assert!(!safe_id("../evil"));
         assert!(!safe_id("a/b"));
-        assert_eq!(safe_file_name("mod.jar").as_deref(), Some("mod.jar"));
-        assert_eq!(safe_file_name("../mod.jar").as_deref(), Some("mod.jar"));
-        assert_eq!(safe_file_name("a\\b.jar"), Some("b.jar".into()));
-        assert_eq!(safe_file_name(""), None);
     }
 }

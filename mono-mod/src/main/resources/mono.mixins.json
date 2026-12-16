@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "app.mono.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "KeyboardMixin",
+    "ClientPlayNetworkHandlerMixin",
+    "MinecraftClientMixin",
+    "EntityRenderDispatcherMixin",
+    "PlayerSkinProviderMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

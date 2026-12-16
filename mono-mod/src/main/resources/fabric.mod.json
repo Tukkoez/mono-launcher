@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "mono",
+  "version": "${version}",
+  "name": "Mono",
+  "description": "Mono Launcher's first-party client mod: verified Mono friend list, chat, world hosting and safe client optimizations. Requires a signed-in Mono Launcher account.",
+  "authors": [
+    "Mono Launcher"
+  ],
+  "contact": {
+    "homepage": "https://github.com/Tukkoez/mono-launcher"
+  },
+  "license": "CC-BY-4.0",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "app.mono.MonoMod"
+    ]
+  },
+  "mixins": [
+    {
+      "config": "mono.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21"
+  }
+}

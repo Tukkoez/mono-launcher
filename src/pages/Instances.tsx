@@ -172,11 +172,11 @@ export function Instances({ c }: { c: Ctx }) {
       const picked = await openDialog({
         multiple: false,
         directory: false,
-        filters: [{ name: "Instance or modpack", extensions: ["mrpack", "zip"] }],
+        filters: [{ name: "Mono instance backup", extensions: ["zip"] }],
       });
       if (!picked || typeof picked !== "string") return;
       setImporting(true);
-      toast("Importing… large modpacks can take a minute", "info");
+      toast("Importing… large instances can take a minute", "info");
       const inst = await api.importInstance(picked);
       await c.refresh();
       c.setActiveId(inst.id);
@@ -188,16 +188,16 @@ export function Instances({ c }: { c: Ctx }) {
     }
   };
 
-  const exportInstance = async (format: "zip" | "mrpack") => {
+  const exportInstance = async () => {
     if (!exportTarget) return;
     try {
       const path = await saveDialog({
-        defaultPath: `${exportTarget.name}.${format}`,
-        filters: [{ name: format === "mrpack" ? "Modrinth modpack" : "Zip archive", extensions: [format] }],
+        defaultPath: `${exportTarget.name}.zip`,
+        filters: [{ name: "Mono instance backup", extensions: ["zip"] }],
       });
       if (!path) return;
       setExporting(true);
-      await api.exportInstance(exportTarget.id, path, format);
+      await api.exportInstance(exportTarget.id, path);
       toast(`Exported “${exportTarget.name}”`, "success");
       setExportTarget(null);
     } catch (e) {
@@ -212,7 +212,7 @@ export function Instances({ c }: { c: Ctx }) {
       <PageHeader
         kicker="Library"
         title="Instances"
-        sub="Every instance keeps its own mods, packs, shaders, Java and memory."
+        sub="Every instance keeps its own worlds, configs, Java and memory."
         actions={
           <>
             <button className="soft with-icon" onClick={importInstance} disabled={importing}>
@@ -261,7 +261,7 @@ export function Instances({ c }: { c: Ctx }) {
       ) : c.instances.length === 0 ? (
         <EmptyState icon="box" title="No instances yet"
           action={<button className="solid with-icon" onClick={openCreate}><Icon name="plus" size={16} />Create your first instance</button>}>
-          Pick a Minecraft version and a loader, or import a .mrpack or .zip.
+          Pick a Minecraft version and a loader, or import a Mono .zip backup.
         </EmptyState>
       ) : visible.length === 0 ? (
         <EmptyState icon="search" title="No matches"
@@ -299,9 +299,10 @@ export function Instances({ c }: { c: Ctx }) {
                     <p className="muted small-text">{loaderName(i.loader)} · {gb(i.ramMb)} RAM</p>
                     <div className="inst-tags">
                       <span className="tag loader-tag" data-loader={i.loader}><span className="tag-dot" />{loaderName(i.loader)}</span>
-                      <span className="tag">{i.bundleClientMod ? "Skin support" : "No skin support"}</span>
+                      {i.mcVersion === "1.21.1" && (i.loader === "vanilla" || i.loader === "fabric" || i.loader === "quilt") && (
+                        <span className="tag">Mono mod</span>
+                      )}
                       {i.performanceProfile && <span className="tag boost-tag">Boost</span>}
-                      {i.friendHosting && <span className="tag host-tag">Friends</span>}
                     </div>
                   </div>
                 </div>
@@ -409,13 +410,9 @@ export function Instances({ c }: { c: Ctx }) {
         footer={<button className="ghost" onClick={() => setExportTarget(null)} disabled={exporting}>Cancel</button>}
       >
         <div className="export-options">
-          <button className="export-option" disabled={exporting} onClick={() => exportInstance("zip")}>
+          <button className="export-option" disabled={exporting} onClick={exportInstance}>
             <strong>Mono backup (.zip)</strong>
-            <span className="muted small-text">Everything, including worlds and settings. Restore it with Import.</span>
-          </button>
-          <button className="export-option" disabled={exporting} onClick={() => exportInstance("mrpack")}>
-            <strong>Modrinth modpack (.mrpack)</strong>
-            <span className="muted small-text">Mods, configs and packs without worlds or logs. Good for sharing.</span>
+            <span className="muted small-text">Everything, including worlds, mods and settings. Restore it with Import.</span>
           </button>
         </div>
         {exporting && <p className="muted small-text">Exporting…</p>}

@@ -1,12 +1,12 @@
 # Mono skin API
 
-A single-file Cloudflare Worker that makes Mono skins visible to other Mono
-players. It implements the `CustomSkinAPI` contract used by CustomSkinLoader, so
-no Minecraft server plugin or mod is needed on the game side.
+A single-file Cloudflare Worker that stores the skins and capes Mono players
+share. The bundled Mono mod fetches public textures directly from the Worker for
+accepted Mono friends; Mono Launcher uploads textures from Settings.
 
 ```
-Mono (Settings)  ──PUT──▶  Worker + KV  ◀──GET──  CustomSkinLoader
-      skin.png              skin.png              <root>/<player>.json
+Mono (Settings)  ──PUT──▶  Worker + KV  ◀──GET──  Bundled Mono mod
+      skin.png              skin.png              /api/skins/<player>/skin.png
 ```
 
 Reads are public. Writes require `x-mono-key` when `MONO_KEY` is configured.
@@ -52,7 +52,8 @@ follow this guide only if you want to run your own server or migrate it.
    viewing or if you intentionally run an open server.
 
 7. On **Skins**, apply a texture and enable **Share with other Mono players**.
-   Everyone using the same URL sees it in-game through CustomSkinLoader.
+   Signed-in Mono players using the same URL see it in-game through the bundled
+   Mono mod.
 
 The worker accepts an optional path prefix, so `https://example.com/mono` works
 if you route `/mono/*` to it. The manifest then lives at
@@ -67,7 +68,7 @@ curl -X PUT "https://YOUR-WORKER.workers.dev/api/skins/Tuk4Tuk/skin.png" \
   -H "content-type: image/png" \
   --data-binary @skin.png
 
-# Read the CustomSkinAPI manifest
+# Read the shared texture manifest
 curl "https://YOUR-WORKER.workers.dev/Tuk4Tuk.json"
 ```
 
@@ -100,7 +101,7 @@ Expected manifest:
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/<player>.json` | none | CustomSkinAPI manifest |
+| `GET` | `/<player>.json` | none | Legacy skin manifest |
 | `GET` | `/api/skins/<player>/skin.png` | none | Skin texture |
 | `GET` | `/api/skins/<player>/cape.png` | none | Cape texture |
 | `PUT` | `/api/skins/<player>/skin.png` | key | Upload skin |

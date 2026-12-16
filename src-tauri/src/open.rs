@@ -13,7 +13,10 @@ pub fn open_url(url: String) -> Result<(), String> {
     if !valid_web_url(link) {
         return Err("Only web links can be opened".into());
     }
+    open_web(link)
+}
 
+pub(crate) fn open_web(link: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         // rundll32 receives the URL as a single argument, so characters like &
@@ -69,6 +72,7 @@ pub fn open_url(url: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::valid_web_url;
+
 
     #[test]
     fn only_accepts_safe_web_links() {

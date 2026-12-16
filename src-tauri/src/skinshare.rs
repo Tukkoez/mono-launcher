@@ -1,9 +1,10 @@
-//! Best-effort skin upload to a CustomSkinAPI-compatible Mono skin server.
+//! Best-effort skin upload to Mono's hosted skin service, read in-game by the
+//! bundled Mono mod.
 //!
 //! The server contract is deliberately small:
 //!   PUT <root>/api/skins/<name>/skin.png
 //!   PUT <root>/api/skins/<name>/cape.png
-//!   GET <root>/<name>.json   (CustomSkinAPI manifest)
+//!   GET <root>/<name>.json   (manifest)
 //!
 //! A ready-to-deploy Cloudflare Worker lives in `services/skin-api`.
 use crate::{csl, net, profile, settings};

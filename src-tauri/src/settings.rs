@@ -5,15 +5,15 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use tauri::AppHandle;
 
-/// Hosted CustomSkinAPI shared by Mono players. Viewing shared skins needs no
-/// key; publishing uses the upload key configured in Settings. Set the URL to
-/// an empty string in settings.json to opt out, or point it at your own Worker.
+/// Hosted Mono skin service shared by Mono players. Viewing shared skins needs
+/// no key; publishing uses the upload key configured in Settings. Set the URL
+/// to an empty string in settings.json to opt out, or point it at your own Worker.
 pub const DEFAULT_SKIN_API: &str = "https://mono-skin-api.skin-api.workers.dev";
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
-    /// CustomSkinAPI root used for skins shared between Mono users.
+    /// Mono skin service root used for skins shared between Mono users.
     pub skin_api: String,
     /// Optional upload key for the skin server. Empty for read-only viewing.
     pub skin_api_key: String,

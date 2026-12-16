@@ -68,7 +68,7 @@ export function Skins({ c }: { c: Ctx }) {
       if (shareError) {
         toast(`Applied to ${c.active.name}, but sharing failed: ${shareError}`, "error");
       } else {
-        toast(`Textures applied to ${c.active.name} for ${player.name}${shared ? " and shared with Mono players" : ""}`, "success");
+        toast(`Textures staged for ${c.active.name} as ${player.name}${shared ? " and shared with Mono players" : ""}`, "success");
       }
     } catch (e) {
       toast(errorText(e), "error");
@@ -87,7 +87,7 @@ export function Skins({ c }: { c: Ctx }) {
       <PageHeader
         kicker="Studio"
         title="Skins & capes"
-        sub="Preview a look, then send it to the active instance for CustomSkinLoader."
+        sub="Preview a look, then stage it for the active instance and optionally share it with Mono players."
         actions={
           <button className="ghost with-icon" onClick={() => c.navigate("Accounts")}>
             <Icon name="user" size={16} />Manage accounts

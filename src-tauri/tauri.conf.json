@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Mono Launcher",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "identifier": "app.mono.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -31,7 +31,7 @@
     "active": true,
     "targets": "all",
     "shortDescription": "A monochrome Minecraft launcher that stays out of the way.",
-    "longDescription": "Mono Launcher is a monochrome Minecraft launcher with isolated instances, Modrinth modpacks, shared skins, password-locked Mono Accounts, friend world hosting and one-click Mono Boost.",
+    "longDescription": "Mono Launcher is a monochrome Minecraft launcher with isolated instances, hosted password-protected Mono Accounts, synced friends, friend chat and voice notes, first-party world hosting without port forwarding, automatic updates and the bundled Mono mod with built-in optimizations.",
     "publisher": "Tukkoez",
     "homepage": "https://tukkoez.github.io/mono-launcher/",
     "icon": [
@@ -45,8 +45,22 @@
       "pacman": {
         "pkgname": "mono-launcher-bin",
         "maintainer": "Tukkoez <368219270+Tukkoez@users.noreply.github.com>",
-        "optdepends": ["xdg-utils: open links in your default browser"]
+        "optdepends": [
+          "xdg-utils: open links in your default browser"
+        ]
       }
+    },
+    "createUpdaterArtifacts": true,
+    "resources": [
+      "resources/mono-mod.jar"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBBNDZGN0REMDhDRDlBNTgKUldSWW1zMEkzZmRHQ25LM3RndFVQeHRyU1A0ckVVbnlVY1MrNjcxVk5abmdXU1dCa1pXT0krdk4K",
+      "endpoints": [
+        "https://github.com/Tukkoez/mono-launcher/releases/latest/download/latest.json"
+      ]
     }
   }
 }

@@ -1,0 +1,8 @@
+mono-mod/gradlew text eol=lf
+mono-mod/gradlew.bat text eol=crlf
+*.jar binary
+*.png binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary

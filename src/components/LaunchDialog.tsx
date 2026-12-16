@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { api } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
+import { errorText } from "../lib/format";
 import { diagnose, lineLevel } from "../lib/game";
 import { loaderName } from "../lib/palette";
+import { normalizeWorldCode, supportsMonoMod } from "../lib/mono";
 import { Modal } from "./Modal";
 import { AnyIcon } from "./icons-extra";
 import { Icon } from "./ui";
@@ -23,8 +26,15 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   const consoleRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [password, setPassword] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
   const [launchErr, setLaunchErr] = useState<string | null>(null);
-  const needsPassword = Boolean(player?.hasPassword) && !running;
+  const modSupported = supportsMonoMod(active);
+  // Launching requires an active, signed-in hosted Mono Account. After an app
+  // restart (or switching accounts) the account is locked until its password
+  // is verified with the hosted Mono Accounts service.
+  const locked = Boolean(player && !player.signedIn);
+  const working = busy || unlocking;
 
   useEffect(() => {
     const el = consoleRef.current;
@@ -34,27 +44,61 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   useEffect(() => {
     if (!open) {
       setPassword("");
+      setUnlocking(false);
+      setJoinCode("");
       setLaunchErr(null);
+      return;
     }
-  }, [open]);
+    setJoinCode(c.pendingJoinCode ?? "");
+  }, [open, c.pendingJoinCode]);
 
   useEffect(() => {
     setPassword("");
     setLaunchErr(null);
-  }, [player?.id, active?.id]);
-
-  useEffect(() => {
-    if (!needsPassword) setLaunchErr(null);
-  }, [needsPassword]);
+  }, [player?.id, active?.id, player?.signedIn]);
 
   const doLaunch = async () => {
-    if (!active || !player || busy || (needsPassword && !password)) return;
+    if (!active || !player || working) return;
+    if (locked && !password) return;
     setLaunchErr(null);
-    const err = await g.launch(active, player, needsPassword ? password : undefined);
-    if (err) setLaunchErr(err);
+    let code: string | null = null;
+    if (joinCode.trim()) {
+      if (!modSupported) {
+        setLaunchErr("Joining a Mono world needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.");
+        return;
+      }
+      code = normalizeWorldCode(joinCode);
+      if (!code) {
+        setLaunchErr("Enter a Mono world code like ABCD-1234.");
+        return;
+      }
+    }
+    if (locked) {
+      setUnlocking(true);
+      try {
+        const store = await api.setActive(player.id, password);
+        c.setAccounts(store);
+        setPassword("");
+      } catch (e) {
+        const message = errorText(e);
+        setLaunchErr(message);
+        setUnlocking(false);
+        return;
+      }
+      setUnlocking(false);
+    }
+    const err = await g.launch(active, player, code);
+    if (err) {
+      setLaunchErr(err);
+      return;
+    }
+    if (code) {
+      setJoinCode("");
+      c.setPendingJoinCode(null);
+    }
   };
 
-  const go = (tab: "Accounts" | "Settings") => {
+  const go = (tab: "Accounts" | "Settings" | "Friends") => {
     onClose();
     c.navigate(tab);
   };
@@ -90,9 +134,9 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             {running ? (
               <button className="solid danger with-icon" onClick={() => g.stop(id)}><AnyIcon name="stop" size={14} />Stop game</button>
             ) : (
-              <button className="solid with-icon" disabled={busy || (needsPassword && !password)} onClick={doLaunch}>
-                <AnyIcon name={needsPassword ? "lock" : "play"} size={14} />
-                {busy ? "Preparing…" : needsPassword ? "Unlock & launch" : "Launch game"}
+              <button className="solid with-icon" disabled={working || (locked && !password)} onClick={doLaunch}>
+                <AnyIcon name={locked ? "lock" : "play"} size={14} />
+                {unlocking ? "Unlocking…" : busy ? "Preparing…" : locked ? "Unlock & launch" : "Launch game"}
               </button>
             )}
           </>
@@ -106,24 +150,41 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         <div className="summary-cell"><span className="summary-label">Java</span><strong>{active?.javaPath ? "Custom" : "Automatic"}</strong></div>
       </div>
 
-      {active && (active.friendHosting || active.performanceProfile) && (
+      {active && (
         <div className="launch-features">
-          {active.performanceProfile && (
-            <span className="tag feature-tag"><AnyIcon name="bolt" size={12} />Mono Boost active</span>
+          <span className={modSupported ? "tag feature-tag" : "tag warn-tag"}>
+            <AnyIcon name="shield" size={12} />{modSupported ? "Mono mod ready" : "Mono mod not available here"}
+          </span>
+          {modSupported && (
+            <span className="tag feature-tag"><AnyIcon name="bolt" size={12} />Optimizations included</span>
           )}
-          {active.friendHosting && (
-            <span className="tag feature-tag"><AnyIcon name="globe" size={12} />Friends can join</span>
+          {player?.signedIn && (
+            <span className="tag lock-tag signed-tag"><AnyIcon name="check" size={11} />Mono Account signed in</span>
           )}
         </div>
       )}
 
-      {active && player && needsPassword && (
+      {active && player && (
+        <div className="launch-account-state">
+          <span className="setting-icon"><AnyIcon name="globe" size={17} /></span>
+          <div className="col">
+            <strong>{player.name} · hosted Mono Account</strong>
+            <span className="muted tiny">
+              {player.signedIn
+                ? "Signed in on this PC for this launcher session. Skins, friends and shared worlds are in sync."
+                : "This account is locked. Enter its password to verify it with Mono Accounts before launching."}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {active && player && locked && (
         <div className="launch-unlock">
           <div className="launch-unlock-head">
             <span className="setting-icon"><AnyIcon name="lock" size={17} /></span>
             <div className="col">
-              <strong>Protected Mono Account</strong>
-              <span className="muted tiny">Enter the password for {player.name} to launch. It is checked locally and never leaves this PC.</span>
+              <strong>Unlock {player.name}</strong>
+              <span className="muted tiny">Mono sends the password over HTTPS to the hosted Mono Accounts service, which verifies it and returns a session kept only in memory. It is never stored on this PC.</span>
             </div>
           </div>
           <input
@@ -131,7 +192,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             value={password}
             onChange={(e) => { setPassword(e.target.value); setLaunchErr(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void doLaunch(); } }}
-            placeholder={`Password for ${player.name}`}
+            placeholder={`Mono Account password for ${player.name}`}
             aria-label="Mono Account password"
             autoComplete="current-password"
           />
@@ -140,16 +201,57 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
 
       {launchErr && <p className="error launch-error" role="alert">{launchErr}</p>}
 
-      {active?.friendHosting && (
+      {active && modSupported && (
         <div className="notice host-note">
           <span className="notice-icon"><AnyIcon name="globe" size={18} /></span>
           <div>
-            <strong>Host your world for friends</strong>
+            <strong>Friends, chat and world hosting are built in</strong>
             <p>
-              Launch, load a world, press <kbd>Esc</kbd> → <strong>Open to LAN</strong>, then share the e4mc domain shown in chat.
-              Friends can join from vanilla or modded Minecraft without installing anything extra.
+              The bundled Mono mod verifies your Mono Account session at launch. Open{" "}
+              <button type="button" className="link-btn" onClick={() => go("Friends")}>Friends</button>{" "}
+              for messages and world codes. In Minecraft, press <kbd>F8</kbd> or run <kbd>/mono host</kbd> while a
+              singleplayer world is loaded; friends join the code from their Friends page.
             </p>
           </div>
+        </div>
+      )}
+
+      {active && !modSupported && (
+        <div className="notice warn-note">
+          <span className="notice-icon"><Icon name="info" size={18} /></span>
+          <div>
+            <strong>Mono features need Minecraft {`1.21.1`} on Vanilla, Fabric or Quilt</strong>
+            <p>
+              This instance ({loaderName(active.loader)} {active.mcVersion}) starts normally without the bundled Mono
+              mod. Hosted accounts and launcher messaging still work; in-game friends, chat, optimizations and world
+              hosting stay disabled.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {active && modSupported && (
+        <label className="field launch-join-code">
+          Join a friend's Mono world after launch <span className="muted tiny">optional</span>
+          <input
+            value={joinCode}
+            onChange={(e) => { setJoinCode(e.target.value.toUpperCase()); setLaunchErr(null); }}
+            placeholder="ABCD-1234"
+            maxLength={16}
+            spellCheck={false}
+            autoCapitalize="characters"
+          />
+        </label>
+      )}
+
+      {active && (
+        <div className="launch-quick-links">
+          <button type="button" className="ghost small with-icon" onClick={() => go("Friends")}>
+            <AnyIcon name="users" size={14} />Friends, chat &amp; worlds
+          </button>
+          <button type="button" className="ghost small with-icon" onClick={() => go("Settings")}>
+            <AnyIcon name="sliders" size={14} />Instance settings
+          </button>
         </div>
       )}
 
@@ -210,7 +312,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       {(!active || !player) && (
         <div className="setup-hints">
           {!active && <p><strong>No instance yet.</strong> Create one and press Play to launch Minecraft.</p>}
-          {!player && <p><strong>No account.</strong> Create a Mono Account in Accounts.</p>}
+          {!player && <p><strong>No account.</strong> Create or sign in to a hosted Mono Account in Accounts.</p>}
         </div>
       )}
     </Modal>

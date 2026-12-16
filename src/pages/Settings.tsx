@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, type BoostResult, type Instance, type LauncherSettings, type UpdateInfo } from "../lib/api";
+import { listen } from "@tauri-apps/api/event";
+import { api, type BoostResult, type Instance, type LauncherSettings, type UpdateInfo, type UpdateProgress } from "../lib/api";
 import type { Accent, Ctx } from "../lib/ctx";
 import { errorText, gb } from "../lib/format";
 import { LINKS } from "../lib/links";
@@ -25,8 +26,29 @@ export function Settings({ c }: { c: Ctx }) {
   const [skinSaving, setSkinSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [updateErr, setUpdateErr] = useState<string | null>(null);
   const [boosting, setBoosting] = useState(false);
   const [boostResult, setBoostResult] = useState<BoostResult | null>(null);
+
+  useEffect(() => {
+    let dead = false;
+    let un: (() => void) | undefined;
+    listen<UpdateProgress>("update-progress", (e) => {
+      if (dead) return;
+      setUpdateProgress(e.payload);
+      if (e.payload.stage === "installed") {
+        setInstalled(true);
+        setInstalling(false);
+      }
+    }).then((fn) => {
+      if (dead) fn();
+      else un = fn;
+    }).catch(() => {});
+    return () => { dead = true; un?.(); };
+  }, []);
 
   useEffect(() => {
     setDraft(active);
@@ -67,15 +89,39 @@ export function Settings({ c }: { c: Ctx }) {
 
   const checkUpdates = async () => {
     setChecking(true);
+    setUpdateErr(null);
     try {
       const info = await api.checkUpdate();
       setUpdate(info);
+      setInstalled(false);
+      setUpdateProgress(null);
       if (!info.available) toast(`Mono ${info.current} is up to date`, "success");
     } catch (e) {
       toast(errorText(e), "error");
     } finally {
       setChecking(false);
     }
+  };
+
+  const downloadUpdate = async () => {
+    if (!update?.available || installing) return;
+    setInstalling(true);
+    setUpdateErr(null);
+    setUpdateProgress({ stage: "downloading", downloaded: 0, total: 0 });
+    try {
+      await api.installUpdate();
+      setInstalled(true);
+    } catch (e) {
+      const message = errorText(e);
+      setUpdateErr(message);
+      toast(message, "error");
+    } finally {
+      setInstalling(false);
+    }
+  };
+
+  const restart = () => {
+    api.restartApp().catch(() => {});
   };
 
   const openLink = async (url: string) => {
@@ -96,8 +142,6 @@ export function Settings({ c }: { c: Ctx }) {
       draft.ramMb !== active.ramMb ||
       draft.javaPath.trim() !== active.javaPath.trim() ||
       draft.jvmArgs !== active.jvmArgs ||
-      draft.bundleClientMod !== active.bundleClientMod ||
-      draft.friendHosting !== active.friendHosting ||
       draft.performanceProfile !== active.performanceProfile
     )
   );
@@ -110,7 +154,7 @@ export function Settings({ c }: { c: Ctx }) {
       await c.refresh();
       setDraft(result.instance);
       setBoostResult(result);
-      toast("Mono Boost performance profile applied", "success");
+      toast("Mono Boost tuning applied", "success");
     } catch (e) {
       toast(errorText(e), "error");
     } finally {
@@ -200,10 +244,18 @@ export function Settings({ c }: { c: Ctx }) {
           </div>
           <div className="about-mark"><span>M</span><div><strong>MONO</strong><span>LAUNCHER</span></div></div>
           <dl className="about-list">
-            <div><dt>Version</dt><dd>0.2.0 · Preview</dd></div>
+            <div><dt>Version</dt><dd>0.3.0 · Beta</dd></div>
             <div><dt>Runtime</dt><dd>Tauri 2 · React 18</dd></div>
+            <div><dt>License</dt><dd>CC BY 4.0 · Tukkoez</dd></div>
             <div><dt>Launching</dt><dd><span className="status-pill ok"><span className="status-dot" />Connected</span></dd></div>
           </dl>
+          <div className="save-actions about-links">
+            <button className="ghost small" onClick={() => openLink(LINKS.privacy)}>Privacy policy</button>
+            <button className="ghost small" onClick={() => openLink(LINKS.license)}>License</button>
+          </div>
+          <button className="soft with-icon about-intro-btn" onClick={c.openIntro}>
+            <Icon name="sparkles" size={15} />Replay introduction
+          </button>
         </div>
       </div>
 
@@ -212,7 +264,7 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>Skin sharing</h2>
-              <p className="muted small-text">Make your skin and cape visible to other Mono players, even on Mono Accounts.</p>
+              <p className="muted small-text">Keep your skin and cape staged for Mono instances and optionally publish them to Mono's hosted skin service.</p>
             </div>
           </div>
           {skinSettings ? (
@@ -236,10 +288,10 @@ export function Settings({ c }: { c: Ctx }) {
                 />
               </label>
               <p className="muted small-text">
-                Mono uses its hosted skin server by default, so every Mono player sees shared skins in-game on both
-                modded and vanilla instances. Publishing needs the upload key; leave it empty for read-only viewing.
-                To run your own server, deploy the Cloudflare Worker in <code>services/skin-api</code> and paste its
-                URL and key here.
+                Mono uses its hosted skin service by default and stages local textures inside each instance for the
+                bundled Mono mod. No third-party skin mod is downloaded. Publishing needs the upload key; leave it
+                empty for read-only viewing. To run your own server, deploy the Cloudflare Worker in{" "}
+                <code>services/skin-api</code> and paste its URL and key here.
               </p>
               <div className="save-bar">
                 <span className={skinDirty ? "save-state dirty" : "save-state"}>
@@ -261,36 +313,88 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>Updates &amp; links</h2>
-              <p className="muted small-text">Check GitHub Releases for a newer build, or open the launcher's home on the web.</p>
+              <p className="muted small-text">Mono checks signed releases and can download, install and restart itself on supported packages. Other formats open the release page.</p>
             </div>
           </div>
           {update && (
             update.available ? (
               <div className="update-card">
-                <strong>Mono {update.latest} is available</strong>
-                <span className="muted small-text">You have {update.current}. Download the new installer from the release page.</span>
-                <button className="solid with-icon" onClick={() => openLink(update.url)}>
-                  <AnyIcon name="download" size={15} />Open release page
-                </button>
+                <div className="update-card-head">
+                  <div className="col">
+                    <strong>Mono {update.latest} is available</strong>
+                    <span className="muted small-text">
+                      You have {update.current} · {update.selfUpdate ? "Signed in-app update" : "Release page download"}
+                    </span>
+                  </div>
+                  <span className="tag tinted"><AnyIcon name="shield" size={12} />{update.selfUpdate ? "Verified" : "Manual"}</span>
+                </div>
+                {update.notes && (
+                  <div className="update-notes">
+                    {update.notes.split(/\r?\n/).slice(0, 8).map((line, i) => line.trim() && <p key={i} className={line.startsWith("#") ? "update-notes-head" : ""}>{line.replace(/^#+\s*/, "")}</p>)}
+                  </div>
+                )}
+                {update.selfUpdate ? (
+                  installed ? (
+                    <div className="update-installed">
+                      <p><strong>Update installed.</strong> Restart Mono to start version {update.latest}.</p>
+                      <button className="solid with-icon" onClick={restart}>
+                        <AnyIcon name="refresh" size={15} />Restart now
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {installing && updateProgress && (
+                        <div className="update-progress" role="status" aria-live="polite">
+                          <div className="update-progress-head">
+                            <span>{updateProgress.stage === "downloading" ? "Downloading signed update" : "Installing update — finish any system prompt…"}</span>
+                            {updateProgress.total > 0 && (
+                              <span className="mono">{Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}%</span>
+                            )}
+                          </div>
+                          <div className={updateProgress.total > 0 ? "update-bar" : "update-bar indeterminate"}>
+                            <span style={updateProgress.total > 0 ? { width: `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}%` } : undefined} />
+                          </div>
+                        </div>
+                      )}
+                      {updateErr && <p className="error small-text" role="alert">{updateErr}</p>}
+                      <div className="save-actions">
+                        <button className="solid with-icon" onClick={downloadUpdate} disabled={installing}>
+                          <AnyIcon name={installing ? "reset" : "download"} size={15} className={installing ? "spin" : undefined} />
+                          {installing ? (updateProgress?.stage === "installing" ? "Installing…" : "Downloading…") : "Download & install update"}
+                        </button>
+                        <button className="ghost" onClick={() => openLink(update.url)}>Release page</button>
+                      </div>
+                    </>
+                  )
+                ) : (
+                  <>
+                    <div className="save-actions">
+                      <button className="solid with-icon" onClick={() => openLink(update.url)}>
+                        <AnyIcon name="download" size={15} />Open release page
+                      </button>
+                    </div>
+                    <p className="muted tiny">
+                      This package ({`AppImage, .deb, .rpm, Windows setup and macOS .app update in-app; Arch/CachyOS pacman packages open this page`}) updates through the release page. Download the new installer and install it normally — instances, worlds and skins stay untouched.
+                    </p>
+                  </>
+                )}
               </div>
             ) : (
               <p className="muted small-text">Mono {update.current} is up to date.</p>
             )
           )}
           <div className="save-actions">
-            <button className="soft with-icon" onClick={checkUpdates} disabled={checking}>
+            <button className="soft with-icon" onClick={checkUpdates} disabled={checking || installing}>
               <AnyIcon name={checking ? "reset" : "download"} size={15} className={checking ? "spin" : undefined} />
               {checking ? "Checking…" : "Check for updates"}
             </button>
             {LINKS.website && <button className="ghost" onClick={() => openLink(LINKS.website)}>Website</button>}
             {LINKS.github && <button className="ghost" onClick={() => openLink(LINKS.github)}>GitHub</button>}
-            {LINKS.skinServer && <button className="ghost" onClick={() => openLink(LINKS.skinServer)}>Skin server guide</button>}
+            {LINKS.privacy && <button className="ghost" onClick={() => openLink(LINKS.privacy)}>Privacy policy</button>}
+            {LINKS.license && <button className="ghost" onClick={() => openLink(LINKS.license)}>CC BY 4.0</button>}
           </div>
-          {!LINKS.website && !LINKS.github && (
-            <p className="muted tiny">Add your website and repository URLs in <code>src/lib/links.ts</code>.</p>
-          )}
           <p className="muted tiny">
-            Update checks read the latest GitHub Release. Set <code>MONO_GITHUB_REPO</code> when building the launcher.
+            Updates are checked automatically and verified with Mono's updater signature before installing. Arch/CachyOS pacman packages and unsupported formats open the GitHub release page instead. Mono Launcher is open source under CC BY 4.0 with credit to Tukkoez.
           </p>
         </div>
       </div>
@@ -371,35 +475,6 @@ export function Settings({ c }: { c: Ctx }) {
             </div>
 
             <div className="setting-section">
-              <div className="setting-row">
-                <span className="setting-icon"><Icon name="sparkles" size={18} /></span>
-                <div className="col setting-copy">
-                  <strong>Keep skins in this instance</strong>
-                  <p className="muted small-text">Installs CustomSkinLoader on the next launch so your skin and cape apply, including shared Mono skins. Vanilla instances add Fabric with CustomSkinLoader automatically while keeping their mods and saves untouched.</p>
-                </div>
-                <Toggle checked={draft.bundleClientMod} onChange={(v) => edit({ bundleClientMod: v })} label="Toggle skin support" />
-              </div>
-            </div>
-
-            <div className="setting-section">
-              <div className="setting-row">
-                <span className="setting-icon"><AnyIcon name="globe" size={18} /></span>
-                <div className="col setting-copy">
-                  <strong>Host worlds for friends</strong>
-                  <p className="muted small-text">Installs e4mc automatically on launch so your opened LAN world gets a public domain friends can join — they don't need any mods. Vanilla instances add a Fabric layer for it. If e4mc has no build for this exact Minecraft version or loader yet, Mono tells you before starting.</p>
-                </div>
-                <Toggle checked={draft.friendHosting} onChange={(v) => edit({ friendHosting: v })} label="Toggle friend world hosting" />
-              </div>
-              {draft.friendHosting && (
-                <div className="host-steps">
-                  <span><b>1</b>Launch and load a world</span>
-                  <span><b>2</b>Press Esc → Open to LAN</span>
-                  <span><b>3</b>Share the e4mc domain shown in chat</span>
-                </div>
-              )}
-            </div>
-
-            <div className="setting-section">
               <div className="setting-row boost-row">
                 <span className="setting-icon"><AnyIcon name="bolt" size={18} /></span>
                 <div className="col setting-copy">
@@ -408,7 +483,10 @@ export function Settings({ c }: { c: Ctx }) {
                     {draft.performanceProfile && <span className="tag boost-tag"><span className="tag-dot ok-dot" />Active</span>}
                   </strong>
                   <p className="muted small-text">
-                    One click installs the best Sodium-compatible optimization stack for Minecraft {draft.mcVersion} on {active.loader === "vanilla" ? "Fabric (layered on vanilla)" : loaderName(active.loader)} and tunes G1GC flags for steadier frame times and faster loading. Existing mods stay untouched.
+                    One click applies Mono's tuned G1GC JVM flags and enables the bundled Mono mod's first-party
+                    optimizations (idle FPS cap and distant entity culling) for Minecraft 1.21.1 on Vanilla, Fabric or
+                    Quilt. No third-party mods are downloaded, and your existing mods stay
+                    untouched. Other versions still get the tuned JVM flags.
                   </p>
                 </div>
                 <button
@@ -423,17 +501,19 @@ export function Settings({ c }: { c: Ctx }) {
               </div>
               {boostResult ? (
                 <div className="boost-result" role="status">
-                  <strong>Installed for {draft.mcVersion}: {boostResult.installed.join(", ")}</strong>
+                  <strong>Applied: {boostResult.installed.join(", ")}</strong>
                   {boostResult.skipped.length > 0 && (
-                    <span className="muted small-text">No build for this version yet, skipped: {boostResult.skipped.join(", ")}</span>
+                    <span className="muted small-text">Skipped: {boostResult.skipped.join(", ")}</span>
                   )}
                   <span className="muted small-text">
-                    JVM arguments were tuned. Mono Boost mods stay compatible with Sodium and other mods you add; the next launch starts with the tuned flags{draft.loader === "vanilla" ? " and a Fabric layer for vanilla" : ""}.
+                    JVM arguments were tuned for {draft.mcVersion}. The next launch starts with those flags; the
+                    bundled Mono mod applies its in-game tweaks only when Minecraft 1.21.1 launches through Mono with a
+                    verified Mono Account session.
                   </span>
                 </div>
               ) : draft.performanceProfile && (
                 <p className="muted small-text boost-active">
-                  <span className="status-dot" />Mono Boost is active for this instance. Refresh it to update mods or re-apply tuned JVM flags.
+                  <span className="status-dot" />Mono Boost is active for this instance. Refresh it to re-apply the tuned JVM flags.
                 </p>
               )}
             </div>

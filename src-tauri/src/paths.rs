@@ -33,9 +33,3 @@ pub fn instance_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
 pub fn game_dir(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     Ok(instance_dir(app, id)?.join(".minecraft"))
 }
-
-pub fn cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let path = root(app)?.join("cache");
-    std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-    Ok(path)
-}

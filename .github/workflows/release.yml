@@ -26,6 +26,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build bundled Mono mod
+        shell: bash
+        run: |
+          ./mono-mod/gradlew -p mono-mod build --console=plain
+          mkdir -p src-tauri/resources
+          cp mono-mod/build/libs/mono-mod-*.jar src-tauri/resources/mono-mod.jar
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -55,21 +67,35 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs updater artifacts and latest.json; the matching public key is
+          # embedded in src-tauri/tauri.conf.json.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           # Compile-time value used by Settings → Check for updates.
           MONO_GITHUB_REPO: ${{ github.repository }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Mono Launcher v__VERSION__"
           releaseBody: |
-            Mono Launcher v__VERSION__.
+            Mono Launcher v__VERSION__ — Beta.
 
             Download the installer for your platform below. Existing instances,
             worlds and skins are kept when you replace the app.
+
+            **Highlights**
+            - Hosted Mono Accounts with passwords, cross-PC sync and Google sign-in
+            - Synced friends, presence, text chat and voice messages
+            - First-party world hosting with shareable `ABCD-1234` codes
+            - One bundled first-party Mono mod for Minecraft 1.21.1 (Vanilla/Fabric/Quilt)
+            - Signed in-app automatic updates for AppImage, .deb, .rpm, Windows setup and macOS app bundles
+            - New first-run onboarding, privacy policy and CC BY 4.0 license (credit: Tukkoez)
 
             **Windows** · `.msi` or `.exe`
             **macOS** · universal `.dmg` (Intel + Apple Silicon)
             **Linux** · `.AppImage`, `.deb` or `.rpm`
             **Arch / CachyOS** · native `.pkg.tar.zst` (`sudo pacman -U …`)
+
+            Arch/CachyOS pacman packages and MSI installs open the release page for updates.
+          includeUpdaterJson: true
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
@@ -85,13 +111,25 @@ jobs:
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed \
             git nodejs npm rust webkit2gtk-4.1 gtk3 librsvg \
-            curl wget file openssl github-cli
+            curl wget file openssl github-cli jdk21-openjdk gradle
 
       - uses: actions/checkout@v4
+
+      - name: Build bundled Mono mod
+        run: |
+          export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
+          export PATH="$JAVA_HOME/bin:$PATH"
+          ./mono-mod/gradlew -p mono-mod build --console=plain
+          mkdir -p src-tauri/resources
+          cp mono-mod/build/libs/mono-mod-*.jar src-tauri/resources/mono-mod.jar
+
+      - name: Install frontend dependencies
+        run: npm ci
 
       - name: Build pacman payload and PKGBUILD
         env:
           MONO_GITHUB_REPO: ${{ github.repository }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: npm run tauri build -- --bundles pacman --ci
 
       - name: Build and upload Arch/CachyOS package

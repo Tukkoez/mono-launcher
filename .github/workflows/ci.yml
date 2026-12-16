@@ -21,6 +21,11 @@ jobs:
           node-version: 20
           cache: npm
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -37,6 +42,14 @@ jobs:
             patchelf
 
       - run: npm ci
+
+      - name: Mono Accounts worker checks
+        run: |
+          node --check services/accounts-api/src/index.js
+          node services/accounts-api/test.mjs
+
+      - name: Bundled Mono mod build
+        run: ./mono-mod/gradlew -p mono-mod build --console=plain
 
       - name: Frontend build
         run: npm run build

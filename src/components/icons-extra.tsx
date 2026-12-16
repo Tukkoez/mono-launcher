@@ -36,6 +36,26 @@ const EXTRA = {
       <path d="M9 12.2l2.2 2.2 4-4.2" />
     </>
   ),
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c0-3.3 3-5.5 6.5-5.5s6.5 2.2 6.5 5.5" />
+      <path d="M16 5.2a3.4 3.4 0 0 1 0 6.6M17.5 14.8c2.4.6 4 2.4 4 5.2" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 0 0-14.6-4.4L4 8" />
+      <path d="M4 4v4h4M4 13a8 8 0 0 0 14.6 4.4L20 16" />
+      <path d="M20 20v-4h-4" />
+    </>
+  ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" />
+    </>
+  ),
 } as const;
 
 export type ExtraIconName = keyof typeof EXTRA;
