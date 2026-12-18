@@ -132,6 +132,7 @@
         <span>Bundled FriendsMod + MonoOptimise</span><span>·</span>
         <span>Signed auto-updates</span><span>·</span>
         <span>Google-only Mono Accounts</span><span>·</span>
+        <span>Optimized modpack · 16 chunk render</span><span>·</span>
         <span>Mono Boost</span><span>·</span>
         <span>Theme + accent palettes</span><span>·</span>
         <span>Per-instance isolation</span><span>·</span>
@@ -141,6 +142,7 @@
         <span>Bundled FriendsMod + MonoOptimise</span><span>·</span>
         <span>Signed auto-updates</span><span>·</span>
         <span>Google-only Mono Accounts</span><span>·</span>
+        <span>Optimized modpack · 16 chunk render</span><span>·</span>
         <span>Mono Boost</span><span>·</span>
         <span>Theme + accent palettes</span><span>·</span>
       </div>
@@ -188,15 +190,15 @@
           <span class="feature-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           </span>
-          <h3>Two bundled mods, no downloads</h3>
-          <p>FriendsMod and MonoOptimise are injected with Fabric API on Minecraft 1.21.1 Vanilla, Fabric and Quilt. FriendsMod handles accounts, friends, chat and hosting through its own backend contract; MonoOptimise applies the FPS preset. Nothing is fetched from mod sites.</p>
+          <h3>Bundled mods + Optimized modpack</h3>
+          <p>FriendsMod and MonoOptimise are injected with Fabric API on Minecraft 1.21.1 Vanilla, Fabric and Quilt, no downloads needed. Want more FPS? Instances → Optimized modpack builds a Fabric 1.21.1 setup with curated Sodium, Lithium and other performance mods downloaded from Modrinth with SHA-1 verification. You can also export and import <code>.mrpack</code> files.</p>
         </article>
         <article class="feature">
           <span class="feature-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
           <h3>Mono Boost performance profile</h3>
-          <p>One click applies tuned G1GC flags and enables MonoOptimise's FPS preset automatically at launch, with in-game <code>/mono boost</code> and <code>/mono restore</code>. Existing mods stay untouched.</p>
+          <p>One click applies tuned G1GC flags and enables MonoOptimise's high-distance FPS preset at launch, keeping 16 chunk render distance by default (adjustable 4–32) with in-game <code>/mono boost</code> and <code>/mono restore</code>. Existing mods stay untouched and Boost itself downloads nothing.</p>
         </article>
         <article class="feature">
           <span class="feature-icon">
@@ -233,7 +235,7 @@
         </p>
         <ul class="check-list">
           <li>Streamed <code>.part</code> downloads with resume-safe atomic writes</li>
-          <li>Expected-size fast checks, then SHA-1 and SHA-512 verification</li>
+          <li>Expected-size fast checks, then SHA-1 and SHA-512 verification; Modrinth modpack jars are always SHA-1 checked</li>
           <li>Disk caches for versions, assets and launcher metadata</li>
           <li>Lazy-loaded pages keep startup light</li>
           <li>No telemetry or player-data collection; only account, friend, message and host-address connections pass through Mono's backend — hosted worlds connect directly between players</li>

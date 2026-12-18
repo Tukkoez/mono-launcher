@@ -1,14 +1,10 @@
 //! Mono Boost: first-party performance profile.
 //!
-//! The optimizations live in the bundled MonoOptimise mod (one-command FPS
-//! preset with undo) plus tuned G1GC flags. Nothing is downloaded from
-//! third-party mod hosts.
-use crate::{
-    fsutil,
-    instances::Instance,
-    launch,
-    paths::instance_dir,
-};
+//! The optimizations live in the bundled MonoOptimise mod (a high-distance FPS
+//! preset with undo) plus tuned G1GC flags. Mono Boost itself downloads
+//! nothing; the separate Optimized modpack flow installs verified third-party
+//! performance mods from Modrinth.
+use crate::{fsutil, instances::Instance, launch, paths::instance_dir};
 use serde::Serialize;
 use std::fs;
 use tauri::{AppHandle, State};
@@ -75,12 +71,19 @@ pub async fn optimize_instance(
     inst.jvm_args = jvm_args.clone();
     inst.performance_profile = true;
     let text = serde_json::to_string_pretty(&inst).map_err(|e| e.to_string())?;
-    fsutil::write_atomic(&instance_dir(&app, &instance_id)?.join("instance.json"), text.as_bytes())?;
+    fsutil::write_atomic(
+        &instance_dir(&app, &instance_id)?.join("instance.json"),
+        text.as_bytes(),
+    )?;
 
+    let installed = vec![format!(
+        "MonoOptimise high-distance FPS preset (view {}, simulation {}) and tuned JVM flags",
+        inst.view_distance, inst.simulation_distance
+    )];
     Ok(BoostResult {
         instance: inst,
         effective_loader: effective.clone(),
-        installed: vec!["MonoOptimise FPS preset and tuned JVM flags".into()],
+        installed,
         skipped: Vec::new(),
         jvm_args,
     })

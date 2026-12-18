@@ -267,9 +267,10 @@ page shows a clear "not configured yet" message. Never commit Worker secrets or
 OAuth secrets.
 
 The privacy policy in `PRIVACY.md` / `website/privacy.html` documents local data,
-hosted account fields, Google data, message retention (30 days) and direct world
+hosted account fields, Google data, message retention (30 days), direct world
 hosting (host address publishing only; gameplay traffic does not pass through
-Mono). Update both when the backend's data handling changes.
+Mono) and Modrinth API/CDN traffic when the user creates or imports/exports a
+modpack. Update both when data handling changes.
 
 ## 9. Post-release checklist
 
@@ -286,8 +287,9 @@ Mono). Update both when the backend's data handling changes.
 - [ ] Legacy local profiles can move through Google sign-in with the same username and UUID when available.
 - [ ] Google sign-in either completes or shows the clear "not configured yet" notice (including when `GET /config` has `googleEnabled:false`).
 - [ ] Two accepted friends can add each other, chat, send a voice note, see unread counts and presence sync.
-- [ ] On Minecraft 1.21.1 Vanilla/Fabric/Quilt, launch injects the bundled FriendsMod, MonoOptimise and Fabric API via `-Dfabric.addMods` (unless the instance already provides the same mod id); a loaded singleplayer world can be hosted from Friends and a friend joins by username over the direct host address. Launch a Forge/NeoForge or non-1.21.1 instance to confirm it starts without bundled mods and logs why; no third-party mods are downloaded.
-- [ ] **Mono Boost** updates JVM arguments, enables MonoOptimise auto-boost and reports its summary; launching without a Mono session keeps mod features disabled.
+- [ ] On Minecraft 1.21.1 Vanilla/Fabric/Quilt, launch injects the bundled FriendsMod, MonoOptimise and Fabric API via `-Dfabric.addMods` (unless the instance already provides the same mod id); a loaded singleplayer world can be hosted from Friends and a friend joins by username over the direct host address. Launch a Forge/NeoForge or non-1.21.1 instance to confirm it starts without bundled mods and logs why.
+- [ ] **Optimized modpack** resolves the curated Fabric 1.21.1 mod list from Modrinth, downloads every jar with SHA-1 verification into the new instance's `mods` folder, writes `modpack.json`, sets the tuned JVM args, and keeps render/simulation distances at the chosen values (default 16/12). Confirm no partial instance remains if the download fails (for example offline), and export/import both `.zip` and `.mrpack`.
+- [ ] **Mono Boost** updates JVM arguments, enables MonoOptimise auto-boost with `viewDistance`/`simulationDistance` properties (default 16/12) and reports its summary; launching without a Mono session keeps mod features disabled. Boost itself downloads no mods.
 - [ ] Bundled jar metadata and license (`LICENSE`, mod `fabric.mod.json` authors/license) are present.
 
 ## 10. Troubleshooting

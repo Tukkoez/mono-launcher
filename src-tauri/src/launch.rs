@@ -1080,9 +1080,10 @@ async fn launch_inner(
     }
 
     // FriendsMod and MonoOptimise are bundled with the launcher and injected
-    // into Fabric via `-Dfabric.addMods=<jar>`. Nothing is downloaded into the
-    // instance's mods folder. Vanilla instances get a launch-time Fabric layer
-    // without changing their files on disk.
+    // into Fabric via `-Dfabric.addMods=<jar>`. Vanilla instances get a
+    // launch-time Fabric layer without changing their files on disk. User
+    // mods in the instance's mods folder (for example from the Optimized
+    // modpack) are loaded normally by Fabric alongside them.
     let friendsmod_jar = bundled_jar(app, "friendsmod.jar");
     let monooptimise_jar = bundled_jar(app, "monooptimise.jar");
     let fabric_api_jar = bundled_jar(app, "fabric-api.jar");
@@ -1264,6 +1265,14 @@ async fn launch_inner(
                     if let Some(friend) = &join_friend {
                         mod_args.push(format!("-Dfriendsmod.autoJoin={friend}"));
                     }
+                    mod_args.push(format!(
+                        "-Dmonooptimise.viewDistance={}",
+                        inst.view_distance
+                    ));
+                    mod_args.push(format!(
+                        "-Dmonooptimise.simulationDistance={}",
+                        inst.simulation_distance
+                    ));
                     if inst.performance_profile {
                         mod_args.push("-Dmonooptimise.autoBoost=true".to_string());
                     }

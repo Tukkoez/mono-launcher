@@ -61,6 +61,19 @@
 .error-boundary h2 { margin: 0 0 4px; }
 .error-boundary .save-actions { margin-top: 12px; }
 
+/* Optimized modpack dialog */
+.optimized-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.opt-mods { display: flex; flex-direction: column; gap: 9px; padding: 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
+.opt-mods-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.opt-mods-head strong { font-size: 13px; }
+.opt-mod-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.opt-mod-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 11.5px; }
+.opt-mod-list li > span:first-child { min-width: 0; }
+.opt-mod-list strong { font-weight: 600; }
+.opt-mod-list em { display: block; color: var(--muted); font-style: normal; font-size: 10.5px; line-height: 1.35; }
+.opt-mod-list .mono { flex: none; font-size: 8.5px; letter-spacing: .04em; }
+@media (max-width: 640px) { .optimized-grid { grid-template-columns: 1fr; } }
+
 /* Update status card in Settings */
 .update-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
 

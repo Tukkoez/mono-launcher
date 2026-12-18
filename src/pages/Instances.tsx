@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { api, type Instance, type Loader } from "../lib/api";
+import { api, type Instance, type Loader, type OptimizedPackInfo, type TaskProgress } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 import { errorText, gb } from "../lib/format";
 import { LOADERS, initials, loaderName } from "../lib/palette";
@@ -38,6 +39,16 @@ export function Instances({ c }: { c: Ctx }) {
   const [importing, setImporting] = useState(false);
   const [exportTarget, setExportTarget] = useState<Instance | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [optOpen, setOptOpen] = useState(false);
+  const [optName, setOptName] = useState("Mono Optimized");
+  const [optRam, setOptRam] = useState(4096);
+  const [optView, setOptView] = useState(16);
+  const [optSim, setOptSim] = useState(12);
+  const [optInfo, setOptInfo] = useState<OptimizedPackInfo | null>(null);
+  const [optInfoErr, setOptInfoErr] = useState("");
+  const [optCreating, setOptCreating] = useState(false);
+  const [optErr, setOptErr] = useState("");
+  const [task, setTask] = useState<TaskProgress | null>(null);
 
   const setShowSnapshots = (on: boolean) => { setFlag("mono:show-snapshots", on); setShowSnapshotsState(on); };
   const setShowOld = (on: boolean) => { setFlag("mono:show-old", on); setShowOldState(on); };
@@ -119,6 +130,60 @@ export function Instances({ c }: { c: Ctx }) {
     wasCreateOpen.current = c.createOpen;
   }, [c.createOpen]);
 
+  const openOptimized = () => {
+    const existing = c.instances.filter((i) => i.optimizedPack).length;
+    setOptName(existing ? `Optimized Modpack ${existing + 1}` : "Optimized Modpack");
+    setOptRam(4096);
+    setOptView(16);
+    setOptSim(12);
+    setOptErr("");
+    setTask(null);
+    setOptInfo(null);
+    setOptInfoErr("");
+    setOptOpen(true);
+  };
+
+  useEffect(() => {
+    if (!optOpen) return;
+    let alive = true;
+    api.optimizedPackInfo()
+      .then((info) => { if (alive) setOptInfo(info); })
+      .catch((e) => { if (alive) setOptInfoErr(errorText(e)); });
+    return () => { alive = false; };
+  }, [optOpen]);
+
+  useEffect(() => {
+    if (!optOpen) return;
+    let dead = false;
+    let un: (() => void) | undefined;
+    listen<TaskProgress>("task-progress", (e) => {
+      if (!dead) setTask(e.payload);
+    }).then((fn) => {
+      if (dead) fn();
+      else un = fn;
+    }).catch(() => {});
+    return () => { dead = true; un?.(); };
+  }, [optOpen]);
+
+  const createOptimized = async () => {
+    if (optCreating) return;
+    if (!optName.trim()) { setOptErr("Give your optimized modpack a name first."); return; }
+    setOptCreating(true);
+    setOptErr("");
+    setTask(null);
+    try {
+      const result = await api.createOptimizedModpack(optName.trim(), optRam, optView, optSim);
+      await c.refresh();
+      c.setActiveId(result.instance.id);
+      setOptOpen(false);
+      toast(`Created optimized modpack with ${result.modCount} verified mods`, "success");
+    } catch (e) {
+      setOptErr(errorText(e));
+    } finally {
+      setOptCreating(false);
+    }
+  };
+
   const create = async () => {
     if (!name.trim()) { setFormErr("Give your instance a name first."); return; }
     if (compatNote) { setFormErr(compatNote); return; }
@@ -172,7 +237,7 @@ export function Instances({ c }: { c: Ctx }) {
       const picked = await openDialog({
         multiple: false,
         directory: false,
-        filters: [{ name: "Mono instance backup", extensions: ["zip"] }],
+        filters: [{ name: "Mono backup or Modrinth modpack", extensions: ["zip", "mrpack"] }],
       });
       if (!picked || typeof picked !== "string") return;
       setImporting(true);
@@ -188,17 +253,19 @@ export function Instances({ c }: { c: Ctx }) {
     }
   };
 
-  const exportInstance = async () => {
+  const exportInstance = async (format: "zip" | "mrpack") => {
     if (!exportTarget) return;
     try {
       const path = await saveDialog({
-        defaultPath: `${exportTarget.name}.zip`,
-        filters: [{ name: "Mono instance backup", extensions: ["zip"] }],
+        defaultPath: `${exportTarget.name}.${format}`,
+        filters: [format === "mrpack"
+          ? { name: "Modrinth modpack", extensions: ["mrpack"] }
+          : { name: "Mono instance backup", extensions: ["zip"] }],
       });
       if (!path) return;
       setExporting(true);
-      await api.exportInstance(exportTarget.id, path);
-      toast(`Exported “${exportTarget.name}”`, "success");
+      await api.exportInstance(exportTarget.id, path, format);
+      toast(`Exported “${exportTarget.name}” as ${format === "mrpack" ? "Modrinth modpack" : "Mono backup"}`, "success");
       setExportTarget(null);
     } catch (e) {
       toast(errorText(e), "error");
@@ -217,6 +284,9 @@ export function Instances({ c }: { c: Ctx }) {
           <>
             <button className="soft with-icon" onClick={importInstance} disabled={importing}>
               <AnyIcon name="download" size={16} />{importing ? "Importing…" : "Import"}
+            </button>
+            <button className="soft with-icon" onClick={openOptimized} disabled={optCreating}>
+              <AnyIcon name="bolt" size={16} />Optimized modpack
             </button>
             <button className="solid with-icon" onClick={openCreate}><Icon name="plus" size={16} />New instance</button>
           </>
@@ -261,7 +331,7 @@ export function Instances({ c }: { c: Ctx }) {
       ) : c.instances.length === 0 ? (
         <EmptyState icon="box" title="No instances yet"
           action={<button className="solid with-icon" onClick={openCreate}><Icon name="plus" size={16} />Create your first instance</button>}>
-          Pick a Minecraft version and a loader, or import a Mono .zip backup.
+          Pick a Minecraft version and a loader, import a Mono .zip backup or Modrinth .mrpack, or build an Optimized modpack.
         </EmptyState>
       ) : visible.length === 0 ? (
         <EmptyState icon="search" title="No matches"
@@ -302,7 +372,11 @@ export function Instances({ c }: { c: Ctx }) {
                       {i.mcVersion === "1.21.1" && (i.loader === "vanilla" || i.loader === "fabric" || i.loader === "quilt") && (
                         <span className="tag">Bundled mods</span>
                       )}
-                      {i.performanceProfile && <span className="tag boost-tag">Boost</span>}
+                      {i.optimizedPack ? (
+                        <span className="tag boost-tag">Optimized pack{i.performanceProfile ? ` · ${i.viewDistance} chunks` : ""}</span>
+                      ) : i.performanceProfile && (
+                        <span className="tag boost-tag">Boost · {i.viewDistance} chunks</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -410,12 +484,119 @@ export function Instances({ c }: { c: Ctx }) {
         footer={<button className="ghost" onClick={() => setExportTarget(null)} disabled={exporting}>Cancel</button>}
       >
         <div className="export-options">
-          <button className="export-option" disabled={exporting} onClick={exportInstance}>
+          <button className="export-option" disabled={exporting} onClick={() => exportInstance("zip")}>
             <strong>Mono backup (.zip)</strong>
             <span className="muted small-text">Everything, including worlds, mods and settings. Restore it with Import.</span>
           </button>
+          <button className="export-option" disabled={exporting} onClick={() => exportInstance("mrpack")}>
+            <strong>Modrinth modpack (.mrpack)</strong>
+            <span className="muted small-text">Shareable pack with mods, configs and resource packs in overrides. Worlds, logs and screenshots are left out. Importable in Mono and Modrinth-compatible launchers.</span>
+          </button>
         </div>
         {exporting && <p className="muted small-text">Exporting…</p>}
+      </Modal>
+
+      <Modal
+        open={optOpen}
+        onClose={() => !optCreating && setOptOpen(false)}
+        title="Create optimized modpack"
+        sub={`Fabric ${optInfo?.mcVersion ?? "1.21.1"} with verified performance mods, tuned for high render distance.`}
+        size="lg"
+        footer={
+          <>
+            <button className="ghost" onClick={() => setOptOpen(false)} disabled={optCreating}>Cancel</button>
+            <button className="solid with-icon" type="submit" form="optimized-pack-form"
+              disabled={optCreating || !optInfo || Boolean(optInfoErr)}>
+              <AnyIcon name={optCreating ? "reset" : "bolt"} size={15} className={optCreating ? "spin" : undefined} />
+              {optCreating ? "Building modpack…" : "Create optimized modpack"}
+            </button>
+          </>
+        }
+      >
+        <form id="optimized-pack-form" className="form-stack" onSubmit={(e) => { e.preventDefault(); void createOptimized(); }}>
+          <label className="field">Modpack name
+            <input autoFocus value={optName} onChange={(e) => setOptName(e.target.value)} disabled={optCreating} />
+          </label>
+
+          <div className="optimized-grid">
+            <label className="field">Memory
+              <Select value={String(optRam)} onChange={(e) => setOptRam(+e.target.value)} disabled={optCreating}>
+                <option value="3072">3 GB</option>
+                <option value="4096">4 GB (recommended)</option>
+                <option value="6144">6 GB</option>
+                <option value="8192">8 GB</option>
+              </Select>
+            </label>
+            <label className="field">Render distance
+              <Select value={String(optView)} onChange={(e) => setOptView(+e.target.value)} disabled={optCreating}>
+                {[8, 10, 12, 16, 20, 24, 32].map((v) => <option key={v} value={v}>{v} chunks</option>)}
+              </Select>
+            </label>
+            <label className="field">Simulation distance
+              <Select value={String(optSim)} onChange={(e) => setOptSim(+e.target.value)} disabled={optCreating}>
+                {[6, 8, 10, 12, 16, 20].map((v) => <option key={v} value={v}>{v} chunks</option>)}
+              </Select>
+            </label>
+          </div>
+
+          <div className="form-summary">
+            <span className="summary-label">Summary</span>
+            <span>
+              <strong>{optName.trim() || "Untitled modpack"}</strong> · Fabric <span className="mono">1.21.1</span> ·
+              {" "}{optView} chunk render · {optSim} simulation · {(optRam / 1024).toFixed(optRam % 1024 ? 1 : 0)} GB RAM
+            </span>
+          </div>
+
+          <div className="opt-mods">
+            <div className="opt-mods-head">
+              <strong>Performance mods</strong>
+              <span className="tag">{optInfo ? `${optInfo.mods.length} curated + required dependencies` : "Loading…"}</span>
+            </div>
+            {optInfoErr ? (
+              <p className="error small-text">{optInfoErr}</p>
+            ) : optInfo ? (
+              <ul className="opt-mod-list">
+                {optInfo.mods.map((m) => (
+                  <li key={m.slug}>
+                    <span><strong>{m.name}</strong> <em>{m.role}</em></span>
+                    <span className="muted tiny mono">Modrinth</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small-text">Loading mod list…</p>
+            )}
+            <p className="muted tiny">
+              Required libraries such as Fabric API and Cloth Config are resolved automatically. Every jar is
+              downloaded from Modrinth's CDN and checked against its published SHA-1 hash before the instance is saved.
+            </p>
+          </div>
+
+          <div className="notice warn-note">
+            <span className="notice-icon"><Icon name="alert" size={18} /></span>
+            <div>
+              <strong>This modpack downloads third-party mods from Modrinth</strong>
+              <p>
+                Creating it needs an internet connection. Mono applies tuned G1GC flags and MonoOptimise to the new
+                instance, keeps its render distance high ({optView} chunks), and adds the bundled FriendsMod and
+                MonoOptimise at launch. Nothing is downloaded until you press Create.
+              </p>
+            </div>
+          </div>
+
+          {optCreating && (
+            <div className="update-progress" role="status" aria-live="polite">
+              <div className="update-progress-head">
+                <span>{task?.label ?? "Preparing optimized modpack…"}</span>
+                {task && task.total > 0 && <span className="mono">{task.done}/{task.total}</span>}
+              </div>
+              <div className={task && task.total > 0 ? "update-bar" : "update-bar indeterminate"}>
+                <span style={task && task.total > 0 ? { width: `${Math.min(100, Math.round((task.done / task.total) * 100))}%` } : undefined} />
+              </div>
+            </div>
+          )}
+          {optErr && <p className="error" role="alert">{optErr}</p>}
+        </form>
       </Modal>
 
       <ConfirmModal

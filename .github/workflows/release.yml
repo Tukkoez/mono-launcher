@@ -89,7 +89,8 @@ jobs:
             - Hosted Mono Accounts with Google-only sign-in and cross-PC sync
             - Synced friends, presence, text chat and voice messages
             - Direct friend world hosting through FriendsMod, joined by username
-            - Bundled FriendsMod and MonoOptimise mods for Minecraft 1.21.1 (Vanilla/Fabric/Quilt)
+            - Optimized modpack builder (Fabric 1.21.1, curated SHA-1 verified performance mods from Modrinth, 16-chunk render distance default) plus `.zip` / `.mrpack` import and export
+            - Bundled FriendsMod and MonoOptimise mods for Minecraft 1.21.1 (Vanilla/Fabric/Quilt) and a high-distance Mono Boost profile
             - Signed in-app automatic updates for AppImage, .deb, .rpm, Windows setup and macOS app bundles
             - New first-run onboarding, privacy policy and CC BY 4.0 license (credit: Tukkoez)
 

@@ -14,6 +14,9 @@ export interface Instance {
   bundleClientMod: boolean;
   friendHosting: boolean;
   performanceProfile: boolean;
+  viewDistance: number;
+  simulationDistance: number;
+  optimizedPack: boolean;
 }
 export interface Account {
   id: string;
@@ -69,6 +72,35 @@ export interface BoostResult {
   jvmArgs: string;
 }
 
+export interface CuratedMod {
+  slug: string;
+  name: string;
+  role: string;
+}
+export interface OptimizedPackInfo {
+  mcVersion: string;
+  loader: Loader;
+  mods: CuratedMod[];
+}
+export interface InstalledPackMod {
+  name: string;
+  version: string;
+  role: string;
+}
+export interface OptimizedPackResult {
+  instance: Instance;
+  mods: InstalledPackMod[];
+  modCount: number;
+  jvmArgs: string;
+}
+/** Live progress event emitted while creating or importing content. */
+export interface TaskProgress {
+  id: string;
+  label: string;
+  done: number;
+  total: number;
+}
+
 export interface LauncherSettings {
   welcomeSeen: boolean;
 }
@@ -118,6 +150,9 @@ export const api = {
   stopWorld: (instanceId: string) => invoke<WorldStatus>("stop_world", { instanceId }),
 
   optimizeInstance: (instanceId: string) => invoke<BoostResult>("optimize_instance", { instanceId }),
+  optimizedPackInfo: () => invoke<OptimizedPackInfo>("optimized_pack_info"),
+  createOptimizedModpack: (name: string, ramMb: number, viewDistance: number, simulationDistance: number) =>
+    invoke<OptimizedPackResult>("create_optimized_modpack", { name, ramMb, viewDistance, simulationDistance }),
 
   getSettings: () => invoke<LauncherSettings>("get_settings"),
   saveSettings: (settings: LauncherSettings) => invoke<LauncherSettings>("save_settings", { settings }),
@@ -135,6 +170,6 @@ export const api = {
   openUrl: (url: string) => invoke<void>("open_url", { url }),
 
   importInstance: (path: string) => invoke<Instance>("import_instance", { path }),
-  exportInstance: (instanceId: string, path: string) =>
-    invoke<void>("export_instance", { instanceId, path }),
+  exportInstance: (instanceId: string, path: string, format: "zip" | "mrpack" = "zip") =>
+    invoke<void>("export_instance", { instanceId, path, format }),
 };

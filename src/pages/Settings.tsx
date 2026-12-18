@@ -7,7 +7,9 @@ import { LINKS } from "../lib/links";
 import { loaderName } from "../lib/palette";
 import { AnyIcon } from "../components/icons-extra";
 import { useToast } from "../components/Toasts";
-import { EmptyState, Icon, PageHeader, Toggle } from "../components/ui";
+import { EmptyState, Icon, PageHeader, Select, Toggle } from "../components/ui";
+
+const DISTANCE_OPTIONS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32];
 
 const ACCENTS: { id: Accent; label: string }[] = [
   { id: "green", label: "Mono Green" },
@@ -107,7 +109,9 @@ export function Settings({ c }: { c: Ctx }) {
       draft.ramMb !== active.ramMb ||
       draft.javaPath.trim() !== active.javaPath.trim() ||
       draft.jvmArgs !== active.jvmArgs ||
-      draft.performanceProfile !== active.performanceProfile
+      draft.performanceProfile !== active.performanceProfile ||
+      draft.viewDistance !== active.viewDistance ||
+      draft.simulationDistance !== active.simulationDistance
     )
   );
 
@@ -395,13 +399,16 @@ export function Settings({ c }: { c: Ctx }) {
                 <div className="col setting-copy">
                   <strong>
                     Mono Boost performance profile
+                    {draft.optimizedPack && <span className="tag boost-tag">Optimized modpack</span>}
                     {draft.performanceProfile && <span className="tag boost-tag"><span className="tag-dot ok-dot" />Active</span>}
                   </strong>
                   <p className="muted small-text">
-                    One click applies Mono's tuned G1GC JVM flags and enables the bundled MonoOptimise mod's first-party
-                    optimizations (idle FPS cap and distant entity culling) for Minecraft 1.21.1 on Vanilla, Fabric or
-                    Quilt. No third-party mods are downloaded, and your existing mods stay
-                    untouched. Other versions still get the tuned JVM flags.
+                    One click applies Mono's tuned G1GC JVM flags and enables the bundled MonoOptimise mod's
+                    high-distance FPS preset at your chosen render and simulation distances for Minecraft 1.21.1 on
+                    Vanilla, Fabric or Quilt. Existing mods stay untouched and Mono Boost itself downloads nothing.
+                    For a full modded setup, create an Optimized modpack from Instances, which downloads performance
+                    mods such as Sodium and Lithium from Modrinth with SHA-1 verification. Other versions still get
+                    the tuned JVM flags.
                   </p>
                 </div>
                 <button
@@ -414,6 +421,29 @@ export function Settings({ c }: { c: Ctx }) {
                   {boosting ? "Optimizing…" : draft.performanceProfile ? "Refresh boost" : "Boost this instance"}
                 </button>
               </div>
+              <div className="two">
+                <label className="field">Render distance (chunks)
+                  <Select value={String(draft.viewDistance)} disabled={saving || boosting}
+                    onChange={(e) => edit({ viewDistance: Math.min(32, Math.max(4, +e.target.value)) })}>
+                    {DISTANCE_OPTIONS.map((v) => (
+                      <option key={v} value={v}>{v} chunks{v === 16 ? " (default)" : ""}</option>
+                    ))}
+                  </Select>
+                </label>
+                <label className="field">Simulation distance (chunks)
+                  <Select value={String(draft.simulationDistance)} disabled={saving || boosting}
+                    onChange={(e) => edit({ simulationDistance: Math.min(32, Math.max(4, +e.target.value)) })}>
+                    {DISTANCE_OPTIONS.map((v) => (
+                      <option key={v} value={v}>{v} chunks{v === 12 ? " (default)" : ""}</option>
+                    ))}
+                  </Select>
+                </label>
+              </div>
+              <p className="muted tiny">
+                Applied by MonoOptimise when the performance profile launches. 16 render / 12 simulation keeps a
+                high view distance while leaving headroom for integrated graphics. The fields are saved with the
+                instance below.
+              </p>
               {boostResult ? (
                 <div className="boost-result" role="status">
                   <strong>Applied: {boostResult.installed.join(", ")}</strong>
@@ -422,7 +452,8 @@ export function Settings({ c }: { c: Ctx }) {
                   )}
                   <span className="muted small-text">
                     JVM arguments were tuned for {draft.mcVersion}. The next launch starts with those flags; the
-                    bundled MonoOptimise mod applies its in-game tweaks only when Minecraft 1.21.1 launches through Mono.
+                    bundled MonoOptimise mod applies its in-game tweaks at {draft.viewDistance} chunk render /{" "}
+                    {draft.simulationDistance} simulation distance when Minecraft 1.21.1 launches through Mono.
                   </span>
                 </div>
               ) : draft.performanceProfile && (

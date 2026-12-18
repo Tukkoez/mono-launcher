@@ -16,6 +16,8 @@ This policy explains the limited information involved.
 - Instances, worlds, screenshots, settings and launcher logs stay in Mono's
   local app data folder. They are not uploaded; hosting a world only publishes
   its address to your accepted friends, and the world itself stays on your PC.
+  Mods downloaded for an Optimized modpack or imported `.mrpack` stay inside
+  that instance's `mods` folder.
 - Mono Account session tokens are never written to disk by Mono Launcher. A
   session token is kept only in the launcher's (and the launched game's) memory
   for the current run, so you sign in with Google again after closing the
@@ -66,14 +68,22 @@ Because the connection is direct, your host address is visible to accepted
 friends while hosting, and your network must allow the connection (for example
 via router TCP port forwarding).
 
-## Third parties and updates
+## Third parties, updates and mod downloads
 
 Mono relies on Cloudflare (hosted accounts/friends backend and database), GitHub
-(releases, updates and the project website) and Google (authentication when you
-sign in to a Mono Account). Mono's update checker contacts GitHub to look for
-signed releases. We do not share data with advertisers or data brokers, and we
-do not sell personal information. We may disclose information if required by law
-or to protect the service from abuse.
+(releases, updates and the project website), Google (authentication when you
+sign in to a Mono Account) and, only when you choose to create an Optimized
+modpack or import/export a `.mrpack`, Modrinth (its API and CDN for mod metadata
+and file downloads). Creating an Optimized modpack asks Modrinth for compatible
+Fabric 1.21.1 versions and downloads the listed mod jars directly from
+Modrinth's CDN; those requests include normal web request data such as your IP
+address and Mono's launcher User-Agent, but not your Mono Account token,
+username or email. Imported `.mrpack` files may reference other download hosts
+listed inside the pack and fetch those files when you import the pack. Mono's
+update checker contacts GitHub to look for signed releases. We do not share data
+with advertisers or data brokers, and we do not sell personal information. We
+may disclose information if required by law or to protect the service from
+abuse.
 
 ## Security and retention
 

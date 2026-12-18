@@ -16,12 +16,13 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
 - **Instances are truly isolated.** Each one lives in its own
   `<data>/instances/<id>/.minecraft` folder with its own mods, configs, worlds,
   resource packs, shaders, Java path, JVM args and RAM limit. Duplicate, import
-  or export a Mono `.zip` backup, or delete one without touching the others.
+  or export a Mono `.zip` backup or Modrinth `.mrpack`, or delete one without
+  touching the others.
 - **A real launch pipeline.** Java discovery or managed runtime install, loader
   setup for Vanilla, Fabric, Quilt, Forge and NeoForge, native extraction, asset
   indexing, classpath construction, live logs, stop/cancel and clean
   process-tree shutdown.
-- **Two first-party bundled mods, no downloaded mods.** Mono ships
+- **Two first-party bundled mods.** Mono ships
   [FriendsMod](monolauncherfriendmod/friendsmod/) and
   [MonoOptimise](monolauncherfriendmod/monooptimise/) (plus Fabric API) and
   injects them on Minecraft 1.21.1 Vanilla, Fabric and Quilt instances. Neither
@@ -29,7 +30,8 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   UI, and speaks FriendsMod's own backend contract. Both mods are skipped when
   the instance's `mods` folder already supplies the same mod id. Unsupported
   versions and loaders start normally with Mono's in-game features disabled and
-  an explanation in the log. Nothing is fetched from third-party mod hosts.
+  an explanation in the log. Mono downloads nothing from third-party mod hosts
+  unless you explicitly create an Optimized modpack or import a `.mrpack`.
 - **Hosted Mono Accounts with Google sign-in only.** Accounts live on Mono's
   FriendsMod-compatible backend (Cloudflare Worker + D1; the canonical
   zero-dependency Node backend is included in the repository). There are no Mono
@@ -59,10 +61,21 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   use a reachable address. Requires Minecraft 1.21.1 on Vanilla, Fabric or
   Quilt.
 - **Mono Optimise performance profile.** Mono Boost applies tuned G1GC JVM
-  flags and turns on MonoOptimise's FPS preset at launch (render/simulation
-  distance, particles, clouds, vsync, fast graphics and similar options), with
-  `/mono boost` and `/mono restore` available in game. Existing mods stay
-  untouched and nothing is downloaded.
+  flags and turns on MonoOptimise's high-distance FPS preset at launch
+  (particles, clouds, vsync, entity shadows, fast graphics and similar options)
+  while keeping render distance at 16 chunks and simulation distance at 12 by
+  default — both adjustable per instance from 4–32 chunks. `/mono boost` and
+  `/mono restore` are available in game. Existing mods stay untouched and Mono
+  Boost itself downloads nothing.
+- **Optimized modpack builder.** Instances → **Optimized modpack** creates a new
+  Fabric 1.21.1 instance in one step: it resolves Mono's curated performance mods
+  (Sodium, Sodium Extra, Lithium, Ferrite Core, ImmediatelyFast, Entity Culling,
+  Dynamic FPS, MoreCulling, BadOptimizations, Krypton, ModernFix, Noisium and
+  Fabric API) plus required dependencies from Modrinth, downloads each jar from
+  Modrinth's CDN with SHA-1 verification, writes the tuned JVM flags and render
+  distance, and records the pack in `modpack.json`. You can export any instance
+  as a Modrinth `.mrpack` (configs/mods in overrides, no worlds/logs) and import
+  `.mrpack` files back. Nothing is downloaded until you confirm the dialog.
 - **Signed automatic updates.** Mono checks GitHub Releases using the Tauri
   updater plugin and a signed `latest.json` with minisign verification. AppImage,
   `.deb`, `.rpm`, NSIS installers and macOS `.app` bundles can download, verify,
@@ -73,6 +86,8 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   lazy-loaded, and the UI keeps no large JSON in the webview. Mono takes no
   player data: only account, friend, message and host-address connections pass
   through Mono's backend; hosted worlds connect directly between players.
+  Modrinth's API and CDN are contacted only when you create or import/export a
+  modpack.
 - **Monochrome UI, customizable.** Dark and light themes, four optional accent
   palettes (Mono Green, Aqua, Violet, Amber) or strict monochrome, a custom
   themed title bar, first-run onboarding, Minecraft Ten/Five typography, a
@@ -240,13 +255,17 @@ its API to the launcher's UI and in-game commands.
 The launcher passes the bundled jars with `-Dfabric.addMods=<jar><sep><jar>...`
 and supplies FriendsMod with `-Dfriendsmod.backend`,
 `-Dfriendsmod.token`, `-Dfriendsmod.username`, `-Dfriendsmod.controlPort`,
-`-Dfriendsmod.controlToken` and optional `-Dfriendsmod.autoJoin`; MonoOptimise
-receives `-Dmonooptimise.autoBoost=true` when Mono Boost is enabled. A bundled
-mod is skipped when the instance's `mods` folder already provides its id
-(`fabric-api`, `friendsmod`, `monooptimise`), avoiding Fabric duplicate-mod
-errors. Vanilla 1.21.1 instances get a launch-time Fabric layer without changing
-their files on disk; Forge, NeoForge and other Minecraft versions launch without
-the bundled mods and print an explanation to the game log.
+`-Dfriendsmod.controlToken` and optional `-Dfriendsmod.autoJoin`; when Mono Boost
+is enabled MonoOptimise receives `-Dmonooptimise.autoBoost=true`, plus
+`-Dmonooptimise.viewDistance=<chunks>` and
+`-Dmonooptimise.simulationDistance=<chunks>` from the instance (defaults 16 and
+12). A bundled mod is skipped when the instance's `mods` folder already provides
+its id (`fabric-api`, `friendsmod`, `monooptimise`), avoiding Fabric
+duplicate-mod errors. Mods in the instance's `mods` folder (including the
+Optimized modpack) load alongside the bundled mods. Vanilla 1.21.1 instances get
+a launch-time Fabric layer without changing their files on disk; Forge, NeoForge
+and other Minecraft versions launch without the bundled mods and print an
+explanation to the game log.
 
 In game, FriendsMod adds `/acc`, `/friend`, `/dm`, `/host`, `/unhost` and
 `/joinf` commands; MonoOptimise adds `/mono boost` and `/mono restore`.
@@ -260,7 +279,9 @@ src/                  React UI (pages are lazy-loaded)
 src-tauri/src/        Rust core
   launch.rs           Java, loader, mod injection, assets, process lifecycle
   boost.rs            Mono Boost JVM flags and instance tuning
-  content.rs          Mono .zip instance import/export
+  modpack.rs          Optimized modpack creation and progress events
+  modrinth.rs         Modrinth resolution for curated performance mods
+  content.rs          Mono .zip and Modrinth .mrpack import/export
   instances.rs        instance model, validation, isolation
   accounts.rs         hosted accounts, sessions, Google sign-in
   friends.rs          friends, presence, chat/voice history and unread sync
@@ -284,6 +305,11 @@ LICENSE               Creative Commons Attribution 4.0 International
   Quilt. Other versions and Forge/NeoForge launch normally without Mono's
   in-game features; the launcher writes an explanation to the game log. Matching
   FriendsMod/MonoOptimise builds would be needed to extend support.
+- **Optimized modpack targets Fabric 1.21.1 and needs internet.** The curated
+  mod list is resolved from Modrinth's API when you create the pack; if Modrinth
+  is unreachable the dialog reports the error and leaves no partial instance
+  behind. `.mrpack` import and export likewise need the loader metadata services
+  for the pack's loader version.
 - **Hosted accounts are first-party offline profiles.** Microsoft/Mojang
   sign-in is not implemented, so official skins, capes, Realms and online-mode
   servers are not available. Offline UUIDs match Java's offline UUID algorithm.

@@ -11,11 +11,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Applies the vanilla settings that cost the most FPS, remembering the previous values so they can be restored.
- * This is a settings preset, not a new renderer: for large gains also install Sodium + Lithium + FerriteCore.
+ * Applies the vanilla settings that cost the most FPS while keeping a high render distance,
+ * remembering the previous values so they can be restored.
+ * This is a settings preset, not a new renderer: for large gains also install Sodium, Lithium,
+ * FerriteCore and the other recommended renderer mods (Mono's Optimized modpack does this automatically).
  */
 public final class Perf {
     private static final List<Runnable> UNDO = new ArrayList<>();
+
+    private static int intProperty(String key, int fallback, int min, int max) {
+        try {
+            int value = Integer.parseInt(System.getProperty(key, Integer.toString(fallback)).trim());
+            return Math.max(min, Math.min(max, value));
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
+    }
 
     private static <T> void set(SimpleOption<T> option, T value) {
         T old = option.getValue();
@@ -27,9 +38,11 @@ public final class Perf {
         MinecraftClient mc = MinecraftClient.getInstance();
         GameOptions o = mc.options;
         if (UNDO.isEmpty()) { // only remember the user's original settings, not a previous boost
-            set(o.getViewDistance(), 8);
-            set(o.getSimulationDistance(), 6);
-            set(o.getEntityDistanceScaling(), 0.6);
+            int viewDistance = intProperty("monooptimise.viewDistance", 16, 4, 32);
+            int simulationDistance = intProperty("monooptimise.simulationDistance", 12, 4, 32);
+            set(o.getViewDistance(), viewDistance);
+            set(o.getSimulationDistance(), simulationDistance);
+            set(o.getEntityDistanceScaling(), 0.8);
             set(o.getParticles(), ParticlesMode.MINIMAL);
             set(o.getCloudRenderMode(), CloudRenderMode.OFF);
             set(o.getBiomeBlendRadius(), 1);

@@ -8,6 +8,8 @@ mod friends;
 mod fsutil;
 mod instances;
 mod launch;
+mod modpack;
+mod modrinth;
 mod net;
 mod news;
 mod open;
@@ -57,6 +59,8 @@ fn main() {
             world::join_world,
             world::stop_world,
             boost::optimize_instance,
+            modpack::optimized_pack_info,
+            modpack::create_optimized_modpack,
             launch::launch_game,
             launch::stop_game,
             launch::running_instances,

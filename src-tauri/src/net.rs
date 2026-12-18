@@ -16,7 +16,11 @@ static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 pub fn client() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
-            .user_agent(concat!("MonoLauncher/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!(
+                "MonoLauncher/",
+                env!("CARGO_PKG_VERSION"),
+                " (https://github.com/Tukkoez/mono-launcher)"
+            ))
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))
             .pool_idle_timeout(Duration::from_secs(30))
@@ -56,11 +60,25 @@ pub fn sha1_hex(b: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::sha1_hex;
+    use super::{existing_ok, sha1_hex};
 
     #[test]
     fn sha1_hex_matches_known_value() {
         assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+    }
+
+    #[tokio::test]
+    async fn verified_mode_rehashes_same_size_files() {
+        let dir = std::env::temp_dir().join(format!("mono-net-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mod.jar");
+        std::fs::write(&path, b"abc").unwrap();
+        let hash = sha1_hex(b"abc");
+        assert!(existing_ok(&path, Some(&hash), Some(3), true).await);
+        std::fs::write(&path, b"abd").unwrap();
+        assert!(!existing_ok(&path, Some(&hash), Some(3), true).await);
+        assert!(existing_ok(&path, Some(&hash), Some(3), false).await);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -80,8 +98,9 @@ async fn hash_file_sha1(path: &Path) -> Option<String> {
 
 /// Fast path: a file with the expected size is trusted without re-hashing, so
 /// later launches don't read every asset and library again. When size is not
-/// published, fall back to a streamed SHA-1 check.
-async fn existing_ok(dest: &Path, sha1: Option<&str>, size: Option<u64>) -> bool {
+/// published, fall back to a streamed SHA-1 check. `verify` forces a hash check
+/// even when the size matches, which content downloads use.
+async fn existing_ok(dest: &Path, sha1: Option<&str>, size: Option<u64>, verify: bool) -> bool {
     let Ok(meta) = tokio::fs::metadata(dest).await else {
         return false;
     };
@@ -89,7 +108,20 @@ async fn existing_ok(dest: &Path, sha1: Option<&str>, size: Option<u64>) -> bool
         return false;
     }
     if let Some(expected) = size {
-        return meta.len() == expected;
+        if meta.len() != expected {
+            return false;
+        }
+    }
+    if verify {
+        if let Some(hash) = sha1 {
+            return hash_file_sha1(dest)
+                .await
+                .map(|got| got.eq_ignore_ascii_case(hash))
+                .unwrap_or(false);
+        }
+    }
+    if size.is_some() {
+        return true;
     }
     match sha1 {
         Some(hash) => hash_file_sha1(dest)
@@ -100,7 +132,12 @@ async fn existing_ok(dest: &Path, sha1: Option<&str>, size: Option<u64>) -> bool
     }
 }
 
-async fn stream_to_file(url: &str, tmp: &Path, sha1: Option<&str>, size: Option<u64>) -> Result<(), String> {
+async fn stream_to_file(
+    url: &str,
+    tmp: &Path,
+    sha1: Option<&str>,
+    size: Option<u64>,
+) -> Result<(), String> {
     let result = stream_to_file_inner(url, tmp, sha1, size).await;
     if result.is_err() {
         let _ = tokio::fs::remove_file(tmp).await;
@@ -175,11 +212,33 @@ pub async fn download(
     sha1: Option<&str>,
     size: Option<u64>,
 ) -> Result<(), String> {
-    let parsed = reqwest::Url::parse(url).map_err(|e| format!("Invalid download URL {url}: {e}"))?;
+    download_inner(url, dest, sha1, size, false).await
+}
+
+/// Like [`download`], but an existing file is only reused after its SHA-1 hash
+/// (when published) has been verified. Used for downloaded mods and content.
+pub async fn download_verified(
+    url: &str,
+    dest: &Path,
+    sha1: Option<&str>,
+    size: Option<u64>,
+) -> Result<(), String> {
+    download_inner(url, dest, sha1, size, true).await
+}
+
+async fn download_inner(
+    url: &str,
+    dest: &Path,
+    sha1: Option<&str>,
+    size: Option<u64>,
+    verify_existing: bool,
+) -> Result<(), String> {
+    let parsed =
+        reqwest::Url::parse(url).map_err(|e| format!("Invalid download URL {url}: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
         return Err(format!("Refusing to download from a non-web URL: {url}"));
     }
-    if existing_ok(dest, sha1, size).await {
+    if existing_ok(dest, sha1, size, verify_existing).await {
         return Ok(());
     }
 
@@ -189,7 +248,10 @@ pub async fn download(
             .map_err(|e| format!("Could not create {}: {e}", parent.display()))?;
     }
 
-    let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("download");
+    let name = dest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("download");
     let mut last = String::new();
     for _ in 0..3 {
         let tmp = dest.with_file_name(format!(".{name}.{}.part", uuid::Uuid::new_v4()));
@@ -216,7 +278,26 @@ pub struct Job {
 pub async fn download_all(
     jobs: Vec<Job>,
     conc: usize,
+    on: impl FnMut(u64, u64),
+) -> Result<(), String> {
+    download_batch(jobs, conc, on, false).await
+}
+
+/// Like [`download_all`], but verifies every downloaded file against its
+/// published SHA-1 and re-checks reused files on disk.
+pub async fn download_all_verified(
+    jobs: Vec<Job>,
+    conc: usize,
+    on: impl FnMut(u64, u64),
+) -> Result<(), String> {
+    download_batch(jobs, conc, on, true).await
+}
+
+async fn download_batch(
+    jobs: Vec<Job>,
+    conc: usize,
     mut on: impl FnMut(u64, u64),
+    verified: bool,
 ) -> Result<(), String> {
     let total = jobs.len() as u64;
     if total == 0 {
@@ -229,13 +310,17 @@ pub async fn download_all(
             if j.url.is_empty() {
                 return Ok(());
             }
-            download(&j.url, &j.dest, j.sha1.as_deref(), j.size).await
+            if verified {
+                download_verified(&j.url, &j.dest, j.sha1.as_deref(), j.size).await
+            } else {
+                download(&j.url, &j.dest, j.sha1.as_deref(), j.size).await
+            }
         })
         .buffer_unordered(conc.max(1));
     while let Some(r) = results.next().await {
         r?;
         done += 1;
-        if done % 8 == 0 || done == total {
+        if total <= 20 || done % 8 == 0 || done == total {
             on(done, total);
         }
     }

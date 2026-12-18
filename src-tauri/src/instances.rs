@@ -23,10 +23,30 @@ pub struct Instance {
     /// versions.
     #[serde(default)]
     pub friend_hosting: bool,
-    /// Set by Mono Boost (tuned JVM flags plus MonoOptimise's FPS preset on
-    /// supported versions).
+    /// Set by Mono Boost (tuned JVM flags plus MonoOptimise's high-distance
+    /// FPS preset on supported versions).
     #[serde(default)]
     pub performance_profile: bool,
+    /// Render (view) distance applied by MonoOptimise when the performance
+    /// profile launches. Kept high (16 chunks) by default.
+    #[serde(default = "default_view_distance")]
+    pub view_distance: u16,
+    /// Simulation distance applied by MonoOptimise when the performance
+    /// profile launches.
+    #[serde(default = "default_simulation_distance")]
+    pub simulation_distance: u16,
+    /// True when this instance was created by the Optimized modpack flow
+    /// (Fabric 1.21.1 with verified Modrinth performance mods).
+    #[serde(default)]
+    pub optimized_pack: bool,
+}
+
+fn default_view_distance() -> u16 {
+    16
+}
+
+fn default_simulation_distance() -> u16 {
+    12
 }
 
 fn valid_name(name: &str) -> bool {
@@ -71,6 +91,12 @@ fn validate(inst: &Instance) -> Result<(), String> {
     }
     if inst.ram_mb < 512 || inst.ram_mb > 65_536 {
         return Err("Memory must be between 512 MB and 64 GB".into());
+    }
+    if !(4..=32).contains(&inst.view_distance) {
+        return Err("Render distance must be between 4 and 32 chunks".into());
+    }
+    if !(4..=32).contains(&inst.simulation_distance) {
+        return Err("Simulation distance must be between 4 and 32 chunks".into());
     }
     Ok(())
 }
@@ -147,6 +173,9 @@ pub fn create_instance(
         bundle_client_mod: true,
         friend_hosting: true,
         performance_profile: false,
+        view_distance: default_view_distance(),
+        simulation_distance: default_simulation_distance(),
+        optimized_pack: false,
     };
     validate(&inst)?;
     let game = game_dir(&app, &inst.id)?;
@@ -220,7 +249,10 @@ pub async fn delete_instance(
 
 #[cfg(test)]
 mod tests {
-    use super::{valid_loader, valid_loader_version, valid_mc_version, valid_name};
+    use super::{
+        default_simulation_distance, default_view_distance, valid_loader, valid_loader_version,
+        valid_mc_version, valid_name, Instance,
+    };
 
     #[test]
     fn validates_instance_fields() {
@@ -236,5 +268,20 @@ mod tests {
         assert!(valid_loader_version("20.4.237"));
         assert!(valid_loader_version(""));
         assert!(!valid_loader_version("../evil"));
+    }
+
+    #[test]
+    fn older_instance_files_default_to_high_render_distance() {
+        let inst: Instance = serde_json::from_str(
+            r#"{
+                "id":"1","name":"Old","mcVersion":"1.21.1","loader":"fabric",
+                "javaPath":"","jvmArgs":"","ramMb":4096,"bundleClientMod":true
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(inst.view_distance, default_view_distance());
+        assert_eq!(inst.simulation_distance, default_simulation_distance());
+        assert!(!inst.optimized_pack);
+        assert!(!inst.performance_profile);
     }
 }

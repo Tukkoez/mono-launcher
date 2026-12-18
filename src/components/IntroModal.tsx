@@ -48,21 +48,21 @@ const SLIDES: Slide[] = [
   },
   {
     icon: "globe",
-    kicker: "FriendsMod & MonoOptimise",
-    title: "Two bundled mods. No downloads.",
-    body: "Mono ships FriendsMod and MonoOptimise for Minecraft 1.21.1 on Vanilla, Fabric and Quilt. FriendsMod adds accounts, friends, messages and world hosting; MonoOptimise applies Mono Boost's FPS preset. Nothing is downloaded from third-party mod sites.",
+    kicker: "Bundled mods & Optimized modpack",
+    title: "Two bundled mods. Plus a tuned modpack.",
+    body: "Mono ships FriendsMod and MonoOptimise for Minecraft 1.21.1 on Vanilla, Fabric and Quilt. FriendsMod adds accounts, friends, messages and world hosting; MonoOptimise applies Mono Boost's high-distance FPS preset. For more FPS, Instances → Optimized modpack builds a Fabric 1.21.1 pack with curated performance mods downloaded from Modrinth and SHA-1 verified.",
     points: [
       "FriendsMod opens your loaded singleplayer world to LAN and publishes your host address so friends can join by name",
       "Hosted worlds connect directly from your friend's PC to your host address — if they can't connect, forward Minecraft's TCP port on your router",
-      "MonoOptimise's FPS preset can be applied with /mono boost and undone with /mono restore",
-      "Other versions and loaders launch normally with the bundled mods disabled for that instance",
+      "Optimized modpack adds Sodium, Sodium Extra, Lithium, Ferrite Core, ImmediatelyFast, Entity Culling and more, keeping 16 chunk render distance by default",
+      "MonoOptimise's preset runs with /mono boost and undoes with /mono restore; nothing is downloaded until you press Create in the modpack dialog",
     ],
   },
   {
     icon: "bolt",
     kicker: "Updates, privacy & credit",
     title: "Faster play, safer updates",
-    body: "Mono checks for new signed releases and verifies updates before installing them in place. Mono takes no player data; account, friend, message and hosting requests pass through Mono's FriendsMod backend servers, and hosted worlds connect directly to the host address.",
+    body: "Mono checks for new signed releases and verifies updates before installing them in place. Mono takes no player data; account, friend, message and hosting requests pass through Mono's FriendsMod backend servers, hosted worlds connect directly to the host address, and Modrinth is contacted only when you choose to create or import/export a modpack.",
     points: [
       "Self-update works for AppImage, .deb, .rpm, Windows installer and macOS app bundles",
       "Arch/CachyOS pacman packages and unsupported formats open the release page instead",

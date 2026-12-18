@@ -3,7 +3,7 @@
   "id": "monooptimise",
   "version": "${version}",
   "name": "Mono Optimise",
-  "description": "One-command FPS preset with undo.",
+  "description": "High-distance FPS preset with undo.",
   "authors": ["Tukkoez"],
   "license": "MIT",
   "environment": "client",
@@ -19,6 +19,8 @@
     "lithium": "*",
     "ferritecore": "*",
     "entityculling": "*",
-    "immediatelyfast": "*"
+    "immediatelyfast": "*",
+    "moreculling": "*",
+    "badoptimizations": "*"
   }
 }

@@ -62,7 +62,11 @@ export function Home({ c }: { c: Ctx }) {
               {supportsBundledMods(active) && (
                 <span className="tag"><AnyIcon name="shield" size={11} />FriendsMod + MonoOptimise</span>
               )}
-              {active.performanceProfile && <span className="tag boost-tag"><AnyIcon name="bolt" size={11} />Mono Boost</span>}
+              {active.optimizedPack ? (
+                <span className="tag boost-tag"><AnyIcon name="bolt" size={11} />Optimized pack{active.performanceProfile ? ` · ${active.viewDistance} chunks` : ""}</span>
+              ) : active.performanceProfile && (
+                <span className="tag boost-tag"><AnyIcon name="bolt" size={11} />Mono Boost · {active.viewDistance} chunks</span>
+              )}
               {player ? (
                 <span className="tag"><span className="tag-dot ok-dot" />{player.name}</span>
               ) : (
