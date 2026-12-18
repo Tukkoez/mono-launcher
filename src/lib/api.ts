@@ -26,17 +26,16 @@ export interface Account {
 export interface LegacyAccount { id: string; name: string; uuid: string }
 export interface AccountStore { accounts: Account[]; active: string | null; legacy: LegacyAccount[] }
 
+/** A FriendsMod friend. `hosting` is true when they are online and publishing a host address. */
 export interface Friend {
-  id: string;
-  username: string;
-  uuid: string;
+  name: string;
   online: boolean;
   hosting: boolean;
-  world: string | null;
-  lastSeen: string;
+  host: string | null;
 }
-export interface FriendRequest { id: string; username: string; uuid: string; createdAt: string }
-export interface FriendsView { friends: Friend[]; incoming: FriendRequest[]; outgoing: FriendRequest[] }
+/** Canonical FriendsMod friends payload. Incoming and outgoing are usernames. */
+export interface FriendsView { friends: Friend[]; incoming: string[]; outgoing: string[] }
+
 export interface ChatMessage {
   id: string;
   from: string;
@@ -49,11 +48,15 @@ export interface ChatMessage {
 }
 export interface MessagesView { messages: ChatMessage[] }
 export interface UnreadView { counts: Record<string, number>; total: number }
+
+/** Live state of the bundled FriendsMod control bridge inside the running game. */
 export interface WorldStatus {
   hosting: boolean;
-  code: string | null;
+  address: string | null;
   joining: boolean;
-  licensed: boolean;
+  loggedIn: boolean;
+  username: string | null;
+  backend: string | null;
   error: string | null;
 }
 export interface UpdateProgress { stage: "downloading" | "installing" | "installed"; downloaded: number; total: number }
@@ -67,8 +70,6 @@ export interface BoostResult {
 }
 
 export interface LauncherSettings {
-  skinApi: string;
-  skinApiKey: string;
   welcomeSeen: boolean;
 }
 
@@ -106,43 +107,26 @@ export const api = {
 
   listFriends: () => invoke<FriendsView>("list_friends"),
   requestFriend: (username: string) => invoke<FriendsView>("request_friend", { username }),
-  acceptFriend: (id: string) => invoke<FriendsView>("accept_friend", { id }),
-  declineFriend: (id: string) => invoke<FriendsView>("decline_friend", { id }),
-  removeFriend: (id: string) => invoke<FriendsView>("remove_friend", { id }),
-  getFriendPresence: () => invoke<string | null>("get_friend_presence"),
-  setFriendPresence: (world: string | null) =>
-    invoke<string | null>("set_friend_presence", { world }),
-  listMessages: (friendId: string, after = 0) =>
-    invoke<MessagesView>("list_messages", { friendId, after }),
-  sendMessage: (friendId: string, kind: "text" | "voice", body: string, durationMs = 0) =>
-    invoke<ChatMessage>("send_message", { friendId, kind, body, durationMs }),
-  markMessagesRead: (friendId: string) =>
-    invoke<void>("mark_messages_read", { friendId }),
+  acceptFriend: (name: string) => invoke<FriendsView>("accept_friend", { name }),
+  removeFriend: (name: string) => invoke<FriendsView>("remove_friend", { name }),
+  listMessages: (friendName: string, after = 0) =>
+    invoke<MessagesView>("list_messages", { friendName, after }),
+  sendMessage: (friendName: string, kind: "text" | "voice", body: string, durationMs = 0) =>
+    invoke<ChatMessage>("send_message", { friendName, kind, body, durationMs }),
+  markMessagesRead: (friendName: string) =>
+    invoke<void>("mark_messages_read", { friendName }),
   unreadMessages: () => invoke<UnreadView>("unread_messages"),
 
   worldStatus: (instanceId: string) => invoke<WorldStatus>("world_status", { instanceId }),
   hostWorld: (instanceId: string) => invoke<WorldStatus>("host_world", { instanceId }),
-  joinWorld: (instanceId: string, code: string) =>
-    invoke<WorldStatus>("join_world", { instanceId, code }),
+  joinWorld: (instanceId: string, friendName: string) =>
+    invoke<WorldStatus>("join_world", { instanceId, friendName }),
   stopWorld: (instanceId: string) => invoke<WorldStatus>("stop_world", { instanceId }),
 
   optimizeInstance: (instanceId: string) => invoke<BoostResult>("optimize_instance", { instanceId }),
 
-  syncCsl: (instanceId: string, playerName: string, skin: number[] | null, cape: number[] | null) =>
-    invoke<void>("sync_csl", { instanceId, playerName, skin, cape }),
-  saveProfileSkin: (playerUuid: string, bytes: number[]) =>
-    invoke<void>("save_profile_skin", { playerUuid, bytes }),
-  readProfileSkin: (playerUuid: string) =>
-    invoke<number[] | null>("read_profile_skin", { playerUuid }),
-  saveProfileCape: (playerUuid: string, bytes: number[]) =>
-    invoke<void>("save_profile_cape", { playerUuid, bytes }),
-  readProfileCape: (playerUuid: string) =>
-    invoke<number[] | null>("read_profile_cape", { playerUuid }),
-
   getSettings: () => invoke<LauncherSettings>("get_settings"),
   saveSettings: (settings: LauncherSettings) => invoke<LauncherSettings>("save_settings", { settings }),
-  shareSkin: (playerName: string, playerUuid: string) =>
-    invoke<{ url: string }>("share_skin", { playerName, playerUuid }),
   checkUpdate: () => invoke<UpdateInfo>("check_update"),
   installUpdate: () => invoke<void>("install_update"),
   restartApp: () => invoke<void>("restart_app"),
@@ -150,8 +134,8 @@ export const api = {
   minecraftVersions: <T>() => invoke<T[]>("minecraft_versions"),
   minecraftNews: <T>() => invoke<T[]>("minecraft_news"),
 
-  launchGame: (instanceId: string, playerName: string, playerUuid: string, joinCode: string | null = null) =>
-    invoke<void>("launch_game", { instanceId, playerName, playerUuid, joinCode }),
+  launchGame: (instanceId: string, playerName: string, playerUuid: string, joinFriend: string | null = null) =>
+    invoke<void>("launch_game", { instanceId, playerName, playerUuid, joinFriend }),
   stopGame: (instanceId: string) => invoke<void>("stop_game", { instanceId }),
   runningInstances: () => invoke<string[]>("running_instances"),
   openUrl: (url: string) => invoke<void>("open_url", { url }),
@@ -160,5 +144,3 @@ export const api = {
   exportInstance: (instanceId: string, path: string) =>
     invoke<void>("export_instance", { instanceId, path }),
 };
-
-export const fileBytes = async (f: File) => Array.from(new Uint8Array(await f.arrayBuffer()));

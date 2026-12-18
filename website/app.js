@@ -79,7 +79,6 @@ function applyLinks() {
     "footer-github": github,
     "footer-releases": RELEASES_URL,
     "footer-issues": `${github}/issues`,
-    "skin-guide": `${github}/tree/main/services/skin-api`,
   };
   for (const [id, href] of Object.entries(map)) {
     const el = document.getElementById(id);
@@ -111,7 +110,7 @@ function initScroll() {
   window.addEventListener("scroll", onScroll, { passive: true });
 
   if (!("IntersectionObserver" in window)) return;
-  const targets = $$(".section-head, .feature, .step, .platform, .stat, .skin-cta, .download-note");
+  const targets = $$(".section-head, .feature, .platform, .stat, .download-note");
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;

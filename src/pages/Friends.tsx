@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { api, type ChatMessage, type Friend } from "../lib/api";
+import { api, type ChatMessage, type Friend, type WorldStatus } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 import { errorText } from "../lib/format";
-import { friendlyWordCodeError, normalizeWorldCode, supportsMonoMod } from "../lib/mono";
+import { supportsBundledMods, USERNAME_RE } from "../lib/mono";
 import { ConfirmModal } from "../components/Modal";
 import { AnyIcon } from "../components/icons-extra";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader } from "../components/ui";
 
-const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const MAX_VOICE_MS = 120_000;
 const MAX_VOICE_BYTES = 1_200_000;
 
@@ -100,10 +99,10 @@ function VoicePlayer({ body }: { body: string }) {
   return <audio className="voice-audio" controls preload="metadata" src={url} />;
 }
 
-function FriendAvatar({ friend, skin }: { friend: Friend; skin?: string }) {
+function FriendAvatar({ friend }: { friend: Friend }) {
   return (
     <span className="friend-avatar">
-      <PlayerAvatar src={skin} />
+      <PlayerAvatar />
       <span className={friend.online ? "presence-dot on" : "presence-dot"} aria-hidden="true" />
     </span>
   );
@@ -111,8 +110,7 @@ function FriendAvatar({ friend, skin }: { friend: Friend; skin?: string }) {
 
 function ChatPanel({
   friend,
-  playerId,
-  skin,
+  playerName,
   onRead,
   onCopy,
   onJoin,
@@ -120,11 +118,10 @@ function ChatPanel({
   toast,
 }: {
   friend: Friend;
-  playerId: string;
-  skin?: string;
+  playerName: string;
   onRead: () => void;
   onCopy: (text: string, label: string) => void;
-  onJoin: (code: string) => void;
+  onJoin: (friendName: string) => void;
   joining: boolean;
   toast: (message: string, kind?: "success" | "error" | "info") => void;
 }) {
@@ -185,9 +182,13 @@ function ChatPanel({
 
   useEffect(() => {
     let cancelled = false;
+    newestRef.current = 0;
+    setMessages([]);
+    setLoading(true);
+    setErr("");
     const load = async (initial: boolean) => {
       try {
-        const res = await api.listMessages(friend.id, initial ? 0 : newestRef.current);
+        const res = await api.listMessages(friend.name, initial ? 0 : newestRef.current);
         if (cancelled) return;
         if (initial) {
           setMessages(res.messages);
@@ -198,7 +199,7 @@ function ChatPanel({
         setErr("");
         setLoading(false);
         if (res.messages.length) {
-          api.markMessagesRead(friend.id).then(onRead).catch(() => {});
+          api.markMessagesRead(friend.name).then(onRead).catch(() => {});
         }
       } catch (e) {
         if (cancelled) return;
@@ -212,7 +213,7 @@ function ChatPanel({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [friend.id, appendMessages, onRead]);
+  }, [friend.name, appendMessages, onRead]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -225,7 +226,7 @@ function ChatPanel({
     if (!value || sending) return;
     setSending(true);
     try {
-      const message = await api.sendMessage(friend.id, "text", value, 0);
+      const message = await api.sendMessage(friend.name, "text", value, 0);
       appendMessages([message]);
       setText("");
     } catch (e) {
@@ -286,7 +287,7 @@ function ChatPanel({
         }
         setVoiceBusy(true);
         void blobToBase64(blob)
-          .then((body) => api.sendMessage(friend.id, "voice", body, Math.max(1, Math.round(duration))))
+          .then((body) => api.sendMessage(friend.name, "voice", body, Math.max(1, Math.round(duration))))
           .then((message) => { if (aliveRef.current) appendMessages([message]); })
           .catch((e) => toast(errorText(e), "error"))
           .finally(() => { if (aliveRef.current) setVoiceBusy(false); });
@@ -327,25 +328,26 @@ function ChatPanel({
     setRecordSeconds(0);
   };
 
-  const hosting = friend.hosting && friend.world;
+  const hosting = friend.hosting && friend.host;
+  const me = playerName.toLowerCase();
 
   return (
     <div className="panel chat-panel">
       <div className="chat-head">
-        <FriendAvatar friend={friend} skin={skin} />
+        <FriendAvatar friend={friend} />
         <div className="col friend-copy">
-          <strong>{friend.username}</strong>
+          <strong>{friend.name}</strong>
           <span className="muted tiny">
-            {friend.online ? "Online in Mono" : "Offline"}
-            {hosting ? ` · hosting ${friend.world}` : ""}
+            {friend.online ? "Online on Mono" : "Offline"}
+            {hosting ? ` · hosting at ${friend.host}` : ""}
           </span>
         </div>
         {hosting && (
           <div className="friend-actions">
-            <button type="button" className="ghost small with-icon" onClick={() => onCopy(friend.world!, `Copied ${friend.username}'s world code`)}>
-              <Icon name="copy" size={13} />Copy code
+            <button type="button" className="ghost small with-icon" onClick={() => onCopy(friend.host!, `Copied ${friend.name}'s host address`)}>
+              <Icon name="copy" size={13} />Copy address
             </button>
-            <button type="button" className="solid small with-icon" disabled={joining} onClick={() => onJoin(friend.world!)}>
+            <button type="button" className="solid small with-icon" disabled={joining} onClick={() => onJoin(friend.name)}>
               <AnyIcon name="globe" size={13} />Join world
             </button>
           </div>
@@ -358,10 +360,10 @@ function ChatPanel({
         ) : err ? (
           <p className="error">{err}</p>
         ) : messages.length === 0 ? (
-          <p className="muted small-text chat-empty">No messages with {friend.username} yet. Say hi or record a voice note below.</p>
+          <p className="muted small-text chat-empty">No messages with {friend.name} yet. Say hi or record a voice note below.</p>
         ) : (
           messages.map((message) => {
-            const mine = message.from === playerId;
+            const mine = message.from.toLowerCase() === me;
             return (
               <div key={message.id} className={mine ? "chat-bubble mine" : "chat-bubble"}>
                 {message.kind === "voice" ? (
@@ -373,7 +375,7 @@ function ChatPanel({
                   <p className="chat-text">{message.body}</p>
                 )}
                 <span className="chat-meta">
-                  {mine ? "You" : friend.username} · {formatTime(message.createdAt)}
+                  {mine ? "You" : friend.name} · {formatTime(message.createdAt)}
                 </span>
               </div>
             );
@@ -385,9 +387,9 @@ function ChatPanel({
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={recording ? "Recording voice note…" : `Message ${friend.username}…`}
+          placeholder={recording ? "Recording voice note…" : `Message ${friend.name}…`}
           maxLength={4000}
-          aria-label={`Message ${friend.username}`}
+          aria-label={`Message ${friend.name}`}
           disabled={recording}
         />
         {recording ? (
@@ -425,7 +427,6 @@ function ChatPanel({
 
 function FriendRow({
   friend,
-  skin,
   selected,
   unread,
   joining,
@@ -435,16 +436,15 @@ function FriendRow({
   onRemove,
 }: {
   friend: Friend;
-  skin?: string;
   selected: boolean;
   unread: number;
   joining: boolean;
   onSelect: () => void;
   onCopy: (text: string, label: string) => void;
-  onJoin: (code: string) => void;
+  onJoin: (friendName: string) => void;
   onRemove: (friend: Friend) => void;
 }) {
-  const hosting = friend.hosting && friend.world;
+  const hosting = friend.hosting && friend.host;
   return (
     <li className={`friend-row${friend.online ? " online" : ""}${selected ? " selected" : ""}`}>
       <div
@@ -460,10 +460,10 @@ function FriendRow({
           }
         }}
       >
-        <FriendAvatar friend={friend} skin={skin} />
+        <FriendAvatar friend={friend} />
         <span className="col friend-copy">
           <span className="friend-name-line">
-            <strong>{friend.username}</strong>
+            <strong>{friend.name}</strong>
             {friend.online ? (
               <span className="tag lock-tag signed-tag"><AnyIcon name="check" size={11} />Online</span>
             ) : (
@@ -478,13 +478,13 @@ function FriendRow({
           </span>
           {hosting ? (
             <span className="friend-world">
-              <code title={friend.world!}>{friend.world}</code>
+              <code title={friend.host!}>{friend.host}</code>
               <button
                 type="button"
                 className="icon-btn"
-                onClick={(e) => { e.stopPropagation(); onCopy(friend.world!, `Copied ${friend.username}'s world code`); }}
-                aria-label={`Copy ${friend.username}'s world code`}
-                title="Copy world code"
+                onClick={(e) => { e.stopPropagation(); onCopy(friend.host!, `Copied ${friend.name}'s host address`); }}
+                aria-label={`Copy ${friend.name}'s host address`}
+                title="Copy host address"
               >
                 <Icon name="copy" size={14} />
               </button>
@@ -492,8 +492,8 @@ function FriendRow({
           ) : (
             <span className="muted tiny">
               {friend.online
-                ? "Online in Mono · not hosting a world right now"
-                : "Offline · their world code appears here when they host"}
+                ? "Online on Mono · not hosting a world right now"
+                : "Offline · their host address appears here when they host"}
             </span>
           )}
         </span>
@@ -504,7 +504,7 @@ function FriendRow({
             type="button"
             className="solid small with-icon"
             disabled={joining}
-            onClick={() => onJoin(friend.world!)}
+            onClick={() => onJoin(friend.name)}
           >
             <AnyIcon name="globe" size={13} />Join
           </button>
@@ -513,7 +513,7 @@ function FriendRow({
           type="button"
           className="icon-btn danger-hover"
           onClick={() => onRemove(friend)}
-          aria-label={`Remove ${friend.username} from friends`}
+          aria-label={`Remove ${friend.name} from friends`}
           title="Remove friend"
         >
           <Icon name="trash" size={15} />
@@ -527,14 +527,14 @@ export function Friends({ c }: { c: Ctx }) {
   const toast = useToast();
   const [name, setName] = useState("");
   const [sending, setSending] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyName, setBusyName] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<Friend | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedName, setSelectedName] = useState<string | null>(null);
   const [joinInput, setJoinInput] = useState("");
   const [joining, setJoining] = useState(false);
   const [hostBusy, setHostBusy] = useState(false);
-  const [world, setWorld] = useState<{ hosting: boolean; code: string | null; joining: boolean } | null>(null);
+  const [world, setWorld] = useState<WorldStatus | null>(null);
   const [worldErr, setWorldErr] = useState<string | null>(null);
 
   const player = c.accounts.accounts.find((a) => a.id === c.accounts.active);
@@ -542,9 +542,9 @@ export function Friends({ c }: { c: Ctx }) {
   const friends = c.friends;
   const active = c.active;
   const activeRunning = Boolean(active && c.game.running[active.id]);
-  const modSupported = supportsMonoMod(active);
+  const modSupported = supportsBundledMods(active);
   const accepted = friends?.friends ?? [];
-  const selected = accepted.find((f) => f.id === selectedId) ?? null;
+  const selected = accepted.find((f) => f.name === selectedName) ?? null;
 
   useEffect(() => {
     setWorld(null);
@@ -554,7 +554,7 @@ export function Friends({ c }: { c: Ctx }) {
     const check = async () => {
       try {
         const status = await api.worldStatus(active.id);
-        if (alive) setWorld({ hosting: status.hosting, code: status.code, joining: status.joining });
+        if (alive) setWorld(status);
       } catch {
         if (alive) setWorld(null);
       }
@@ -568,14 +568,14 @@ export function Friends({ c }: { c: Ctx }) {
   }, [active?.id, activeRunning, signedIn, modSupported]);
 
   useEffect(() => {
-    if (selectedId && friends && !friends.friends.some((f) => f.id === selectedId)) {
-      setSelectedId(null);
+    if (selectedName && friends && !friends.friends.some((f) => f.name === selectedName)) {
+      setSelectedName(null);
     }
-  }, [friends, selectedId]);
+  }, [friends, selectedName]);
 
   useEffect(() => {
-    if (!selectedId && accepted.length > 0) setSelectedId(accepted[0].id);
-  }, [accepted, selectedId]);
+    if (!selectedName && accepted.length > 0) setSelectedName(accepted[0].name);
+  }, [accepted, selectedName]);
 
   const handleRead = useCallback(() => {
     void c.refreshUnread();
@@ -593,7 +593,8 @@ export function Friends({ c }: { c: Ctx }) {
       const next = await api.requestFriend(username);
       c.setFriends(next);
       setName("");
-      toast(`Friend request sent to ${username}`, "success");
+      const nowFriend = next.friends.find((f) => f.name.toLowerCase() === username.toLowerCase());
+      toast(nowFriend ? `You and ${nowFriend.name} are now friends` : `Friend request sent to ${username}`, "success");
     } catch (e) {
       toast(errorText(e), "error");
     } finally {
@@ -601,21 +602,19 @@ export function Friends({ c }: { c: Ctx }) {
     }
   };
 
-  const act = async (id: string, action: "accept" | "decline" | "cancel", label: string) => {
-    if (busyId) return;
-    setBusyId(id);
+  const act = async (friendName: string, action: "accept" | "decline" | "cancel", label: string) => {
+    if (busyName) return;
+    setBusyName(friendName);
     try {
       const next = action === "accept"
-        ? await api.acceptFriend(id)
-        : action === "decline"
-          ? await api.declineFriend(id)
-          : await api.removeFriend(id);
+        ? await api.acceptFriend(friendName)
+        : await api.removeFriend(friendName);
       c.setFriends(next);
       toast(label, "success");
     } catch (e) {
       toast(errorText(e), "error");
     } finally {
-      setBusyId(null);
+      setBusyName(null);
     }
   };
 
@@ -624,9 +623,9 @@ export function Friends({ c }: { c: Ctx }) {
     const target = removeTarget;
     setRemoving(true);
     try {
-      c.setFriends(await api.removeFriend(target.id));
-      if (selectedId === target.id) setSelectedId(null);
-      toast(`Removed ${target.username} from friends`, "success");
+      c.setFriends(await api.removeFriend(target.name));
+      if (selectedName === target.name) setSelectedName(null);
+      toast(`Removed ${target.name} from friends`, "success");
       setRemoveTarget(null);
     } catch (e) {
       toast(errorText(e), "error");
@@ -643,7 +642,7 @@ export function Friends({ c }: { c: Ctx }) {
   const hostWorld = async () => {
     if (!active || hostBusy) return;
     if (!modSupported) {
-      toast("Mono world hosting needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.", "error");
+      toast("World hosting needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.", "error");
       return;
     }
     if (!activeRunning) {
@@ -655,8 +654,8 @@ export function Friends({ c }: { c: Ctx }) {
     setWorldErr(null);
     try {
       const status = await api.hostWorld(active.id);
-      setWorld({ hosting: true, code: status.code, joining: status.joining });
-      toast(status.code ? `Hosting Mono world ${status.code}` : "Hosting your world for friends", "success");
+      setWorld(status);
+      toast(status.address ? `Hosting your world at ${status.address}` : "Hosting your world for friends", "success");
       await c.refreshFriends().catch(() => {});
     } catch (e) {
       const message = errorText(e);
@@ -673,9 +672,13 @@ export function Friends({ c }: { c: Ctx }) {
     setWorldErr(null);
     try {
       const status = await api.stopWorld(active.id);
-      setWorld({ hosting: false, code: null, joining: status.joining });
+      setWorld((prev) => (prev
+        ? { ...prev, hosting: false, address: null, joining: status.joining }
+        : { ...status, hosting: false, address: null }));
+      const fresh = await api.worldStatus(active.id).catch(() => null);
+      if (fresh) setWorld(fresh);
       await c.refreshFriends().catch(() => {});
-      toast("Stopped hosting your Mono world", "success");
+      toast("Stopped hosting your world", "success");
     } catch (e) {
       toast(errorText(e), "error");
     } finally {
@@ -684,10 +687,9 @@ export function Friends({ c }: { c: Ctx }) {
   };
 
   const joinWorld = async (raw?: string) => {
-    const supplied = raw ?? joinInput;
-    const code = normalizeWorldCode(supplied);
-    if (!code) {
-      toast(friendlyWordCodeError(), "error");
+    const supplied = (raw ?? joinInput).trim();
+    if (!USERNAME_RE.test(supplied)) {
+      toast("Enter your friend's Mono username (3–16 letters, digits or underscores).", "error");
       return;
     }
     if (!active) {
@@ -699,17 +701,34 @@ export function Friends({ c }: { c: Ctx }) {
       return;
     }
     if (!modSupported) {
-      toast("Joining a Mono world needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.", "error");
+      toast("Joining a friend's world needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.", "error");
       return;
     }
-    if (raw) setJoinInput(code);
+    const known = accepted.find((f) => f.name.toLowerCase() === supplied.toLowerCase());
+    const friendName = known?.name ?? supplied;
+    if (player && friendName.toLowerCase() === player.name.toLowerCase()) {
+      toast("That's your own username — enter a friend's name to join their world.", "error");
+      return;
+    }
+    if (raw) setJoinInput(friendName);
     if (activeRunning) {
       if (joining) return;
       setJoining(true);
+      setWorldErr(null);
       try {
-        const status = await api.joinWorld(active.id, code);
-        setWorld({ hosting: status.hosting, code: status.code, joining: true });
-        toast(`Joining Mono world ${code}…`, "success");
+        const status = await api.joinWorld(active.id, friendName);
+        setWorld((prev) => (prev
+          ? { ...prev, joining: status.joining }
+          : {
+              hosting: false,
+              address: null,
+              joining: true,
+              loggedIn: true,
+              username: player?.name ?? null,
+              backend: null,
+              error: null,
+            }));
+        toast(`Joining ${friendName}'s world…`, "success");
       } catch (e) {
         toast(errorText(e), "error");
       } finally {
@@ -717,9 +736,16 @@ export function Friends({ c }: { c: Ctx }) {
       }
       return;
     }
-    c.setPendingJoinCode(code);
+    c.setPendingJoinFriend(friendName);
     c.openLaunch(active.id);
-    toast(`Launch ${active.name} to join Mono world ${code}`, "info");
+    toast(`Launch ${active.name} to join ${friendName}'s world`, "info");
+  };
+
+  const unreadFor = (friendName: string) => {
+    const direct = c.unread[friendName];
+    if (direct !== undefined) return direct;
+    const key = Object.keys(c.unread).find((k) => k.toLowerCase() === friendName.toLowerCase());
+    return key ? c.unread[key] : 0;
   };
 
   if (!signedIn) {
@@ -735,25 +761,25 @@ export function Friends({ c }: { c: Ctx }) {
             </button>
           }
         >
-          Friend lists, online status, text and voice messaging and world codes live on the hosted Mono Accounts service and sync across every PC you sign in on. Enter your Mono Account password in Accounts or when launching.
+          Friend lists, online status, text and voice messaging and world hosting live on the hosted FriendsMod account service and sync across every PC you sign in on. Enter your Mono Account password in Accounts or when launching.
         </EmptyState>
       </section>
     );
   }
 
   const onlineCount = accepted.filter((f) => f.online).length;
-  const hostingCount = accepted.filter((f) => f.hosting && f.world).length;
+  const hostingCount = accepted.filter((f) => f.hosting && f.host).length;
   const incoming = friends?.incoming ?? [];
   const outgoing = friends?.outgoing ?? [];
   const unreadTotal = Object.values(c.unread).reduce((sum, n) => sum + n, 0);
-  const hostingCode = world ? (world.hosting ? world.code : null) : c.hostedWorld;
+  const hostingAddress = world?.hosting ? world.address : null;
 
   return (
     <section>
       <PageHeader
         kicker="Friends"
         title="Play together"
-        sub={`Synced as ${player?.name}. Friends, chat, voice notes and world codes stay in sync across every PC signed in to your Mono Account.`}
+        sub={`Synced as ${player?.name}. Friends, chat, voice notes and hosted worlds stay in sync across every PC signed in to your Mono Account.`}
         actions={
           <button
             className="soft with-icon"
@@ -778,34 +804,37 @@ export function Friends({ c }: { c: Ctx }) {
             <div>
               <h2>Host your world</h2>
               <p className="muted small-text">
-                Your world runs on your own PC through the bundled first-party Mono mod and Mono's WebSocket relay:
-                no port forwarding, no router setup and no third-party mod downloads. Friends join from their Friends
-                page with the code.
+                FriendsMod opens your loaded singleplayer world to LAN and publishes your host address through the
+                FriendsMod backend. Friends join by your username from their Friends page. Hosting needs no extra
+                mods or downloads.
               </p>
             </div>
             <span className="tag host-tag"><AnyIcon name="globe" size={12} />Your PC hosts</span>
           </div>
 
-          {hostingCode ? (
+          {world?.hosting ? (
             <div className="shared-world-card">
               <div className="shared-world-head">
                 <span className="setting-icon"><AnyIcon name="globe" size={17} /></span>
                 <div className="col">
                   <span className="tiny muted">Shared with friends right now</span>
-                  <strong className="shared-world-address">{hostingCode}</strong>
+                  <strong className="shared-world-address">{hostingAddress ?? "Publishing address…"}</strong>
                 </div>
               </div>
               <div className="shared-world-actions">
-                <button type="button" className="solid with-icon" onClick={() => copy(hostingCode, "World code copied — friends can also see it in their Friends list")}>
-                  <Icon name="copy" size={15} />Copy code
-                </button>
+                {hostingAddress && (
+                  <button type="button" className="solid with-icon" onClick={() => copy(hostingAddress, "Host address copied — friends can also see it in their Friends list")}>
+                    <Icon name="copy" size={15} />Copy address
+                  </button>
+                )}
                 <button type="button" className="soft" onClick={stopHosting} disabled={hostBusy}>
                   {hostBusy ? "Stopping…" : "Stop hosting"}
                 </button>
               </div>
               <p className="muted tiny">
-                Friends see this code in their Friends list while you're online and hosting. It clears when you stop
-                hosting or close Minecraft.
+                Friends see this address in their Friends list while you're online and hosting. Hosted worlds connect
+                directly from your friend's PC to your address — if they can't connect, forward Minecraft's TCP port on
+                your router. It clears when you stop hosting or close Minecraft.
               </p>
             </div>
           ) : (
@@ -831,17 +860,22 @@ export function Friends({ c }: { c: Ctx }) {
                   </div>
                   {!modSupported && (
                     <p className="muted tiny friend-host-warning">
-                      <AnyIcon name="info" size={12} /> Mono world hosting needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt. This instance launches normally without the Mono mod, but you can still use launcher chat and voice notes.
+                      <AnyIcon name="info" size={12} /> World hosting needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt. This instance launches normally without FriendsMod, but you can still use launcher chat and voice notes.
                     </p>
                   )}
                   {modSupported && !activeRunning && (
                     <p className="muted tiny">
-                      Launch {active.name}, load a singleplayer world, then come back and press <strong>Host loaded world</strong> — or press <kbd>F8</kbd> / run <kbd>/mono host</kbd> in-game.
+                      Launch {active.name}, load a singleplayer world, then come back and press <strong>Host loaded world</strong> — or run <kbd>/host</kbd> in Minecraft chat.
                     </p>
                   )}
                   {modSupported && activeRunning && (
                     <p className="muted tiny">
-                      Minecraft is running. Load a singleplayer world first, then press <strong>Host loaded world</strong> (or <kbd>F8</kbd> / <kbd>/mono host</kbd> in-game). Waiting for a world to open will show an error here.
+                      Minecraft is running. Load a singleplayer world first, then press <strong>Host loaded world</strong> (or run <kbd>/host</kbd> in-game). Waiting for a world to open will show an error here.
+                    </p>
+                  )}
+                  {modSupported && activeRunning && world && !world.loggedIn && (
+                    <p className="muted tiny">
+                      FriendsMod is still signing in with your Mono Account — hosting works once it's connected.
                     </p>
                   )}
                 </>
@@ -857,8 +891,8 @@ export function Friends({ c }: { c: Ctx }) {
           <div className="host-steps friend-host-steps">
             <span><b>1</b>Use Minecraft 1.21.1 (Vanilla, Fabric or Quilt)</span>
             <span><b>2</b>Load a singleplayer world</span>
-            <span><b>3</b>Press Host world or F8 → Host</span>
-            <span><b>4</b>Share the ABCD-1234 code</span>
+            <span><b>3</b>Press Host world or run /host</span>
+            <span><b>4</b>Friends join by your username</span>
           </div>
 
           <div className="quick-join">
@@ -866,11 +900,11 @@ export function Friends({ c }: { c: Ctx }) {
               <div className="quick-join-row">
                 <input
                   value={joinInput}
-                  onChange={(e) => setJoinInput(e.target.value.toUpperCase())}
-                  placeholder="ABCD-1234"
+                  onChange={(e) => setJoinInput(e.target.value)}
+                  placeholder="Friend's username"
                   maxLength={16}
                   spellCheck={false}
-                  autoCapitalize="characters"
+                  autoComplete="off"
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void joinWorld(); } }}
                 />
                 <button type="button" className="soft with-icon" onClick={() => void joinWorld()} disabled={joining || !joinInput.trim()}>
@@ -880,8 +914,8 @@ export function Friends({ c }: { c: Ctx }) {
             </label>
             <p className="muted tiny">
               {activeRunning
-                ? "Mono tells the running game's bundled mod to connect to that world."
-                : "Mono opens the launch dialog and joins automatically after Minecraft starts and your Mono Account is verified."}
+                ? "Mono asks FriendsMod inside Minecraft to connect to that friend's host address."
+                : "Mono opens the launch dialog and joins automatically once Minecraft starts and FriendsMod has signed in."}
             </p>
           </div>
         </div>
@@ -911,10 +945,10 @@ export function Friends({ c }: { c: Ctx }) {
             <div className="friend-pending">
               <span className="tiny muted">Sent requests</span>
               <ul className="friend-chip-list">
-                {outgoing.map((r) => (
-                  <li key={r.id}>
-                    <span>{r.username}</span>
-                    <button type="button" className="ghost tiny" disabled={busyId === r.id} onClick={() => act(r.id, "cancel", `Cancelled request to ${r.username}`)}>
+                {outgoing.map((reqName) => (
+                  <li key={reqName}>
+                    <span>{reqName}</span>
+                    <button type="button" className="ghost tiny" disabled={busyName === reqName} onClick={() => act(reqName, "cancel", `Cancelled request to ${reqName}`)}>
                       Cancel
                     </button>
                   </li>
@@ -934,18 +968,18 @@ export function Friends({ c }: { c: Ctx }) {
             </div>
           </div>
           <ul className="friend-request-list">
-            {incoming.map((r) => (
-              <li key={r.id}>
-                <PlayerAvatar src={c.skinHeads[r.uuid]} />
+            {incoming.map((reqName) => (
+              <li key={reqName}>
+                <PlayerAvatar />
                 <span className="col friend-copy">
-                  <strong>{r.username}</strong>
+                  <strong>{reqName}</strong>
                   <span className="muted tiny">wants to be friends</span>
                 </span>
                 <div className="friend-actions">
-                  <button type="button" className="ghost small" disabled={busyId === r.id} onClick={() => act(r.id, "decline", `Declined ${r.username}'s request`)}>
+                  <button type="button" className="ghost small" disabled={busyName === reqName} onClick={() => act(reqName, "decline", `Declined ${reqName}'s request`)}>
                     Decline
                   </button>
-                  <button type="button" className="solid small with-icon" disabled={busyId === r.id} onClick={() => act(r.id, "accept", `You and ${r.username} are now friends`)}>
+                  <button type="button" className="solid small with-icon" disabled={busyName === reqName} onClick={() => act(reqName, "accept", `You and ${reqName} are now friends`)}>
                     <Icon name="check" size={13} />Accept
                   </button>
                 </div>
@@ -958,41 +992,39 @@ export function Friends({ c }: { c: Ctx }) {
       <div className="section-head friends-head">
         <div>
           <h2>Your friends</h2>
-          <p className="muted small-text">Online status updates automatically while Mono is open. Select a friend to chat or send a voice note; world codes appear here when they host.</p>
+          <p className="muted small-text">Online status updates automatically while Mono is open. Select a friend to chat or send a voice note; their host address and a Join button appear here while they host.</p>
         </div>
       </div>
 
       {accepted.length === 0 ? (
         <EmptyState icon="user" title="No friends yet">
-          Add someone by their Mono username above. Once they accept, you can chat, send voice notes, see when they're online and join their restored worlds without port forwarding.
+          Add someone by their Mono username above. Once they accept, you can chat, send voice notes, see when they're online and join their world by username while they host.
         </EmptyState>
       ) : (
         <div className="friends-chat-layout">
           <ul className="friend-list">
             {accepted.map((f) => (
               <FriendRow
-                key={f.id}
+                key={f.name}
                 friend={f}
-                skin={c.skinHeads[f.uuid]}
-                selected={selectedId === f.id}
-                unread={c.unread[f.id] ?? 0}
+                selected={selectedName === f.name}
+                unread={unreadFor(f.name)}
                 joining={joining}
-                onSelect={() => setSelectedId(f.id)}
+                onSelect={() => setSelectedName(f.name)}
                 onCopy={copy}
-                onJoin={(code) => void joinWorld(code)}
+                onJoin={(friendName) => void joinWorld(friendName)}
                 onRemove={setRemoveTarget}
               />
             ))}
           </ul>
           {selected ? (
             <ChatPanel
-              key={selected.id}
+              key={selected.name}
               friend={selected}
-              playerId={player!.id}
-              skin={c.skinHeads[selected.uuid]}
+              playerName={player!.name}
               onRead={handleRead}
               onCopy={copy}
-              onJoin={(code) => void joinWorld(code)}
+              onJoin={(friendName) => void joinWorld(friendName)}
               joining={joining}
               toast={toast}
             />
@@ -1015,7 +1047,7 @@ export function Friends({ c }: { c: Ctx }) {
         confirmLabel="Remove friend"
         title="Remove friend?"
       >
-        Remove <strong>{removeTarget?.username}</strong> from your friends list? They stay on Mono Accounts and will no longer be able to message you, see your shared world or join it.
+        Remove <strong>{removeTarget?.name}</strong> from your friends list? They stay on Mono Accounts and will no longer be able to message you, see your host address or join your world.
       </ConfirmModal>
     </section>
   );

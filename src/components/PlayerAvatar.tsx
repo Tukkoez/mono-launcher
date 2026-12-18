@@ -1,55 +1,11 @@
-import { useEffect, useState } from "react";
-
-/**
- * Crop the face (and hat layer) out of a Minecraft skin so it can be used as
- * a profile picture. Supports classic 64x64, legacy 64x32 and HD skins.
- */
-function useSkinHead(src?: string) {
-  const [result, setResult] = useState<{ src: string; head: string }>();
-
-  useEffect(() => {
-    if (!src) return;
-
-    let alive = true;
-    const image = new Image();
-    image.onload = () => {
-      if (!alive) return;
-      const unit = image.naturalWidth / 64;
-      if (!Number.isFinite(unit) || unit < 1 || image.naturalHeight < 32 * unit) return;
-
-      const canvas = document.createElement("canvas");
-      canvas.width = 64;
-      canvas.height = 64;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, 8 * unit, 8 * unit, 8 * unit, 8 * unit, 0, 0, 64, 64);
-      if (image.naturalWidth >= 64 * unit && image.naturalHeight >= 64 * unit) {
-        ctx.drawImage(image, 40 * unit, 8 * unit, 8 * unit, 8 * unit, 0, 0, 64, 64);
-      }
-      setResult({ src, head: canvas.toDataURL("image/png") });
-    };
-    image.src = src;
-
-    return () => {
-      alive = false;
-    };
-  }, [src]);
-
-  // Only use a crop that belongs to the current src, so switching accounts can
-  // never flash the previous account's skin.
-  return src && result?.src === src ? result.head : undefined;
-}
-
-export function PlayerAvatar({ src, size, placeholder = "steve" }: {
-  src?: string;
+export function PlayerAvatar({ size, placeholder = "steve" }: {
   size?: "small" | "large";
   placeholder?: "steve" | "none";
 }) {
-  const head = useSkinHead(src);
+  const none = placeholder === "none";
   return (
-    <span className={`avatar${size ? ` ${size}` : ""}${head ? " has-skin" : ""}${!head && placeholder === "none" ? " placeholder" : ""}`} aria-hidden="true">
-      {head ? <img src={head} alt="" /> : placeholder === "none" ? <UserSilhouette /> : <SteveHead />}
+    <span className={`avatar${size ? ` ${size}` : ""}${none ? " placeholder" : ""}`} aria-hidden="true">
+      {none ? <UserSilhouette /> : <SteveHead />}
     </span>
   );
 }

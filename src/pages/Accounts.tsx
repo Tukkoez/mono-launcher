@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { api, type Account, type AccountStore, type LegacyAccount } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 import { errorText, shortUuid } from "../lib/format";
+import { USERNAME_RE } from "../lib/mono";
 import { ConfirmModal, Modal } from "../components/Modal";
 import { AnyIcon } from "../components/icons-extra";
 import { PlayerAvatar } from "../components/PlayerAvatar";
@@ -12,7 +13,7 @@ type AddMode = "create" | "login";
 type AuthMode = "activate" | "change";
 interface AuthState { mode: AuthMode; account: Account }
 
-const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+const MIN_PASSWORD = 6;
 
 export function Accounts({ c }: { c: Ctx }) {
   const toast = useToast();
@@ -52,8 +53,8 @@ export function Accounts({ c }: { c: Ctx }) {
       return;
     }
     if (mode === "create") {
-      if ([...password].length < 8) {
-        toast("Mono Account passwords need at least 8 characters.", "error");
+      if ([...password].length < MIN_PASSWORD) {
+        toast(`Mono Account passwords need at least ${MIN_PASSWORD} characters.`, "error");
         return;
       }
       if (password !== confirm) {
@@ -154,8 +155,8 @@ export function Accounts({ c }: { c: Ctx }) {
         setAuthErr("Enter your current password first.");
         return;
       }
-      if ([...newPass].length < 8) {
-        setAuthErr("The new password needs at least 8 characters.");
+      if ([...newPass].length < MIN_PASSWORD) {
+        setAuthErr(`The new password needs at least ${MIN_PASSWORD} characters.`);
         return;
       }
       if (newPass !== newPass2) {
@@ -207,7 +208,7 @@ export function Accounts({ c }: { c: Ctx }) {
     ? ""
     : auth.mode === "activate"
       ? "Enter this Mono Account's password. Mono verifies it with the hosted account service and keeps you signed in on this PC until the launcher closes."
-      : "Confirm your current password, then choose a new one (8+ characters). Changing it signs you out everywhere else.";
+      : `Confirm your current password, then choose a new one (${MIN_PASSWORD}+ characters). Changing it signs you out everywhere else.`;
   const authSubmitDisabled = authBusy
     || (auth?.mode === "change"
       ? !authPass || !newPass || !newPass2
@@ -220,7 +221,7 @@ export function Accounts({ c }: { c: Ctx }) {
       <PageHeader
         kicker="Profiles"
         title="Accounts"
-        sub="Mono Accounts are hosted player accounts protected by a password. Create one with a username or Google, sign in on any PC, and keep your skins, friends, messages and hosted worlds in sync."
+        sub="Mono Accounts are hosted player accounts backed by FriendsMod's account service. Create one with a username and password or Google, sign in on any PC, and keep your friends, messages and hosted worlds in sync."
         actions={<span className="tag">{c.accounts.accounts.length} {c.accounts.accounts.length === 1 ? "account" : "accounts"}</span>}
       />
 
@@ -231,7 +232,7 @@ export function Accounts({ c }: { c: Ctx }) {
               <h2>{creating ? "Create a Mono Account" : "Sign in to Mono Accounts"}</h2>
               <p className="muted small-text">
                 {creating
-                  ? "Pick a username and a password (8+ characters). The account is created on the hosted Mono Accounts service and works on every PC."
+                  ? `Pick a username and a password (${MIN_PASSWORD}+ characters). The account is created on the hosted account service and works on every PC.`
                   : "Already have a Mono Account? Enter your username and password. On a new PC this adds the account to Mono."}
               </p>
             </div>
@@ -250,7 +251,7 @@ export function Accounts({ c }: { c: Ctx }) {
 
           {creating && (
             <div className="account-preview">
-              <PlayerAvatar size="large" placeholder="none" />
+              <PlayerAvatar size="large" />
               <div className="col">
                 <span className="tiny muted">Account preview</span>
                 <strong>{name.trim() || "Player name"}</strong>
@@ -279,7 +280,7 @@ export function Accounts({ c }: { c: Ctx }) {
                   type="password"
                   value={password}
                   maxLength={128}
-                  placeholder="8+ characters"
+                  placeholder={`${MIN_PASSWORD}+ characters`}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
                 />
@@ -309,7 +310,7 @@ export function Accounts({ c }: { c: Ctx }) {
           )}
 
           <p className="muted tiny account-safety-note">
-            <AnyIcon name="lock" size={12} /> Passwords are checked by Mono Accounts and hashed on the server. Mono never stores your password or session token on disk, so you sign in again after closing the launcher.
+            <AnyIcon name="lock" size={12} /> Passwords are checked by the account service and hashed on the server. Mono never stores your password or session token on disk, so you sign in again after closing the launcher.
           </p>
 
           <button className="solid wide with-icon" disabled={adding || googleBusy || !name.trim() || !password}>
@@ -346,8 +347,8 @@ export function Accounts({ c }: { c: Ctx }) {
             <li><AnyIcon name="user" size={14} />Google sign-in</li>
             <li><AnyIcon name="globe" size={14} />Sign in anywhere</li>
             <li><AnyIcon name="users" size={14} />Friends &amp; messages sync</li>
-            <li><Icon name="shirt" size={14} />Skins shared</li>
-            <li><AnyIcon name="shield" size={14} />Bundled Mono mod</li>
+            <li><AnyIcon name="globe" size={14} />Friend world hosting</li>
+            <li><AnyIcon name="shield" size={14} />Bundled FriendsMod + MonoOptimise</li>
           </ul>
           <p className="muted tiny ms-foot">
             Mono Accounts work without a Microsoft login, including on cracked/offline Minecraft. Passwords and session tokens are never stored on this PC; you unlock the account again after closing Mono.
@@ -361,12 +362,12 @@ export function Accounts({ c }: { c: Ctx }) {
           <div className="col legacy-copy">
             <strong>Local profiles are retired — move them to hosted Mono Accounts</strong>
             <p>
-              v0.3 replaces local profiles with hosted Mono Accounts that always require a password. Your old local profiles are listed here for reference and can no longer launch the game. Moving one registers (or signs in to) a hosted account with the same username and capitalization, keeping its player UUID, worlds and skins.
+              v0.3 replaces local profiles with hosted Mono Accounts that always require a password. Your old local profiles are listed here for reference and can no longer launch the game. Moving one registers (or signs in to) a hosted account with the same username and capitalization, keeping its player UUID and worlds.
             </p>
             <ul className="legacy-list">
               {c.accounts.legacy.map((l) => (
                 <li key={l.id}>
-                  <PlayerAvatar src={c.skinHeads[l.uuid]} />
+                  <PlayerAvatar />
                   <span className="col account-copy">
                     <strong>{l.name}</strong>
                     <span className="uuid" title={l.uuid}>{shortUuid(l.uuid)}</span>
@@ -393,7 +394,7 @@ export function Accounts({ c }: { c: Ctx }) {
 
       {c.accounts.accounts.length === 0 ? (
         <EmptyState icon="user" title="No Mono Accounts yet">
-          Create a hosted Mono Account above or sign in on this PC to sync skins, friends and shared worlds.
+          Create a hosted Mono Account above or sign in on this PC to sync friends, messages and hosted worlds.
         </EmptyState>
       ) : (
         <ul className="account-rows">
@@ -403,7 +404,7 @@ export function Accounts({ c }: { c: Ctx }) {
             return (
               <li key={a.id} className={on ? "on" : ""}>
                 <button className="account-select" onClick={() => selectAccount(a)} aria-pressed={on}>
-                  <PlayerAvatar src={c.skinHeads[a.uuid]} />
+                  <PlayerAvatar />
                   <span className="col account-copy">
                     <span className="account-name">
                       <strong>{a.name}</strong>
@@ -457,7 +458,7 @@ export function Accounts({ c }: { c: Ctx }) {
         confirmLabel="Remove from this PC"
         title="Remove account from this PC?"
       >
-        Remove <strong>{removeTarget?.name}</strong> from this PC? The hosted Mono Account still exists on Mono Accounts and can be signed into again on any PC. Worlds and skins on this computer are left untouched.
+        Remove <strong>{removeTarget?.name}</strong> from this PC? The hosted Mono Account still exists in the account service and can be signed into again on any PC. Worlds and instances on this computer are left untouched.
       </ConfirmModal>
 
       <Modal
@@ -513,7 +514,7 @@ export function Accounts({ c }: { c: Ctx }) {
                     type="password"
                     value={newPass}
                     maxLength={128}
-                    placeholder="8+ characters"
+                    placeholder={`${MIN_PASSWORD}+ characters`}
                     onChange={(e) => { setNewPass(e.target.value); setAuthErr(""); }}
                     autoComplete="new-password"
                   />

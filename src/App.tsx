@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AccountStore, type FriendsView, type Instance, type LauncherSettings, type UpdateInfo } from "./lib/api";
 import type { Accent, Ctx, Tab, Theme } from "./lib/ctx";
-import { errorText, pngDataUrl } from "./lib/format";
+import { errorText } from "./lib/format";
 import { useGame } from "./lib/game";
 import { markInstanceUsed } from "./lib/recent";
 import { LaunchDialog } from "./components/LaunchDialog";
@@ -14,10 +14,9 @@ import { AnyIcon, type ExtraIconName } from "./components/icons-extra";
 import { useToast } from "./components/Toasts";
 import type { IconName } from "./components/ui";
 
-// Each page is a separate chunk. The 3D skin viewer only loads when Skins is opened.
+// Each page is a separate chunk.
 const Home = lazy(() => import("./pages/Home").then((m) => ({ default: m.Home })));
 const Instances = lazy(() => import("./pages/Instances").then((m) => ({ default: m.Instances })));
-const Skins = lazy(() => import("./pages/Skins").then((m) => ({ default: m.Skins })));
 const Friends = lazy(() => import("./pages/Friends").then((m) => ({ default: m.Friends })));
 const Accounts = lazy(() => import("./pages/Accounts").then((m) => ({ default: m.Accounts })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
@@ -25,7 +24,6 @@ const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m
 const TABS: { name: Tab; icon: IconName | ExtraIconName }[] = [
   { name: "Home", icon: "home" },
   { name: "Instances", icon: "box" },
-  { name: "Skins", icon: "shirt" },
   { name: "Friends", icon: "users" },
   { name: "Accounts", icon: "user" },
   { name: "Settings", icon: "sliders" },
@@ -40,9 +38,8 @@ export default function App() {
   const [activeId, setActiveIdState] = useState(localStorage.getItem("activeInstance") ?? "");
   const [accounts, setAccounts] = useState<AccountStore>({ accounts: [], active: null, legacy: [] });
   const [friends, setFriends] = useState<FriendsView | null>(null);
-  const [hostedWorld, setHostedWorld] = useState<string | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
-  const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
+  const [pendingJoinFriend, setPendingJoinFriend] = useState<string | null>(null);
   const [updateNotice, setUpdateNotice] = useState<UpdateInfo | null>(null);
   const [settings, setSettings] = useState<LauncherSettings | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
@@ -55,9 +52,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const [skinHeads, setSkinHeads] = useState<Record<string, string>>({});
-  const [capeUrls, setCapeUrls] = useState<Record<string, string>>({});
-  const [skinRev, setSkinRev] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
   const game = useGame(useCallback((m: string) => toast(m, "error"), [toast]));
 
@@ -136,28 +130,24 @@ export default function App() {
   const activeRunning = Boolean(active && game.running[active.id]);
   const signedInId = player?.signedIn ? player.id : null;
 
-  // Friends, presence and the shared world address are synced through the
-  // hosted Mono Account. Polling every 25s also acts as the online heartbeat
-  // (the service shows a friend online for 90s after their last request).
+  // Friends and unread counts sync through the hosted FriendsMod backend.
+  // Polling every 25s also acts as the online heartbeat (friends show online
+  // for a short window after their last request).
   useEffect(() => {
-    if (!signedInId) {
-      setFriends(null);
-      setHostedWorld(null);
-      setUnread({});
-      return;
-    }
+    setFriends(null);
+    setUnread({});
+    setPendingJoinFriend(null);
+    if (!signedInId) return;
     let cancelled = false;
     let first = true;
     const sync = async () => {
       try {
-        const [view, world, counts] = await Promise.all([
+        const [view, counts] = await Promise.all([
           api.listFriends(),
-          api.getFriendPresence(),
           api.unreadMessages().catch(() => null),
         ]);
         if (cancelled) return;
         setFriends(view);
-        setHostedWorld(world);
         if (counts) setUnread(counts.counts);
       } catch (e) {
         if (!cancelled && first) toast(errorText(e), "error");
@@ -175,9 +165,7 @@ export default function App() {
 
   const refreshFriends = useCallback(async () => {
     if (!signedInId) return;
-    const [view, world] = await Promise.all([api.listFriends(), api.getFriendPresence()]);
-    setFriends(view);
-    setHostedWorld(world);
+    setFriends(await api.listFriends());
   }, [signedInId]);
 
   const refreshUnread = useCallback(async () => {
@@ -186,7 +174,7 @@ export default function App() {
       const view = await api.unreadMessages();
       setUnread(view.counts);
     } catch {
-      /* presence polling retries later */
+      /* polling retries later */
     }
   }, [signedInId]);
 
@@ -225,36 +213,10 @@ export default function App() {
     }
   }, [settings, toast]);
 
-  useEffect(() => {
-    if (!accounts.accounts.length) {
-      setSkinHeads({});
-      setCapeUrls({});
-      return;
-    }
-    let stale = false;
-    (async () => {
-      const heads: Record<string, string> = {};
-      const capes: Record<string, string> = {};
-      await Promise.all(accounts.accounts.map(async (a) => {
-        const [skin, cape] = await Promise.allSettled([api.readProfileSkin(a.uuid), api.readProfileCape(a.uuid)]);
-        if (skin.status === "fulfilled" && skin.value?.length) heads[a.uuid] = pngDataUrl(skin.value);
-        if (cape.status === "fulfilled" && cape.value?.length) capes[a.uuid] = pngDataUrl(cape.value);
-      }));
-      if (!stale) {
-        setSkinHeads(heads);
-        setCapeUrls(capes);
-      }
-    })();
-    return () => { stale = true; };
-  }, [accounts.accounts, skinRev]);
-
-  const refreshSkins = useCallback(() => setSkinRev((v) => v + 1), []);
-
   const ctx: Ctx = useMemo(() => ({
     instances, active, setActiveId, refresh, accounts, setAccounts,
-    skinHeads, capeUrls, refreshSkins,
-    friends, setFriends, refreshFriends, hostedWorld,
-    unread, refreshUnread, pendingJoinCode, setPendingJoinCode,
+    friends, setFriends, refreshFriends, unread, refreshUnread,
+    pendingJoinFriend, setPendingJoinFriend,
     openIntro,
     theme, setTheme, accents, setAccents, accent, setAccent,
     openLaunch,
@@ -263,9 +225,8 @@ export default function App() {
     loading,
     game,
   }), [
-    instances, active, refresh, accounts, skinHeads, capeUrls, refreshSkins,
-    friends, refreshFriends, hostedWorld, unread, refreshUnread, pendingJoinCode,
-    openIntro, theme, accents, accent, loading, createOpen, game,
+    instances, active, refresh, accounts, friends, refreshFriends, unread, refreshUnread,
+    pendingJoinFriend, openIntro, theme, accents, accent, loading, createOpen, game,
   ]);
 
   return (
@@ -283,7 +244,7 @@ export default function App() {
               const on = t.name === tab;
               const unreadTotal = Object.values(unread).reduce((sum, n) => sum + n, 0);
               const badge = t.name === "Friends"
-                ? (friends ? friends.incoming.length + friends.friends.filter((f) => f.hosting && f.world).length : 0) + unreadTotal
+                ? (friends ? friends.incoming.length + friends.friends.filter((f) => f.hosting).length : 0) + unreadTotal
                 : 0;
               return (
                 <button key={t.name} className={on ? "tab on" : "tab"} onClick={() => setTab(t.name)}
@@ -301,9 +262,7 @@ export default function App() {
 
           <div className="side-profile">
             <div className="profile-row">
-              {player
-                ? <PlayerAvatar src={skinHeads[player.uuid]} />
-                : <PlayerAvatar placeholder="none" />}
+              {player ? <PlayerAvatar /> : <PlayerAvatar placeholder="none" />}
               <span className="col profile-copy">
                 <strong>{player?.name ?? "No account"}</strong>
                 <span className="muted tiny">{active?.name ?? "No instance"}</span>
@@ -328,7 +287,6 @@ export default function App() {
               <Suspense fallback={<PageFallback />}>
                 {tab === "Home" && <Home c={ctx} />}
                 {tab === "Instances" && <Instances c={ctx} />}
-                {tab === "Skins" && <Skins c={ctx} />}
                 {tab === "Friends" && <Friends c={ctx} />}
                 {tab === "Accounts" && <Accounts c={ctx} />}
                 {tab === "Settings" && <Settings c={ctx} />}

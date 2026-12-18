@@ -18,13 +18,13 @@ pub struct Instance {
     pub jvm_args: String,
     pub ram_mb: u32,
     pub bundle_client_mod: bool,
-    /// Kept for compatibility with older instance.json files. First-party
-    /// world hosting is always available through the bundled Mono mod on
-    /// supported versions.
+    /// Kept for compatibility with older instance.json files. Friend world
+    /// hosting is always available through the bundled FriendsMod on supported
+    /// versions.
     #[serde(default)]
     pub friend_hosting: bool,
-    /// Set by Mono Boost (tuned JVM flags plus the bundled Mono mod's
-    /// optimizations on supported versions).
+    /// Set by Mono Boost (tuned JVM flags plus MonoOptimise's FPS preset on
+    /// supported versions).
     #[serde(default)]
     pub performance_profile: bool,
 }

@@ -12,7 +12,7 @@ export interface GameSession {
   progress: Record<string, LaunchProgress | undefined>;
   logs: Record<string, LogEntry[]>;
   exits: Record<string, number | null | undefined>;
-  launch: (inst: Instance, player: Account, joinCode?: string | null) => Promise<string | null>;
+  launch: (inst: Instance, player: Account, joinFriend?: string | null) => Promise<string | null>;
   stop: (id: string) => Promise<void>;
   clear: (id: string) => void;
 }
@@ -76,15 +76,15 @@ export function useGame(onError: (message: string) => void): GameSession {
     };
   }, [push]);
 
-  const launch = useCallback(async (inst: Instance, player: Account, joinCode?: string | null) => {
+  const launch = useCallback(async (inst: Instance, player: Account, joinFriend?: string | null) => {
     setBusy((b) => ({ ...b, [inst.id]: true }));
     setExits((x) => ({ ...x, [inst.id]: undefined }));
     setProgress((p) => ({ ...p, [inst.id]: { stage: "Starting", done: 0, total: 1 } }));
     push(inst.id, "sys", `Launching ${inst.name} (Minecraft ${inst.mcVersion}, ${inst.loader}) as ${player.name}…`);
-    if (joinCode) push(inst.id, "sys", `Will join Mono world ${joinCode} once Minecraft loads.`);
+    if (joinFriend) push(inst.id, "sys", `Will join ${joinFriend}'s world once Minecraft loads.`);
     const startedAt = Date.now();
     try {
-      await api.launchGame(inst.id, player.name, player.uuid, joinCode || null);
+      await api.launchGame(inst.id, player.name, player.uuid, joinFriend || null);
       // A very fast crash can emit game-exit before invoke resolves. Do not
       // flip the instance back to "running" in that case.
       const exited = (exitedAt.current[inst.id] ?? 0) >= startedAt;
@@ -126,6 +126,7 @@ export function diagnose(lines: string[]): string | null {
   const rules: [RegExp, string][] = [
     [/OutOfMemoryError|Could not reserve enough space/, "The game ran out of memory. Raise the memory for this instance in Settings."],
     [/UnsupportedClassVersionError|class file version/, "The Java version doesn't match this Minecraft version. Clear the Java path in Settings so Mono can pick the right one."],
+    [/duplicate mod /i, "This instance already has a copy of a bundled mod (FriendsMod, MonoOptimise or Fabric API) in its mods folder. Remove the duplicate jar and launch again."],
     [/Incompatible mod set|requires (?:any version|version).*of (?:fabric|minecraft)|Mod resolution failed|Missing or unsupported mandatory dependencies/i, "A mod needs a dependency or a different Minecraft version. Remove or update the mod named in the log inside this instance's mods folder."],
     [/Mixin apply failed|InvalidInjectionException|MixinTransformerError/, "A mod failed to patch the game, usually because it targets another Minecraft version or conflicts with another mod."],
     [/NoClassDefFoundError|ClassNotFoundException/, "A mod is missing a library it depends on, or a mod was built for a different loader."],

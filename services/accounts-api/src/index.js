@@ -1,63 +1,63 @@
 /**
- * Mono Accounts API — hosted accounts, sessions and friends for Mono Launcher.
+ * FriendsMod backend on Cloudflare Workers + D1.
  *
- * Routes (JSON in, JSON out):
- *   GET  /                         health text
- *   POST /api/register             { username, password } -> { token, account }
- *   POST /api/login                { username, password } -> { token, account }
- *   GET  /api/me                   Bearer -> { account }
- *   POST /api/logout               Bearer -> { ok }
- *   POST /api/password             Bearer + { currentPassword, newPassword } -> { token, account }
- *   GET  /api/friends              Bearer -> { friends, incoming, outgoing }
- *   POST /api/friends/request      Bearer + { username } -> friend list
- *   POST /api/friends/accept       Bearer + { id } -> friend list
- *   POST /api/friends/decline      Bearer + { id } -> friend list
- *   POST /api/friends/remove       Bearer + { id } -> friend list
- *   POST /api/presence             Bearer + { world: string | null } -> { ok, world }
- *   GET  /api/presence             Bearer -> { world } (the caller's shared world)
- *   GET  /api/messages?with=&after= Bearer -> { messages }
- *   POST /api/messages             Bearer + { to, kind, body, durationMs } -> { message }
- *   GET  /api/messages/unread      Bearer -> { counts: { accountId: n }, total }
- *   POST /api/messages/read        Bearer + { with } -> { ok }
- *   POST /api/world/host           Bearer -> { code, ws, expiresAt }
- *   POST /api/world/join           Bearer + { code } -> { code, host, ws }
- *   POST /api/world/stop           Bearer -> { ok }
- *   GET  /api/world                Bearer -> { code, expiresAt }
- *   POST /api/mod/token            Bearer + { hwid } -> signed short-lived mod token
- *   GET  /api/mod/verify           Mod bearer -> { valid, account, features }
- *   GET  /api/config               -> { googleClientId, googleEnabled }
- *   POST /api/auth/google/exchange { code, redirectUri } -> sign-in response
- *   GET  /relay/host|join?...      WebSocket tunnel into Durable Object RelayRoom
+ * This Worker speaks the same canonical FriendsMod contract as
+ * `monolauncherfriendmod/friendsmod/backend/server.js`, plus the non-destructive
+ * chat/session extensions Mono Launcher needs:
+ *
+ *   GET  /                              health text
+ *   GET  /config                        -> { googleClientId, googleEnabled }
+ *   POST /register                      { username, password } -> { token, username }
+ *   POST /login                         { username, password } -> { token, username }
+ *   POST /logout                        Bearer -> { ok }
+ *   POST /password                      Bearer + { currentPassword, newPassword } -> { token, username }
+ *   GET  /me                            Bearer -> { username, provider, online, hosting, address }
+ *   POST /auth/google/exchange          { code, redirectUri } -> { token, username }
+ *
+ *   GET  /friends                       Bearer -> { friends:[{name,online,host}], incoming:[name], outgoing:[name] }
+ *   POST /friends/add                   Bearer + { name } -> { status: "requested"|"friends" }
+ *   POST /friends/accept                Bearer + { name } -> { status: "friends" }
+ *   POST /friends/remove                Bearer + { name } -> { ok }
+ *
+ *   POST /messages                      Bearer + { to, kind, body, durationMs }
+ *                                       or legacy { to, text } -> { ok, message }
+ *   GET  /messages                      Bearer -> { messages:[{id,from,text,ts}] } (destructive mod inbox)
+ *   GET  /messages/history?with=&after= Bearer -> { messages:[...] } (non-destructive launcher history)
+ *   GET  /messages/unread               Bearer -> { counts:{username:n}, total }
+ *   POST /messages/read                 Bearer + { with } -> { ok }
+ *
+ *   POST /host                          Bearer + { port } | { address } -> { address }
+ *   DELETE /host                        Bearer -> { ok }
  *
  * Passwords are hashed with PBKDF2-HMAC-SHA256 and a random 16-byte salt.
  * Session tokens are 256-bit random values; only their SHA-256 hash is stored.
- * Player UUIDs use Java's offline UUID algorithm so Mono profiles keep the same
- * UUID (and therefore worlds/skins) when moving from local v0.2 profiles.
+ * Text sent through /messages is stored in history and queued for FriendsMod's
+ * destructive GET /messages inbox (max 256 characters per inbox entry).
  */
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
-const ROOM_CODE_RE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const PBKDF2_ITERATIONS = 100000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const MOD_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
-const ROOM_TTL_MS = 12 * 60 * 60 * 1000;
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-const ONLINE_WINDOW_MS = 90 * 1000;
+const ONLINE_WINDOW_MS = 15000;
+const TOUCH_INTERVAL_MS = 2000;
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_MESSAGE_BODY_BYTES = 2_600_000;
 const MAX_TEXT_CHARS = 4000;
+const MAX_LEGACY_TEXT_CHARS = 256;
 const MAX_VOICE_BYTES = 1_200_000;
 const MAX_VOICE_MS = 120000;
 const THROTTLE_WINDOW_MS = 15 * 60 * 1000;
 const THROTTLE_MAX_FAILURES = 5;
 const THROTTLE_BLOCK_MS = 5 * 60 * 1000;
+const ADDRESS_RE = /^[A-Za-z0-9.\-]{1,100}(:\d{1,5})?$/;
 
 const enc = new TextEncoder();
 
 function corsHeaders() {
   return {
     "access-control-allow-origin": "*",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
     "access-control-allow-headers": "authorization, content-type",
     "access-control-max-age": "86400",
   };
@@ -100,52 +100,8 @@ function toBase64Url(bytes) {
   return base64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function fromBase64Url(text) {
-  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4);
-  return fromBase64(padded);
-}
-
-async function hmacSign(secret, data) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign("HMAC", key, enc.encode(data));
-  return toBase64Url(new Uint8Array(signature));
-}
-
-function randomToken(bytes = 32) {
-  return toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
-}
-
-function randomRoomCode() {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  let out = "";
-  for (let i = 0; i < 8; i++) out += alphabet[bytes[i] % alphabet.length];
-  return `${out.slice(0, 4)}-${out.slice(4)}`;
-}
-
-function normalizeRoomCode(value) {
-  if (typeof value !== "string") return null;
-  const cleaned = value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (cleaned.length !== 8) return null;
-  const code = `${cleaned.slice(0, 4)}-${cleaned.slice(4)}`;
-  return ROOM_CODE_RE.test(code) ? code : null;
-}
-
 async function sha256Hex(text) {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text))));
-}
-
-function timingSafeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 async function pbkdf2(password, salt, iterations) {
@@ -181,7 +137,7 @@ async function verifyPassword(password, stored) {
 // Constant work for unknown usernames so login timing does not reveal accounts.
 let dummyHash = null;
 async function dummyVerify(password) {
-  if (!dummyHash) dummyHash = await hashPassword("mono-dummy-password-for-timing");
+  if (!dummyHash) dummyHash = await hashPassword("friendsmod-dummy-password-for-timing");
   await verifyPassword(password, dummyHash);
 }
 
@@ -195,7 +151,6 @@ function md5Bytes(input) {
   const data = new Uint8Array(paddedLen);
   data.set(bytes);
   data[len] = 0x80;
-  // 64-bit little-endian length; enough for usernames.
   const view = new DataView(data.buffer);
   view.setUint32(paddedLen - 8, bitLen >>> 0, true);
   view.setUint32(paddedLen - 4, Math.floor(bitLen / 0x100000000), true);
@@ -213,7 +168,6 @@ function md5Bytes(input) {
   let b0 = 0xefcdab89;
   let c0 = 0x98badcfe;
   let d0 = 0x10325476;
-
   const M = new Uint32Array(16);
   for (let offset = 0; offset < paddedLen; offset += 64) {
     for (let i = 0; i < 16; i++) M[i] = view.getUint32(offset + i * 4, true);
@@ -265,9 +219,13 @@ function normalizeUsername(value) {
 function normalizePassword(value) {
   if (typeof value !== "string") return null;
   const length = [...value].length;
-  if (length < 8 || length > 128) return null;
+  if (length < 6 || length > 128) return null;
   if (/\p{Cc}/u.test(value)) return null;
   return value;
+}
+
+function validHostAddress(value) {
+  return typeof value === "string" && ADDRESS_RE.test(value);
 }
 
 async function readBody(request, limit = MAX_BODY_BYTES) {
@@ -282,27 +240,25 @@ async function readBody(request, limit = MAX_BODY_BYTES) {
   }
 }
 
-function accountView(row) {
-  return {
-    id: row.id,
-    username: row.username,
-    uuid: offlineUuid(row.username),
-    createdAt: new Date(row.created_at).toISOString(),
-    provider: row.auth_provider || "password",
-  };
-}
-
 function bearer(request) {
   const header = request.headers.get("authorization") || "";
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
   return match ? match[1] : null;
 }
 
+function clientIp(request) {
+  const forwarded = (request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "")
+    .split(",")[0]
+    .trim();
+  return (forwarded || "127.0.0.1").replace(/^::ffff:/, "");
+}
+
+function hostFor(ip, port) {
+  return ip.includes(":") ? `[${ip}]:${port}` : `${ip}:${port}`;
+}
+
 async function createSession(env, accountId) {
-  const token = base64(crypto.getRandomValues(new Uint8Array(32)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+  const token = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = await sha256Hex(token);
   const now = Date.now();
   await env.DB.prepare(
@@ -313,68 +269,10 @@ async function createSession(env, accountId) {
   return token;
 }
 
-async function verifyModToken(env, token) {
-  if (!env.MOD_SECRET || typeof token !== "string") return null;
-  const parts = token.split(".");
-  if (parts.length !== 3 || parts[0] !== "mono1") return null;
-  let expected;
-  try {
-    expected = await hmacSign(env.MOD_SECRET, parts[1]);
-  } catch {
-    return null;
-  }
-  if (!timingSafeEqual(expected, parts[2])) return null;
-  let payload;
-  try {
-    payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[1])));
-  } catch {
-    return null;
-  }
-  if (!payload || payload.v !== 1 || typeof payload.sub !== "string" || typeof payload.exp !== "number") return null;
-  if (payload.exp <= Date.now()) return null;
-  return payload;
-}
-
-async function createModToken(env, account, hwid) {
-  if (!env.MOD_SECRET) throw new Error("MOD_SECRET is not configured");
-  const expiresAt = Date.now() + MOD_TOKEN_TTL_MS;
-  const payload = toBase64Url(
-    enc.encode(
-      JSON.stringify({
-        sub: account.id,
-        name: account.username,
-        exp: expiresAt,
-        hwid: typeof hwid === "string" ? hwid.slice(0, 128) : "",
-        v: 1,
-      }),
-    ),
-  );
-  const signature = await hmacSign(env.MOD_SECRET, payload);
-  return { token: `mono1.${payload}.${signature}`, expiresAt };
-}
-
-/** Returns { account, tokenHash, mod? } or null. Updates last_seen at most every 30s. */
-async function authenticate(request, env, touch = true) {
+/** Returns { account, tokenHash } or null. Updates last_seen for the online window. */
+async function authenticate(request, env) {
   const token = bearer(request);
   if (!token) return null;
-  if (token.startsWith("mono1.")) {
-    const payload = await verifyModToken(env, token);
-    if (!payload) return null;
-    const row = await env.DB.prepare(
-      `SELECT id, username, username_lower, password_hash, created_at, updated_at,
-              last_seen, world, auth_provider
-       FROM accounts WHERE id = ?`,
-    )
-      .bind(payload.sub)
-      .first();
-    if (!row) return null;
-    if (touch && Date.now() - row.last_seen > 30_000) {
-      const now = Date.now();
-      await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, row.id).run();
-      row.last_seen = now;
-    }
-    return { account: row, tokenHash: null, mod: payload };
-  }
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
     `SELECT s.token_hash, s.expires_at, a.id, a.username, a.username_lower, a.password_hash,
@@ -390,7 +288,7 @@ async function authenticate(request, env, touch = true) {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
     return null;
   }
-  if (touch && now - row.last_seen > 30_000) {
+  if (now - (row.last_seen || 0) >= TOUCH_INTERVAL_MS) {
     await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, row.id).run();
     row.last_seen = now;
   }
@@ -431,22 +329,18 @@ async function recordFailure(env, key, now) {
     .run();
 }
 
-function clientIp(request) {
-  return request.headers.get("cf-connecting-ip") || "local";
-}
-
-/* ---------- Handlers ---------- */
+/* ---------- Accounts ---------- */
 
 async function handleRegister(request, env) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
   const username = normalizeUsername(body.username);
   if (!username) {
-    return fail(400, "invalid_username", "Username must be 3–16 letters, digits or underscores.");
+    return fail(400, "invalid_username", "Username must be 3-16 letters, digits or underscores.");
   }
   const password = normalizePassword(body.password);
   if (!password) {
-    return fail(400, "invalid_password", "Password must be 8–128 characters and cannot contain control characters.");
+    return fail(400, "invalid_password", "Password must be 6-128 characters and cannot contain control characters.");
   }
 
   const lower = username.toLowerCase();
@@ -460,8 +354,8 @@ async function handleRegister(request, env) {
   const hash = await hashPassword(password);
   try {
     await env.DB.prepare(
-      `INSERT INTO accounts (id, username, username_lower, password_hash, created_at, updated_at, last_seen, world)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+      `INSERT INTO accounts (id, username, username_lower, password_hash, created_at, updated_at, last_seen, world, auth_provider)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'password')`,
     )
       .bind(id, username, lower, hash, now, now, now)
       .run();
@@ -472,21 +366,15 @@ async function handleRegister(request, env) {
     throw e;
   }
   const token = await createSession(env, id);
-  return json(
-    {
-      token,
-      account: { id, username, uuid: offlineUuid(username), createdAt: new Date(now).toISOString() },
-    },
-    201,
-  );
+  return json({ token, username }, 201);
 }
 
 async function handleLogin(request, env) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
   const username = normalizeUsername(body.username);
-  if (!username || typeof body.password !== "string") {
-    return fail(400, "bad_credentials", "Enter your Mono Account username and password.");
+  if (!username || typeof body.password !== "string" || !body.password) {
+    return fail(400, "bad_credentials", "Enter your username and password.");
   }
   const lower = username.toLowerCase();
   const throttleKey = `${clientIp(request)}|${lower}`;
@@ -505,20 +393,25 @@ async function handleLogin(request, env) {
     .first();
   const password = String(body.password);
   let ok = false;
-  if (account) {
-    ok = await verifyPassword(password, account.password_hash);
-  } else {
-    await dummyVerify(password);
-  }
+  if (account) ok = await verifyPassword(password, account.password_hash);
+  else await dummyVerify(password);
   if (!account || !ok) {
     await recordFailure(env, throttleKey, now);
-    return fail(401, "wrong_credentials", "Incorrect username or password.");
+    return fail(401, "wrong_credentials", "Wrong username or password.");
   }
 
   await env.DB.prepare("DELETE FROM login_throttle WHERE key = ?").bind(throttleKey).run();
   await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, account.id).run();
   const token = await createSession(env, account.id);
-  return json({ token, account: { id: account.id, username: account.username, uuid: offlineUuid(account.username), createdAt: new Date(account.created_at).toISOString() } });
+  return json({ token, username: account.username });
+}
+
+async function handleLogout(env, auth) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(auth.tokenHash),
+    env.DB.prepare("UPDATE accounts SET world = NULL, last_seen = 0 WHERE id = ?").bind(auth.account.id),
+  ]);
+  return json({ ok: true });
 }
 
 async function handlePassword(request, env, auth) {
@@ -527,8 +420,9 @@ async function handlePassword(request, env, auth) {
   const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
   const next = normalizePassword(body.newPassword);
   if (!next) {
-    return fail(400, "invalid_password", "New password must be 8–128 characters and cannot contain control characters.");
+    return fail(400, "invalid_password", "New password must be 6-128 characters and cannot contain control characters.");
   }
+  if (!current) return fail(400, "bad_request", "Enter your current password.");
   const ok = await verifyPassword(current, auth.account.password_hash);
   if (!ok) return fail(401, "wrong_password", "Current password is incorrect.");
   if (current === next) {
@@ -537,17 +431,60 @@ async function handlePassword(request, env, auth) {
   const now = Date.now();
   const hash = await hashPassword(next);
   await env.DB.batch([
-    env.DB.prepare("UPDATE accounts SET password_hash = ?, updated_at = ? WHERE id = ?").bind(hash, now, auth.account.id),
+    env.DB.prepare("UPDATE accounts SET password_hash = ?, updated_at = ?, auth_provider = 'password' WHERE id = ?")
+      .bind(hash, now, auth.account.id),
     env.DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(auth.account.id),
   ]);
   const token = await createSession(env, auth.account.id);
-  return json({ token, account: accountView(auth.account) });
+  return json({ token, username: auth.account.username });
+}
+
+async function handleMe(env, auth) {
+  const row = await env.DB.prepare(
+    "SELECT username, auth_provider, last_seen, world FROM accounts WHERE id = ?",
+  )
+    .bind(auth.account.id)
+    .first();
+  const address = row && row.world ? row.world : null;
+  return json({
+    username: row ? row.username : auth.account.username,
+    provider: (row && row.auth_provider) || "password",
+    online: Boolean(row && Date.now() - (row.last_seen || 0) <= ONLINE_WINDOW_MS),
+    hosting: Boolean(address),
+    address,
+  });
+}
+
+/* ---------- Friends ---------- */
+
+async function resolveAccount(env, name) {
+  if (typeof name !== "string" || !name.trim()) return null;
+  return env.DB.prepare("SELECT id, username, username_lower, last_seen, world FROM accounts WHERE username_lower = ?")
+    .bind(name.trim().toLowerCase())
+    .first();
+}
+
+async function friendship(env, meId, otherId) {
+  const [a, b] = [meId, otherId].sort();
+  return env.DB.prepare("SELECT a, b, status, requested_by FROM friends WHERE a = ? AND b = ?")
+    .bind(a, b)
+    .first();
+}
+
+async function areFriends(env, a, b) {
+  if (!a || !b || a === b) return false;
+  const [x, y] = [a, b].sort();
+  const row = await env.DB.prepare(
+    "SELECT status FROM friends WHERE a = ? AND b = ? AND status = 'accepted'",
+  )
+    .bind(x, y)
+    .first();
+  return Boolean(row);
 }
 
 async function friendsPayload(env, me) {
   const rows = await env.DB.prepare(
-    `SELECT f.status, f.requested_by, f.created_at, f.accepted_at,
-            o.id, o.username, o.last_seen, o.world
+    `SELECT f.status, f.requested_by, o.id, o.username, o.last_seen, o.world
      FROM friends f
      JOIN accounts o ON o.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END
      WHERE f.a = ?1 OR f.b = ?1
@@ -561,154 +498,67 @@ async function friendsPayload(env, me) {
   const outgoing = [];
   for (const row of rows.results || []) {
     if (row.status === "accepted") {
-      const online = now - row.last_seen <= ONLINE_WINDOW_MS;
-      friends.push({
-        id: row.id,
-        username: row.username,
-        uuid: offlineUuid(row.username),
-        online,
-        hosting: online && Boolean(row.world),
-        world: online ? row.world || null : null,
-        lastSeen: new Date(row.last_seen || 0).toISOString(),
-      });
+      const online = now - (row.last_seen || 0) <= ONLINE_WINDOW_MS;
+      friends.push({ name: row.username, online, host: online && row.world ? row.world : null });
     } else if (row.requested_by === me.id) {
-      outgoing.push({ id: row.id, username: row.username, uuid: offlineUuid(row.username), createdAt: new Date(row.created_at).toISOString() });
+      outgoing.push(row.username);
     } else {
-      incoming.push({ id: row.id, username: row.username, uuid: offlineUuid(row.username), createdAt: new Date(row.created_at).toISOString() });
+      incoming.push(row.username);
     }
   }
   return { friends, incoming, outgoing };
 }
 
-async function handleFriendRequest(request, env, auth) {
+async function handleFriendAdd(request, env, auth) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const username = normalizeUsername(body.username);
-  if (!username) return fail(400, "invalid_username", "Enter a valid Mono Account username.");
-  const target = await env.DB.prepare("SELECT id, username FROM accounts WHERE username_lower = ?")
-    .bind(username.toLowerCase())
-    .first();
-  if (!target) return fail(404, "not_found", `No Mono Account named ${username} exists.`);
-  if (target.id === auth.account.id) return fail(400, "self", "You can't add yourself as a friend.");
-  const [a, b] = [auth.account.id, target.id].sort();
-  const existing = await env.DB.prepare("SELECT status, requested_by FROM friends WHERE a = ? AND b = ?")
-    .bind(a, b)
-    .first();
-  if (existing) {
-    if (existing.status === "accepted") {
-      return fail(409, "already_friends", `You're already friends with ${target.username}.`);
-    }
-    if (existing.requested_by === auth.account.id) {
-      return fail(409, "already_requested", `You already sent ${target.username} a friend request.`);
-    }
-    return fail(409, "incoming_exists", `${target.username} already sent you a friend request. Accept it below.`);
+  const target = await resolveAccount(env, body.name ?? body.username);
+  if (!target) return fail(404, "not_found", "No such user.");
+  if (target.id === auth.account.id) return fail(400, "self", "You can't add yourself.");
+  const row = await friendship(env, auth.account.id, target.id);
+  if (row) {
+    if (row.status === "accepted") return fail(409, "already_friends", "Already friends.");
+    if (row.requested_by === auth.account.id) return json({ status: "requested" });
+    await env.DB.prepare("UPDATE friends SET status = 'accepted', accepted_at = ? WHERE a = ? AND b = ?")
+      .bind(Date.now(), row.a, row.b)
+      .run();
+    return json({ status: "friends" });
   }
+  const [a, b] = [auth.account.id, target.id].sort();
   await env.DB.prepare(
     "INSERT INTO friends (a, b, status, requested_by, created_at) VALUES (?, ?, 'pending', ?, ?)",
   )
     .bind(a, b, auth.account.id, Date.now())
     .run();
-  return json(await friendsPayload(env, auth.account));
-}
-
-async function friendRowFor(env, meId, otherId) {
-  if (typeof otherId !== "string" || !otherId) return null;
-  const [a, b] = [meId, otherId].sort();
-  return env.DB.prepare("SELECT a, b, status, requested_by FROM friends WHERE a = ? AND b = ?")
-    .bind(a, b)
-    .first();
+  return json({ status: "requested" });
 }
 
 async function handleFriendAccept(request, env, auth) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const row = await friendRowFor(env, auth.account.id, body.id);
+  const target = await resolveAccount(env, body.name ?? body.username);
+  if (!target) return fail(404, "not_found", "No such user.");
+  const row = await friendship(env, auth.account.id, target.id);
   if (!row || row.status !== "pending" || row.requested_by === auth.account.id) {
-    return fail(404, "not_found", "No pending friend request from that account.");
+    return fail(404, "not_found", "No request from that user.");
   }
   await env.DB.prepare("UPDATE friends SET status = 'accepted', accepted_at = ? WHERE a = ? AND b = ?")
     .bind(Date.now(), row.a, row.b)
     .run();
-  return json(await friendsPayload(env, auth.account));
-}
-
-async function handleFriendDecline(request, env, auth) {
-  const body = await readBody(request);
-  if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const row = await friendRowFor(env, auth.account.id, body.id);
-  if (!row || row.status !== "pending" || row.requested_by === auth.account.id) {
-    return fail(404, "not_found", "No pending friend request from that account.");
-  }
-  await env.DB.prepare("DELETE FROM friends WHERE a = ? AND b = ?").bind(row.a, row.b).run();
-  return json(await friendsPayload(env, auth.account));
+  return json({ status: "friends" });
 }
 
 async function handleFriendRemove(request, env, auth) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const row = await friendRowFor(env, auth.account.id, body.id);
-  if (!row) return fail(404, "not_found", "That account is not in your friends list.");
-  await env.DB.prepare("DELETE FROM friends WHERE a = ? AND b = ?").bind(row.a, row.b).run();
-  return json(await friendsPayload(env, auth.account));
+  const target = await resolveAccount(env, body.name ?? body.username);
+  if (!target) return fail(404, "not_found", "No such user.");
+  const [a, b] = [auth.account.id, target.id].sort();
+  await env.DB.prepare("DELETE FROM friends WHERE a = ? AND b = ?").bind(a, b).run();
+  return json({ ok: true });
 }
 
-async function handlePresence(request, env, auth) {
-  const body = await readBody(request);
-  if (!body) return fail(400, "bad_request", "Invalid request body.");
-  let world = null;
-  if (body.world !== null && body.world !== undefined && body.world !== "") {
-    if (typeof body.world !== "string") return fail(400, "invalid_world", "World code must be text.");
-    const raw = body.world.trim();
-    if (ROOM_CODE_RE.test(raw.toUpperCase())) {
-      world = raw.toUpperCase();
-    } else {
-      const address = raw.toLowerCase();
-      if (address.length > 200 || !/^[a-z0-9](?:[a-z0-9.-]{0,198}[a-z0-9])?(?::\d{1,5})?$/.test(address)) {
-        return fail(400, "invalid_world", "Enter a valid Mono world code or server address.");
-      }
-      world = address;
-    }
-  }
-  const now = Date.now();
-  await env.DB.prepare("UPDATE accounts SET world = ?, last_seen = ? WHERE id = ?")
-    .bind(world, now, auth.account.id)
-    .run();
-  return json({ ok: true, world });
-}
-
-async function handleGetPresence(env, auth) {
-  const now = Date.now();
-  if (now - (auth.account.last_seen || 0) > 30_000) {
-    await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, auth.account.id).run();
-  }
-  return json({ world: auth.account.world || null });
-}
-
-/* ---------- Friend messaging (text + voice notes) ---------- */
-
-async function areFriends(env, a, b) {
-  if (!a || !b || a === b) return false;
-  const [x, y] = [a, b].sort();
-  const row = await env.DB.prepare(
-    "SELECT status FROM friends WHERE a = ? AND b = ? AND status = 'accepted'",
-  )
-    .bind(x, y)
-    .first();
-  return Boolean(row);
-}
-
-function messageView(row) {
-  return {
-    id: row.id,
-    from: row.sender_id,
-    to: row.recipient_id,
-    kind: row.kind,
-    body: row.body,
-    durationMs: row.duration_ms || 0,
-    createdAt: row.created_at,
-    read: row.read_at !== null && row.read_at !== undefined,
-  };
-}
+/* ---------- Messages ---------- */
 
 async function pruneMessages(env) {
   await env.DB.prepare("DELETE FROM messages WHERE created_at < ?")
@@ -716,97 +566,167 @@ async function pruneMessages(env) {
     .run();
 }
 
-async function handleMessagesList(request, env, auth) {
-  const url = new URL(request.url);
-  const withId = url.searchParams.get("with") || "";
-  if (!withId || !(await areFriends(env, auth.account.id, withId))) {
-    return fail(403, "not_friends", "You can only message accepted Mono friends.");
-  }
-  const after = Number(url.searchParams.get("after") || 0);
-  const rows = await env.DB.prepare(
-    `SELECT id, sender_id, recipient_id, kind, body, duration_ms, created_at, read_at
-     FROM messages
-     WHERE ((sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1))
-       AND created_at > ?3
-     ORDER BY created_at ASC
-     LIMIT 200`,
+async function queueModInbox(env, senderName, recipientId, text, now) {
+  await env.DB.prepare(
+    "INSERT INTO mod_inbox (recipient_id, sender_name, text, ts) VALUES (?, ?, ?, ?)",
   )
-    .bind(auth.account.id, withId, Number.isFinite(after) ? after : 0)
-    .all();
-  return json({ messages: (rows.results || []).map(messageView) });
+    .bind(recipientId, senderName, String(text).slice(0, MAX_LEGACY_TEXT_CHARS), now)
+    .run();
+  await env.DB.prepare(
+    `DELETE FROM mod_inbox
+     WHERE recipient_id = ?1 AND id NOT IN (
+       SELECT id FROM mod_inbox WHERE recipient_id = ?1 ORDER BY id DESC LIMIT 200
+     )`,
+  )
+    .bind(recipientId)
+    .run();
 }
 
 async function handleMessageSend(request, env, auth) {
   const body = await readBody(request, MAX_MESSAGE_BODY_BYTES);
   if (!body) return fail(400, "bad_request", "Invalid or oversized message.");
-  const to = typeof body.to === "string" ? body.to.trim() : "";
-  if (!to || !(await areFriends(env, auth.account.id, to))) {
-    return fail(403, "not_friends", "You can only message accepted Mono friends.");
+  const target = await resolveAccount(env, body.to);
+  if (!target) return fail(404, "not_found", "No such user.");
+  if (!(await areFriends(env, auth.account.id, target.id))) {
+    return fail(403, "not_friends", "You can only message friends.");
   }
-  const kind = body.kind === "voice" ? "voice" : body.kind === "text" ? "text" : null;
-  if (!kind) return fail(400, "invalid_kind", "Messages are either text or voice notes.");
-  let text = typeof body.body === "string" ? body.body : "";
+
+  const now = Date.now();
+  let kind;
+  let text;
   let durationMs = 0;
-  if (kind === "text") {
-    text = text.trim();
-    if (!text || [...text].length > MAX_TEXT_CHARS) {
-      return fail(400, "invalid_message", `Text messages must be 1–${MAX_TEXT_CHARS} characters.`);
-    }
-    if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
-      return fail(400, "invalid_message", "That message contains unsupported control characters.");
+
+  if (body.kind !== undefined) {
+    kind = body.kind === "text" || body.kind === "voice" ? body.kind : null;
+    if (!kind) return fail(400, "invalid_kind", "Messages are either text or voice notes.");
+    if (kind === "text") {
+      const raw = body.body ?? body.text;
+      if (typeof raw !== "string") return fail(400, "invalid_message", "Missing text.");
+      text = raw.trim();
+      if (!text || [...text].length > MAX_TEXT_CHARS) {
+        return fail(400, "invalid_message", `Text messages must be 1-${MAX_TEXT_CHARS} characters.`);
+      }
+      if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
+        return fail(400, "invalid_message", "That message contains unsupported control characters.");
+      }
+    } else {
+      if (typeof body.body !== "string") return fail(400, "invalid_voice", "Missing voice data.");
+      const duration = Number(body.durationMs);
+      durationMs = Number.isFinite(duration) ? Math.max(0, Math.trunc(duration)) : 0;
+      if (durationMs <= 0 || durationMs > MAX_VOICE_MS) {
+        return fail(400, "invalid_voice", "Voice messages can be up to 2 minutes long.");
+      }
+      text = body.body.replace(/\s+/g, "");
+      if (!text || !/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4 !== 0) {
+        return fail(400, "invalid_voice", "Voice message audio is not valid base64 data.");
+      }
+      let bytes;
+      try {
+        bytes = fromBase64(text);
+      } catch {
+        return fail(400, "invalid_voice", "Voice message audio could not be decoded.");
+      }
+      if (bytes.length === 0 || bytes.length > MAX_VOICE_BYTES) {
+        return fail(413, "voice_too_large", "Voice messages can be at most 1.2 MB (about 2 minutes).");
+      }
     }
   } else {
-    durationMs = Number.isFinite(Number(body.durationMs)) ? Math.max(0, Math.trunc(Number(body.durationMs))) : 0;
-    if (durationMs <= 0 || durationMs > MAX_VOICE_MS) {
-      return fail(400, "invalid_voice", "Voice messages can be up to 2 minutes long.");
-    }
-    text = text.replace(/\s+/g, "");
-    if (!text || !/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4 !== 0) {
-      return fail(400, "invalid_voice", "Voice message audio is not valid base64 data.");
-    }
-    let bytes;
-    try {
-      bytes = fromBase64(text);
-    } catch {
-      return fail(400, "invalid_voice", "Voice message audio could not be decoded.");
-    }
-    if (bytes.length === 0 || bytes.length > MAX_VOICE_BYTES) {
-      return fail(413, "voice_too_large", "Voice messages can be at most 1.2 MB (about 2 minutes).");
-    }
+    // Legacy FriendsMod call: { to, text }.
+    const raw = typeof body.text === "string" ? body.text.trim() : "";
+    if (!raw) return fail(400, "invalid_message", raw ? "Empty message." : "Missing text.");
+    kind = "text";
+    text = raw.slice(0, MAX_LEGACY_TEXT_CHARS);
   }
-  const now = Date.now();
+
   const id = crypto.randomUUID();
   await env.DB.prepare(
     `INSERT INTO messages (id, sender_id, recipient_id, kind, body, duration_ms, created_at, read_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
   )
-    .bind(id, auth.account.id, to, kind, text, durationMs, now)
+    .bind(id, auth.account.id, target.id, kind, text, durationMs, now)
     .run();
+  if (kind === "text") {
+    await queueModInbox(env, auth.account.username, target.id, text, now);
+  }
   await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, auth.account.id).run();
   if (Math.random() < 0.05) await pruneMessages(env);
-  return json(
-    {
-      message: {
-        id,
-        from: auth.account.id,
-        to,
-        kind,
-        body: text,
-        durationMs,
-        createdAt: now,
-        read: false,
-      },
+  return json({
+    ok: true,
+    message: {
+      id,
+      from: auth.account.username,
+      to: target.username,
+      kind,
+      body: text,
+      durationMs,
+      createdAt: now,
+      read: false,
     },
-    201,
-  );
+  });
+}
+
+/** Destructive FriendsMod inbox poll. */
+async function handleModInbox(env, auth) {
+  const rows = await env.DB.prepare(
+    "SELECT id, sender_name, text, ts FROM mod_inbox WHERE recipient_id = ? ORDER BY id ASC LIMIT 500",
+  )
+    .bind(auth.account.id)
+    .all();
+  const messages = rows.results || [];
+  if (messages.length) {
+    const lastId = messages[messages.length - 1].id;
+    await env.DB.prepare("DELETE FROM mod_inbox WHERE recipient_id = ? AND id <= ?")
+      .bind(auth.account.id, lastId)
+      .run();
+  }
+  return json({
+    messages: messages.map((m) => ({ id: m.id, from: m.sender_name, text: m.text, ts: m.ts })),
+  });
+}
+
+async function handleMessagesHistory(request, env, auth) {
+  const url = new URL(request.url);
+  const withName = url.searchParams.get("with") || "";
+  if (!withName.trim()) return fail(400, "bad_request", "Missing friend name.");
+  const target = await resolveAccount(env, withName);
+  if (!target) return fail(404, "not_found", "No such user.");
+  if (!(await areFriends(env, auth.account.id, target.id))) {
+    return fail(403, "not_friends", "You can only message friends.");
+  }
+  const parsedAfter = Number(url.searchParams.get("after") || 0);
+  const after = Number.isFinite(parsedAfter) ? parsedAfter : 0;
+  const rows = await env.DB.prepare(
+    `SELECT m.id, m.kind, m.body, m.duration_ms, m.created_at, m.read_at,
+            s.username AS sender_name, r.username AS recipient_name
+     FROM messages m
+     JOIN accounts s ON s.id = m.sender_id
+     JOIN accounts r ON r.id = m.recipient_id
+     WHERE ((m.sender_id = ?1 AND m.recipient_id = ?2) OR (m.sender_id = ?2 AND m.recipient_id = ?1))
+       AND m.created_at > ?3
+     ORDER BY m.created_at DESC, m.id DESC
+     LIMIT 200`,
+  )
+    .bind(auth.account.id, target.id, after)
+    .all();
+  const list = (rows.results || []).slice().reverse().map((row) => ({
+    id: row.id,
+    from: row.sender_name,
+    to: row.recipient_name,
+    kind: row.kind,
+    body: row.body,
+    durationMs: row.duration_ms || 0,
+    createdAt: row.created_at,
+    read: row.read_at !== null && row.read_at !== undefined,
+  }));
+  return json({ messages: list });
 }
 
 async function handleMessagesUnread(env, auth) {
   const rows = await env.DB.prepare(
-    `SELECT m.sender_id AS sender, COUNT(*) AS count
-     FROM messages m
+    `SELECT s.username AS sender, COUNT(*) AS count
+     FROM messages m JOIN accounts s ON s.id = m.sender_id
      WHERE m.recipient_id = ? AND m.read_at IS NULL
-     GROUP BY m.sender_id`,
+     GROUP BY m.sender_id, s.username`,
   )
     .bind(auth.account.id)
     .all();
@@ -823,169 +743,45 @@ async function handleMessagesUnread(env, auth) {
 async function handleMessagesRead(request, env, auth) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const withId = typeof body.with === "string" ? body.with : "";
-  if (!withId || !(await areFriends(env, auth.account.id, withId))) {
-    return fail(403, "not_friends", "You can only read messages from accepted Mono friends.");
+  const target = await resolveAccount(env, body.with ?? body.name);
+  if (!target) return fail(404, "not_found", "No such user.");
+  if (!(await areFriends(env, auth.account.id, target.id))) {
+    return fail(403, "not_friends", "You can only read messages from friends.");
   }
   await env.DB.prepare(
     "UPDATE messages SET read_at = ? WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL",
   )
-    .bind(Date.now(), auth.account.id, withId)
+    .bind(Date.now(), auth.account.id, target.id)
     .run();
   return json({ ok: true });
 }
 
-/* ---------- First-party world relay rooms ---------- */
+/* ---------- Hosting presence ---------- */
 
-function wsBase(request) {
-  const url = new URL(request.url);
-  const proto = url.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//${url.host}`;
-}
-
-async function handleWorldHost(request, env, auth) {
-  const now = Date.now();
-  await env.DB.prepare("UPDATE world_rooms SET closed = 1 WHERE host_id = ? AND closed = 0")
-    .bind(auth.account.id)
-    .run();
-  const code = randomRoomCode();
-  const ticket = randomToken(32);
-  const expiresAt = now + ROOM_TTL_MS;
-  await env.DB.prepare(
-    `INSERT INTO world_rooms (code, host_id, host_ticket, guest_ticket, guest_id, created_at, expires_at, closed)
-     VALUES (?, ?, ?, NULL, NULL, ?, ?, 0)`,
-  )
-    .bind(code, auth.account.id, ticket, now, expiresAt)
-    .run();
-  await env.DB.prepare("UPDATE accounts SET world = ?, last_seen = ? WHERE id = ?")
-    .bind(code, now, auth.account.id)
-    .run();
-  return json({
-    code,
-    expiresAt,
-    ws: `${wsBase(request)}/relay/host?code=${encodeURIComponent(code)}&ticket=${encodeURIComponent(ticket)}`,
-  });
-}
-
-async function handleWorldJoin(request, env, auth) {
+async function handleHost(request, env, auth) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const code = normalizeRoomCode(body.code);
-  if (!code) return fail(400, "invalid_code", "Enter a Mono world code like ABCD-1234.");
+  let address;
+  if (body.address) {
+    address = String(body.address);
+    if (!validHostAddress(address)) return fail(400, "bad_address", "Bad address.");
+  } else {
+    const port = Number(body.port);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      return fail(400, "bad_port", "Bad port.");
+    }
+    address = hostFor(clientIp(request), port);
+  }
   const now = Date.now();
-  const room = await env.DB.prepare(
-    `SELECT r.code, r.host_id, r.expires_at, a.username AS host_name
-     FROM world_rooms r JOIN accounts a ON a.id = r.host_id
-     WHERE r.code = ? AND r.closed = 0 AND r.expires_at > ?`,
-  )
-    .bind(code, now)
-    .first();
-  if (!room) return fail(404, "not_found", "That Mono world code is not active. Ask your friend to host again.");
-  if (room.host_id === auth.account.id) {
-    return fail(400, "own_world", "You're already hosting this world.");
-  }
-  if (!(await areFriends(env, auth.account.id, room.host_id))) {
-    return fail(403, "not_friends", "Only the host's Mono friends can join this world.");
-  }
-  const ticket = randomToken(32);
-  await env.DB.prepare(
-    "UPDATE world_rooms SET guest_ticket = ?, guest_id = ? WHERE code = ? AND closed = 0",
-  )
-    .bind(ticket, auth.account.id, code)
+  await env.DB.prepare("UPDATE accounts SET world = ?, last_seen = ? WHERE id = ?")
+    .bind(address, now, auth.account.id)
     .run();
-  await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?")
-    .bind(now, auth.account.id)
-    .run();
-  return json({
-    code,
-    host: room.host_name,
-    expiresAt: room.expires_at,
-    ws: `${wsBase(request)}/relay/join?code=${encodeURIComponent(code)}&ticket=${encodeURIComponent(ticket)}`,
-  });
+  return json({ address });
 }
 
-async function handleWorldStop(request, env, auth) {
-  await env.DB.prepare("UPDATE world_rooms SET closed = 1 WHERE host_id = ? AND closed = 0")
-    .bind(auth.account.id)
-    .run();
+async function handleUnhost(env, auth) {
   await env.DB.prepare("UPDATE accounts SET world = NULL WHERE id = ?").bind(auth.account.id).run();
   return json({ ok: true });
-}
-
-async function handleWorldGet(request, env, auth) {
-  const room = await env.DB.prepare(
-    `SELECT code, expires_at FROM world_rooms
-     WHERE host_id = ? AND closed = 0 AND expires_at > ?
-     ORDER BY created_at DESC LIMIT 1`,
-  )
-    .bind(auth.account.id, Date.now())
-    .first();
-  return json({ code: room ? room.code : null, expiresAt: room ? room.expires_at : null });
-}
-
-async function relayWebSocket(request, env) {
-  const url = new URL(request.url);
-  if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
-    return fail(426, "upgrade_required", "Expected a WebSocket connection.");
-  }
-  const role = url.pathname.endsWith("/host") ? "host" : url.pathname.endsWith("/join") ? "guest" : null;
-  if (!role) return fail(404, "not_found", "Unknown relay endpoint.");
-  const code = normalizeRoomCode(url.searchParams.get("code"));
-  const ticket = url.searchParams.get("ticket") || "";
-  if (!code || !ticket) return fail(400, "bad_request", "Missing world code or ticket.");
-  const now = Date.now();
-  const room = await env.DB.prepare(
-    "SELECT host_ticket, guest_ticket, expires_at, closed FROM world_rooms WHERE code = ?",
-  )
-    .bind(code)
-    .first();
-  if (!room || room.closed || room.expires_at <= now) {
-    return fail(404, "not_found", "That world room has expired.");
-  }
-  const expected = role === "host" ? room.host_ticket : room.guest_ticket;
-  if (!expected || !timingSafeEqual(String(expected), ticket)) {
-    return fail(403, "forbidden", "That world ticket is not valid.");
-  }
-  const stub = env.RELAY.get(env.RELAY.idFromName(code));
-  const target = new URL(url.toString());
-  target.pathname = "/ws";
-  target.searchParams.set("role", role);
-  target.searchParams.set("code", code);
-  return stub.fetch(new Request(target.toString(), request));
-}
-
-/* ---------- Mod entitlement tokens ---------- */
-
-async function handleModToken(request, env, auth) {
-  if (auth.mod) return fail(400, "bad_request", "Mod tokens cannot mint another mod token.");
-  if (!env.MOD_SECRET) {
-    return fail(503, "mod_not_configured", "Mono mod signing is not configured on the server yet.");
-  }
-  const body = await readBody(request);
-  if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const issued = await createModToken(env, auth.account, body.hwid);
-  return json({
-    token: issued.token,
-    expiresAt: issued.expiresAt,
-    api: new URL(request.url).origin,
-  });
-}
-
-function handleModVerify(request, env, auth) {
-  if (!auth.mod) {
-    return fail(403, "mod_token_required", "Launch Minecraft through Mono Launcher to verify the Mono mod.");
-  }
-  return json({
-    valid: true,
-    account: accountView(auth.account),
-    features: {
-      friends: true,
-      chat: true,
-      voice: true,
-      worldHosting: true,
-      optimizations: true,
-    },
-  });
 }
 
 /* ---------- Google sign-in ---------- */
@@ -1004,7 +800,7 @@ async function handleGoogleExchange(request, env) {
     return fail(
       503,
       "google_not_configured",
-      "Google sign-in is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the Mono Accounts Worker.",
+      "Google sign-in is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the backend.",
     );
   }
   const code = typeof body.code === "string" ? body.code.trim() : "";
@@ -1020,18 +816,28 @@ async function handleGoogleExchange(request, env) {
     redirect_uri: redirectUri,
     grant_type: "authorization_code",
   });
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: form.toString(),
-  });
+  let tokenResponse;
+  try {
+    tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+  } catch {
+    return fail(502, "google_failed", "Google sign-in could not be completed. Try again.");
+  }
   const tokens = await tokenResponse.json().catch(() => ({}));
   if (!tokenResponse.ok || typeof tokens.id_token !== "string") {
     return fail(401, "google_failed", "Google sign-in could not be completed. Try again.");
   }
-  const infoResponse = await fetch(
-    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(tokens.id_token)}`,
-  );
+  let infoResponse;
+  try {
+    infoResponse = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(tokens.id_token)}`,
+    );
+  } catch {
+    return fail(502, "google_failed", "Google sign-in could not be completed. Try again.");
+  }
   const info = await infoResponse.json().catch(() => ({}));
   if (
     !infoResponse.ok ||
@@ -1040,7 +846,7 @@ async function handleGoogleExchange(request, env) {
     typeof info.sub !== "string" ||
     !info.sub
   ) {
-    return fail(401, "google_failed", "Google returned an account that Mono could not verify.");
+    return fail(401, "google_failed", "Google returned an account that could not be verified.");
   }
 
   const now = Date.now();
@@ -1050,25 +856,22 @@ async function handleGoogleExchange(request, env) {
   )
     .bind(info.sub)
     .first();
-  let created = false;
   if (!account) {
     const email = typeof info.email === "string" ? info.email : "";
     const local = email.split("@")[0] || "player";
     const base = local.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16) || "player";
-    let username = base.length >= 3 ? base : `player_${base}`.slice(0, 16);
-    let candidate = username;
+    let baseName = base.length >= 3 ? base : `player_${base}`.slice(0, 16);
+    let candidate = baseName;
     for (let attempt = 0; attempt < 50; attempt++) {
       const taken = await env.DB.prepare("SELECT id FROM accounts WHERE username_lower = ?")
         .bind(candidate.toLowerCase())
         .first();
       if (!taken) break;
       const suffix = String(Math.floor(Math.random() * 9000) + 1000);
-      candidate = `${base.slice(0, Math.max(1, 16 - suffix.length))}${suffix}`;
+      candidate = `${baseName.slice(0, Math.max(1, 16 - suffix.length))}${suffix}`;
     }
-    username = candidate;
     const id = crypto.randomUUID();
-    // Google accounts have no local password; store a random unguessable hash.
-    const randomPassword = await hashPassword(randomToken(32));
+    const randomPassword = await hashPassword(toBase64Url(crypto.getRandomValues(new Uint8Array(32))));
     try {
       await env.DB.prepare(
         `INSERT INTO accounts
@@ -1076,17 +879,16 @@ async function handleGoogleExchange(request, env) {
             google_sub, auth_provider, email)
          VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, 'google', ?)`,
       )
-        .bind(id, username, username.toLowerCase(), randomPassword, now, now, now, info.sub, email)
+        .bind(id, candidate, candidate.toLowerCase(), randomPassword, now, now, now, info.sub, email)
         .run();
       account = {
         id,
-        username,
-        username_lower: username.toLowerCase(),
+        username: candidate,
+        username_lower: candidate.toLowerCase(),
         password_hash: randomPassword,
         created_at: now,
         auth_provider: "google",
       };
-      created = true;
     } catch (e) {
       account = await env.DB.prepare(
         `SELECT id, username, username_lower, password_hash, created_at, auth_provider
@@ -1099,19 +901,7 @@ async function handleGoogleExchange(request, env) {
   }
   await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, account.id).run();
   const token = await createSession(env, account.id);
-  return json(
-    {
-      token,
-      account: {
-        id: account.id,
-        username: account.username,
-        uuid: offlineUuid(account.username),
-        createdAt: new Date(account.created_at).toISOString(),
-        provider: account.auth_provider || "google",
-      },
-    },
-    created ? 201 : 200,
-  );
+  return json({ token, username: account.username });
 }
 
 async function route(request, env) {
@@ -1120,172 +910,69 @@ async function route(request, env) {
   const method = request.method.toUpperCase();
   if (method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
   if (method === "GET" && (path === "/" || path === "/health")) {
-    return new Response("Mono Accounts API is running.\n", {
+    return new Response("FriendsMod backend is running.\n", {
       status: 200,
       headers: { "content-type": "text/plain; charset=utf-8", ...corsHeaders() },
     });
   }
-  if (method === "GET" && path === "/api/config") return handleConfig(env);
-  if ((path === "/relay/host" || path === "/relay/join") && method === "GET") {
-    if (!env.RELAY) return fail(503, "relay_not_configured", "Mono world relay is not configured yet.");
-    return relayWebSocket(request, env);
-  }
+  if (method === "GET" && path === "/config") return handleConfig(env);
 
-  const publicRoutes = {
-    "POST /api/register": handleRegister,
-    "POST /api/login": handleLogin,
-    "POST /api/auth/google/exchange": handleGoogleExchange,
-  };
   const key = `${method} ${path}`;
-  if (publicRoutes[key]) return publicRoutes[key](request, env);
+  if (key === "POST /register") return handleRegister(request, env);
+  if (key === "POST /login") return handleLogin(request, env);
+  if (key === "POST /auth/google/exchange") return handleGoogleExchange(request, env);
 
   const authedRoutes = new Set([
-    "GET /api/me",
-    "POST /api/logout",
-    "POST /api/password",
-    "GET /api/presence",
-    "GET /api/friends",
-    "POST /api/friends/request",
-    "POST /api/friends/accept",
-    "POST /api/friends/decline",
-    "POST /api/friends/remove",
-    "POST /api/presence",
-    "GET /api/messages",
-    "POST /api/messages",
-    "GET /api/messages/unread",
-    "POST /api/messages/read",
-    "POST /api/world/host",
-    "POST /api/world/join",
-    "POST /api/world/stop",
-    "GET /api/world",
-    "POST /api/mod/token",
-    "GET /api/mod/verify",
+    "POST /logout",
+    "POST /password",
+    "GET /me",
+    "GET /friends",
+    "POST /friends/add",
+    "POST /friends/accept",
+    "POST /friends/remove",
+    "POST /messages",
+    "GET /messages",
+    "GET /messages/history",
+    "GET /messages/unread",
+    "POST /messages/read",
+    "POST /host",
+    "DELETE /host",
   ]);
   if (!authedRoutes.has(key)) return fail(404, "not_found", "Not found.");
   const auth = await authenticate(request, env);
-  if (!auth) return fail(401, "unauthorized", "Sign in to your Mono Account again.");
-
-  if (auth.mod && (key === "POST /api/logout" || key === "POST /api/password")) {
-    return fail(403, "session_required", "Open Mono Launcher to manage this account.");
-  }
+  if (!auth) return fail(401, "unauthorized", "Sign in again.");
 
   switch (key) {
-    case "GET /api/me":
-      return json({ account: accountView(auth.account) });
-    case "POST /api/logout":
-      await env.DB.batch([
-        env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(auth.tokenHash),
-        env.DB.prepare("UPDATE accounts SET world = NULL, last_seen = 0 WHERE id = ?").bind(auth.account.id),
-      ]);
-      return json({ ok: true });
-    case "POST /api/password":
+    case "POST /logout":
+      return handleLogout(env, auth);
+    case "POST /password":
       return handlePassword(request, env, auth);
-    case "GET /api/presence":
-      return handleGetPresence(env, auth);
-    case "GET /api/friends":
+    case "GET /me":
+      return handleMe(env, auth);
+    case "GET /friends":
       return json(await friendsPayload(env, auth.account));
-    case "POST /api/friends/request":
-      return handleFriendRequest(request, env, auth);
-    case "POST /api/friends/accept":
+    case "POST /friends/add":
+      return handleFriendAdd(request, env, auth);
+    case "POST /friends/accept":
       return handleFriendAccept(request, env, auth);
-    case "POST /api/friends/decline":
-      return handleFriendDecline(request, env, auth);
-    case "POST /api/friends/remove":
+    case "POST /friends/remove":
       return handleFriendRemove(request, env, auth);
-    case "POST /api/presence":
-      return handlePresence(request, env, auth);
-    case "GET /api/messages":
-      return handleMessagesList(request, env, auth);
-    case "POST /api/messages":
+    case "GET /messages":
+      return handleModInbox(env, auth);
+    case "POST /messages":
       return handleMessageSend(request, env, auth);
-    case "GET /api/messages/unread":
+    case "GET /messages/history":
+      return handleMessagesHistory(request, env, auth);
+    case "GET /messages/unread":
       return handleMessagesUnread(env, auth);
-    case "POST /api/messages/read":
+    case "POST /messages/read":
       return handleMessagesRead(request, env, auth);
-    case "POST /api/world/host":
-      return handleWorldHost(request, env, auth);
-    case "POST /api/world/join":
-      return handleWorldJoin(request, env, auth);
-    case "POST /api/world/stop":
-      return handleWorldStop(request, env, auth);
-    case "GET /api/world":
-      return handleWorldGet(request, env, auth);
-    case "POST /api/mod/token":
-      return handleModToken(request, env, auth);
-    case "GET /api/mod/verify":
-      return handleModVerify(request, env, auth);
+    case "POST /host":
+      return handleHost(request, env, auth);
+    case "DELETE /host":
+      return handleUnhost(env, auth);
     default:
       return fail(404, "not_found", "Not found.");
-  }
-}
-
-/**
- * Durable Object that pairs one host and one guest WebSocket and forwards
- * binary frames between them. Minecraft's TCP stream is carried in ordered
- * binary WebSocket frames; no third-party tunnel service is involved.
- */
-export class RelayRoom {
-  constructor(state, env) {
-    this.state = state;
-    this.env = env;
-    this.host = null;
-    this.guest = null;
-  }
-
-  async fetch(request) {
-    if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
-      return new Response("Expected WebSocket", { status: 426 });
-    }
-    const url = new URL(request.url);
-    const role = url.searchParams.get("role");
-    if (role !== "host" && role !== "guest") {
-      return new Response("Unknown role", { status: 400 });
-    }
-    const pair = new WebSocketPair();
-    const client = pair[0];
-    const server = pair[1];
-    server.accept();
-    if (role === "host") {
-      if (this.host) {
-        try { this.host.close(1000, "replaced"); } catch {}
-      }
-      this.host = server;
-    } else {
-      if (this.guest) {
-        try { this.guest.close(1000, "replaced"); } catch {}
-      }
-      this.guest = server;
-    }
-    const peerOf = () => (role === "host" ? this.guest : this.host);
-    server.addEventListener("message", (event) => {
-      const peer = peerOf();
-      if (!peer) return;
-      try {
-        peer.send(event.data);
-      } catch {
-        try { peer.close(1011, "relay failed"); } catch {}
-      }
-    });
-    let closed = false;
-    const cleanup = () => {
-      if (closed) return;
-      closed = true;
-      if (role === "host") this.host = null;
-      else this.guest = null;
-      const peer = peerOf();
-      try { server.close(1000, "peer left"); } catch {}
-      if (peer) {
-        try { peer.close(1000, "peer left"); } catch {}
-      }
-    };
-    server.addEventListener("close", cleanup);
-    server.addEventListener("error", cleanup);
-    if (this.host && this.guest) {
-      const ready = JSON.stringify({ type: "ready" });
-      try { this.host.send(ready); } catch {}
-      try { this.guest.send(ready); } catch {}
-    }
-    return new Response(null, { status: 101, webSocket: client });
   }
 }
 
@@ -1294,10 +981,18 @@ export default {
     try {
       return await route(request, env);
     } catch (e) {
-      console.error("Mono Accounts API error", e);
-      return fail(500, "server_error", "Mono Accounts hit an unexpected error. Try again in a moment.");
+      console.error("FriendsMod backend error", e);
+      return fail(500, "server_error", "The backend hit an unexpected error. Try again in a moment.");
     }
   },
 };
 
-export { md5Bytes, offlineUuid, hashPassword, verifyPassword, normalizeUsername, normalizePassword };
+export {
+  md5Bytes,
+  offlineUuid,
+  hashPassword,
+  verifyPassword,
+  normalizeUsername,
+  normalizePassword,
+  validHostAddress,
+};

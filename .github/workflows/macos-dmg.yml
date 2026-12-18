@@ -26,11 +26,15 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Build bundled Mono mod
+      - name: Build bundled FriendsMod and MonoOptimise
         run: |
-          ./mono-mod/gradlew -p mono-mod build --console=plain
+          ./monolauncherfriendmod/friendsmod/gradlew -p monolauncherfriendmod/friendsmod build --console=plain
+          ./monolauncherfriendmod/monooptimise/gradlew -p monolauncherfriendmod/monooptimise build --console=plain
           mkdir -p src-tauri/resources
-          cp mono-mod/build/libs/mono-mod-*.jar src-tauri/resources/mono-mod.jar
+          cp monolauncherfriendmod/friendsmod/build/libs/friendsmod-1.0.0.jar src-tauri/resources/friendsmod.jar
+          cp monolauncherfriendmod/monooptimise/build/libs/monooptimise-1.0.0.jar src-tauri/resources/monooptimise.jar
+          curl -fsSL -o src-tauri/resources/fabric-api.jar \
+            "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.105.0%2B1.21.1/fabric-api-0.105.0%2B1.21.1.jar"
 
       - uses: actions/setup-node@v4
         with:

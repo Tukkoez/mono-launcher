@@ -9,21 +9,23 @@ database_name = "mono-accounts"
 database_id = "8eee3dab-2abf-46f3-8a3f-180abf2772bf"
 migrations_dir = "migrations"
 
-# First-party world hosting: one Durable Object per world code relays the
-# Minecraft TCP stream over WebSockets between the host and one friend.
-[[durable_objects.bindings]]
-name = "RELAY"
-class_name = "RelayRoom"
-
+# The old WebSocket world relay Durable Object is retired. This migration tells
+# Cloudflare to delete its class and all existing objects.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RelayRoom"]
 
-# Mono Accounts is a hosted service. Passwords are hashed with PBKDF2-HMAC-SHA256
-# (per-password random salt) before being stored in D1; only session token hashes
-# are stored in the database.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["RelayRoom"]
+
+# This Worker is the hosted FriendsMod backend. It speaks the same contract as
+# `monolauncherfriendmod/friendsmod/backend/server.js` (account/friends/messages/
+# host routes, plus launcher chat history and Google sign-in).
+#
+# Passwords are hashed with PBKDF2-HMAC-SHA256 (per-password random salt) before
+# being stored in D1; only session token hashes are stored in the database.
 #
 # Secrets (set with `wrangler secret put`):
-#   MOD_SECRET             signs short-lived, account-bound Mod session tokens
 #   GOOGLE_CLIENT_ID       Google OAuth desktop client id (optional)
 #   GOOGLE_CLIENT_SECRET   Google OAuth desktop client secret (optional)

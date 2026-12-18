@@ -4,7 +4,6 @@ mod accounts;
 mod boost;
 mod cache;
 mod content;
-mod csl;
 mod friends;
 mod fsutil;
 mod instances;
@@ -13,9 +12,7 @@ mod net;
 mod news;
 mod open;
 mod paths;
-mod profile;
 mod settings;
-mod skinshare;
 mod updates;
 mod versions;
 mod world;
@@ -27,7 +24,7 @@ fn main() {
         .manage(accounts::Sessions::default())
         .manage(updates::Updating::default())
         .manage(launch::Running::default())
-        .manage(world::MonoControl::default())
+        .manage(world::ModControl::default())
         .setup(|app| {
             accounts::migrate_legacy_profiles(app.handle());
             Ok(())
@@ -38,14 +35,8 @@ fn main() {
             instances::update_instance,
             instances::duplicate_instance,
             instances::delete_instance,
-            csl::sync_csl,
-            profile::save_profile_skin,
-            profile::read_profile_skin,
-            profile::save_profile_cape,
-            profile::read_profile_cape,
             settings::get_settings,
             settings::save_settings,
-            skinshare::share_skin,
             updates::check_update,
             updates::install_update,
             updates::restart_app,
@@ -60,10 +51,7 @@ fn main() {
             friends::list_friends,
             friends::request_friend,
             friends::accept_friend,
-            friends::decline_friend,
             friends::remove_friend,
-            friends::get_friend_presence,
-            friends::set_friend_presence,
             friends::list_messages,
             friends::send_message,
             friends::mark_messages_read,

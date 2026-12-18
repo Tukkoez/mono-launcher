@@ -2,9 +2,9 @@
 
 A monochrome Minecraft launcher that stays out of the way.
 
-Tauri 2 (Rust) · React · TypeScript · `skinview3d` · one bundled first-party Fabric mod
+Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (FriendsMod + MonoOptimise)
 
-[Website](website/) · [Publishing guide](docs/PUBLISHING.md) · [Privacy policy](PRIVACY.md) · [Accounts API](services/accounts-api/) · [Skin server](services/skin-api/) · [Releases](https://github.com/Tukkoez/mono-launcher/releases)
+[Website](website/) · [Publishing guide](docs/PUBLISHING.md) · [Privacy policy](PRIVACY.md) · [Accounts API](services/accounts-api/) · [FriendsMod](monolauncherfriendmod/friendsmod/) · [Releases](https://github.com/Tukkoez/mono-launcher/releases)
 
 > **Status:** v0.3.0 Beta. Linux (including Arch/CachyOS) is the main
 > development platform; Windows, macOS and Arch/CachyOS installers are built by
@@ -21,50 +21,54 @@ Tauri 2 (Rust) · React · TypeScript · `skinview3d` · one bundled first-party
   setup for Vanilla, Fabric, Quilt, Forge and NeoForge, native extraction, asset
   indexing, classpath construction, live logs, stop/cancel and clean
   process-tree shutdown.
-- **One first-party Mono mod, no downloaded mods.** Mono bundles its own Fabric
-  mod (Minecraft 1.21.1) and injects it on Vanilla, Fabric and Quilt instances.
-  It verifies a short-lived Mono mod token at launch and adds in-game
-  optimizations, the friend list, chat and first-party world hosting. It is not
-  required to launch: unsupported versions and loaders start normally with Mono
-  features disabled and an explanation in the log. Nothing is fetched from
-  third-party mod hosts.
+- **Two first-party bundled mods, no downloaded mods.** Mono ships
+  [FriendsMod](monolauncherfriendmod/friendsmod/) and
+  [MonoOptimise](monolauncherfriendmod/monooptimise/) (plus Fabric API) and
+  injects them on Minecraft 1.21.1 Vanilla, Fabric and Quilt instances. Neither
+  mod has a GUI: the launcher supplies the accounts, friends, chat and hosting
+  UI, and speaks FriendsMod's own backend contract. Both mods are skipped when
+  the instance's `mods` folder already supplies the same mod id. Unsupported
+  versions and loaders start normally with Mono's in-game features disabled and
+  an explanation in the log. Nothing is fetched from third-party mod hosts.
 - **Hosted Mono Accounts with passwords and Google sign-in.** Accounts live on
-  Mono's Cloudflare Worker + D1 service with mandatory passwords
-  (PBKDF2-SHA256, hashed session tokens, 30-day sessions) and sync across PCs.
-  Session tokens stay only in the launcher's Rust memory, so restarting or
-  locking an account requires the password again. Google sign-in uses a
-  loopback OAuth browser flow when Google credentials are configured on the
-  Worker. Accounts are still offline-mode Java profiles (offline UUIDs), so
-  servers that allow offline mode work as before. Legacy v0.2 local profiles are
-  shown read-only and can be moved in Accounts.
+  Mono's FriendsMod-compatible backend (Cloudflare Worker + D1; the canonical
+  zero-dependency Node backend is included in the repository). Passwords are
+  hashed on the server with salted PBKDF2-SHA256 on the hosted Worker (scrypt on
+  the Node backend), and session tokens stay only in the launcher's Rust memory,
+  so restarting or locking an account requires the password again. Google
+  sign-in uses a loopback OAuth browser flow when Google credentials are
+  configured on the backend. Accounts are offline-mode Java profiles (offline
+  UUIDs), so servers that allow offline mode work as before. Legacy v0.2 local
+  profiles are shown read-only and can be moved in Accounts.
 - **Friends, presence and messaging.** Add friends by Mono username, accept
   requests and see who is online. Chat uses text messages and recorded voice
-  notes, with unread counts, read receipts and history synced through the hosted
-  account. Messages are retained for up to 30 days.
-- **First-party world hosting.** From Friends, the in-game F8 Mono screen or
-  `/mono host`, open a loaded singleplayer world to LAN and get an `ABCD-1234`
-  world code. Friends join with that code from their Friends page. Gameplay TCP
-  traffic is relayed over a Cloudflare Durable Object WebSocket relay paired to
-  the host and one friend, with no port forwarding. Requires Minecraft 1.21.1 on
-  Vanilla, Fabric or Quilt.
-- **Mono Boost performance profile.** Applies tuned G1GC JVM flags and marks the
-  instance for the bundled mod's optimizations (unfocused FPS cap and distant
-  entity culling). Existing mods stay untouched and nothing is downloaded.
-- **Skins that other Mono players can see.** Local textures are staged into
-  `<instance>/.minecraft/config/mono/{skins,capes}/<Player>.png` on every launch
-  and loaded by the bundled Mono mod. Mono's hosted skin service is preconfigured
-  so other Mono players see shared skins and capes in-game without a third-party
-  skin mod.
+  notes, with unread counts, read receipts and history synced through the
+  backend. Messages are retained for up to 30 days. The same account/session is
+  passed to FriendsMod in memory at launch, so friends and direct messages also
+  work in-game with commands.
+- **Direct friend world hosting.** From the Friends page (or in-game `/host`),
+  open a loaded singleplayer world to LAN and publish its direct host address
+  (`IP:port`) to your accepted friends. Friends join by username from their
+  Friends page (or `/joinf <name>`), and Minecraft connects directly from the
+  joining player's PC to the host. Gameplay traffic does not pass through Mono's
+  servers or any relay; the host may need to forward the Minecraft TCP port or
+  use a reachable address. Requires Minecraft 1.21.1 on Vanilla, Fabric or
+  Quilt.
+- **Mono Optimise performance profile.** Mono Boost applies tuned G1GC JVM
+  flags and turns on MonoOptimise's FPS preset at launch (render/simulation
+  distance, particles, clouds, vsync, fast graphics and similar options), with
+  `/mono boost` and `/mono restore` available in game. Existing mods stay
+  untouched and nothing is downloaded.
 - **Signed automatic updates.** Mono checks GitHub Releases using the Tauri
   updater plugin and a signed `latest.json` with minisign verification. AppImage,
   `.deb`, `.rpm`, NSIS installers and macOS `.app` bundles can download, verify,
   install and restart in place. Arch/CachyOS pacman packages, MSI installs and
   other formats detect updates and open the release page instead.
 - **Small by design.** Networking, caching, hashing and filesystem work live in
-  Rust. Downloads stream to `.part` files with incremental hashing. Heavy pages
-  and the 3D skin viewer are lazy-loaded, and the UI keeps no large JSON in the
-  webview. The launcher takes no player data; Mono's servers only relay the
-  connections needed for accounts, messaging, shared skins and hosted worlds.
+  Rust. Downloads stream to `.part` files with incremental hashing. Pages are
+  lazy-loaded, and the UI keeps no large JSON in the webview. Mono takes no
+  player data: only account, friend, message and host-address connections pass
+  through Mono's backend; hosted worlds connect directly between players.
 - **Monochrome UI, customizable.** Dark and light themes, four optional accent
   palettes (Mono Green, Aqua, Violet, Amber) or strict monochrome, a custom
   themed title bar, first-run onboarding, Minecraft Ten/Five typography, a
@@ -75,7 +79,8 @@ Tauri 2 (Rust) · React · TypeScript · `skinview3d` · one bundled first-party
 - Node.js 20+
 - Rust stable
 - Tauri 2 system dependencies
-- JDK 21 and Gradle (only for rebuilding the bundled Mono mod)
+- JDK 21 (only for rebuilding the bundled FriendsMod and MonoOptimise mods; both
+  directories include Gradle wrappers)
 
 Linux (Debian/Ubuntu):
 
@@ -88,7 +93,7 @@ Arch Linux / CachyOS:
 
 ```bash
 sudo pacman -S --needed base-devel webkit2gtk-4.1 gtk3 librsvg curl wget \
-  file openssl rust nodejs npm
+  file openssl rust nodejs npm jdk21-openjdk
 ```
 
 macOS: Xcode command line tools. Windows: Microsoft C++ Build Tools and
@@ -108,18 +113,24 @@ Frontend only (Vite, no Tauri commands available):
 npm run dev
 ```
 
-Rebuild the bundled Mono mod (Minecraft 1.21.1, Java 21) and copy it into the
+Rebuild the bundled mods (Minecraft 1.21.1, Java 21) and copy them into the
 Tauri resources:
 
 ```bash
-./mono-mod/gradlew -p mono-mod clean build
-cp mono-mod/build/libs/mono-mod-0.3.0.jar src-tauri/resources/mono-mod.jar
+./monolauncherfriendmod/friendsmod/gradlew -p monolauncherfriendmod/friendsmod build --console=plain
+./monolauncherfriendmod/monooptimise/gradlew -p monolauncherfriendmod/monooptimise build --console=plain
+cp monolauncherfriendmod/friendsmod/build/libs/friendsmod-1.0.0.jar src-tauri/resources/friendsmod.jar
+cp monolauncherfriendmod/monooptimise/build/libs/monooptimise-1.0.0.jar src-tauri/resources/monooptimise.jar
+curl -fsSL -o src-tauri/resources/fabric-api.jar \
+  "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.105.0%2B1.21.1/fabric-api-0.105.0%2B1.21.1.jar"
 ```
 
-The release workflow builds the mod automatically. The hosted accounts Worker
-tests run with:
+The release workflow builds the mods and fetches Fabric API automatically. Tests
+run with:
 
 ```bash
+node --check monolauncherfriendmod/friendsmod/backend/server.js
+node monolauncherfriendmod/friendsmod/backend/test.mjs
 node --check services/accounts-api/src/index.js
 node services/accounts-api/test.mjs
 ```
@@ -131,10 +142,10 @@ npm run tauri build
 ```
 
 Bundles land in `src-tauri/target/release/bundle/`. The GitHub release workflow
-builds the Mono mod with JDK 21, then builds `.msi`/`.exe` on Windows, a
-universal `.dmg` on macOS, `.AppImage`/`.deb`/`.rpm` on Ubuntu, and a native
-Arch/CachyOS `.pkg.tar.zst` package on Arch Linux. Update bundles are signed
-with `TAURI_SIGNING_PRIVATE_KEY` and published with `latest.json`.
+builds FriendsMod and MonoOptimise with JDK 21, then builds `.msi`/`.exe` on
+Windows, a universal `.dmg` on macOS, `.AppImage`/`.deb`/`.rpm` on Ubuntu, and a
+native Arch/CachyOS `.pkg.tar.zst` package on Arch Linux. Update bundles are
+signed with `TAURI_SIGNING_PRIVATE_KEY` and published with `latest.json`.
 
 To build and test the Arch/CachyOS package locally:
 
@@ -163,108 +174,98 @@ Inside the root:
 ```
 accounts.json          metadata for hosted Mono Accounts used on this PC
 accounts.legacy-backup.json  archived v0.2 local profiles, if any
-settings.json          skin service URL/key, welcome state
+settings.json          global launcher settings and welcome state
 instances/<id>/        per-instance metadata and .minecraft
 shared/                Minecraft versions, libraries, assets, runtimes
 cache/                 version/news metadata
-profile_skins/         cached local skin textures
-profile_capes/         cached local cape textures
 ```
 
-Passwords, session tokens and mod tokens are never persisted by the launcher;
-the launcher only keeps account metadata and cached textures on disk.
+Launcher session tokens are never written to disk by Mono; the launcher only
+keeps account metadata locally. FriendsMod's own
+`<instance>/.minecraft/config/friendsmod.json` stores only the backend URL and
+last username — the session token and launch control token are passed as JVM
+system properties and live only in memory for that game run.
 
 ## Accounts, friends and hosted services
 
-- **Hosted accounts** are served by [`services/accounts-api`](services/accounts-api/),
-  a Cloudflare Worker with D1 and a Durable Object for world relays. Password
-  hashing uses PBKDF2-HMAC-SHA256 with a random salt; only hashes of session
-  tokens are stored. Sign-in tokens live only in Rust memory for the current run.
-- **Google sign-in** calls `/api/auth/google/exchange` on the Worker and uses a
-  loopback browser OAuth flow in the launcher. It remains disabled with a clear
-  message until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are configured on
-  the Worker and the redirect URI is authorized in Google Cloud.
-- **Mod tokens** are issued by the Worker (`POST /api/mod/token`) as
-  HMAC-signed, account-bound, short-lived tokens. The Mono mod sends its token to
-  the Worker so friends, chat and world features cannot be used by impostors or
-  non-Mono clients. The mod token cannot log out, change passwords or mint new
-  tokens.
-- **Messages** are stored temporarily in D1 (text up to 4000 characters; voice
-  notes up to 1.2 MB / 2 minutes). Unread counts and read receipts sync across
-  devices; messages expire after 30 days.
-- **World hosting** creates a `world_rooms` entry and a Durable Object
-  WebSocket relay room. The mod bridges the Minecraft TCP stream over the relay;
-  Mono does not store or inspect gameplay traffic. Rooms expire after 12 hours
-  or when hosting stops.
+- **Backends** speak the FriendsMod contract. The hosted project deployment is
+  [`services/accounts-api`](services/accounts-api/), a Cloudflare Worker with
+  D1. The canonical zero-dependency Node implementation is
+  [`monolauncherfriendmod/friendsmod/backend/server.js`](monolauncherfriendmod/friendsmod/backend/server.js).
+  Both implement `POST /register|login|logout`, `POST /friends/add|accept|remove`,
+  `GET /friends`, `POST/GET /messages`, `POST/DELETE /host`, plus the launcher's
+  non-destructive chat history, unread/read, password-change, self/session and
+  Google routes. The launcher never calls the mod's destructive `GET /messages`
+  inbox.
+- **Hosted accounts** use salted password hashes; only hashes of session tokens
+  are stored. On the hosted Worker, PBKDF2-HMAC-SHA256 is used with a random
+  salt and sessions last 30 days. Sign-in tokens live only in Rust memory for
+  the current launcher run.
+- **Google sign-in** uses `GET /config` and `POST /auth/google/exchange` on the
+  backend with a loopback browser OAuth flow in the launcher. It remains disabled
+  with a clear message until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are
+  configured on the backend and the redirect URI is authorized in Google Cloud.
+- **FriendsMod in game** receives the account token, backend URL, username and a
+  random loopback control-bridge port/token through JVM properties at launch.
+  The launcher passes the account token in memory only so FriendsMod can use
+  the same account for friends, messages, `/host`, `/unhost` and `/joinf`; its
+  token is never saved to the mod's config file.
+- **Messages** are stored temporarily (text up to 4000 characters; voice notes
+  up to 1.2 MB / 2 minutes) for up to 30 days. Unread counts and read receipts
+  sync across devices. Legacy mod text messages are also queued in the mod's
+  destructive inbox for in-game delivery.
+- **World hosting** stores the direct host address (`IP:port`) on the backend
+  while you host; accepted friends see it in their friend list. Joining connects
+  the friend's Minecraft client straight to the host — no Durable Object or
+  WebSocket relay is involved. The address is cleared when you stop hosting or
+  log out. The host may need router TCP port forwarding or another reachable
+  address.
 
-Deploying your own accounts Worker, including required D1 migrations and
-secrets, is documented in [`services/accounts-api/README.md`](services/accounts-api/README.md).
+Deploying your own backend, including D1 migrations and Google secrets, is
+documented in [`services/accounts-api/README.md`](services/accounts-api/README.md).
 
-## Skin sharing
+## Bundled mods
 
-Local skins work immediately with no server:
+Both mods live under `monolauncherfriendmod/`, target Minecraft 1.21.1, Fabric
+Loader 0.16.5 and Java 21, and require Fabric API (bundled as
+`src-tauri/resources/fabric-api.jar`). Neither mod has a GUI; FriendsMod exposes
+its API to the launcher's UI and in-game commands.
 
-1. Open **Skins**, choose a classic/slim texture and a cape.
-2. Apply it to the active account/instance.
-3. Mono stages `config/mono/{skins,capes}/<Player>.png` inside the instance and
-   the bundled Mono mod loads it in-game.
+The launcher passes the bundled jars with `-Dfabric.addMods=<jar><sep><jar>...`
+and supplies FriendsMod with `-Dfriendsmod.backend`,
+`-Dfriendsmod.token`, `-Dfriendsmod.username`, `-Dfriendsmod.controlPort`,
+`-Dfriendsmod.controlToken` and optional `-Dfriendsmod.autoJoin`; MonoOptimise
+receives `-Dmonooptimise.autoBoost=true` when Mono Boost is enabled. A bundled
+mod is skipped when the instance's `mods` folder already provides its id
+(`fabric-api`, `friendsmod`, `monooptimise`), avoiding Fabric duplicate-mod
+errors. Vanilla 1.21.1 instances get a launch-time Fabric layer without changing
+their files on disk; Forge, NeoForge and other Minecraft versions launch without
+the bundled mods and print an explanation to the game log.
 
-For skins that other players can see:
-
-1. Mono points at its hosted skin service by default. Viewing shared skins needs
-   no setup; to publish from a PC, paste the upload key in **Settings → Skin
-   sharing** (leave it empty for read-only viewing).
-2. On **Skins**, enable **Share with other Mono players** before applying.
-3. Applying uploads the active account's skin and cape under its player name.
-
-The upload key can overwrite any player's texture on the shared server, so only
-share it with people you trust. To run your own server instead, deploy the
-Cloudflare Worker in [`services/skin-api`](services/skin-api/) and paste its URL
-and key into **Settings → Skin sharing**.
-
-Shared skins are fetched by the bundled Mono mod only while a validated Mono
-session is active, and only for accepted Mono friends on the configured skin
-service. Plain vanilla clients outside Mono cannot display custom skins — that
-is a Minecraft limitation.
-
-## Bundled Mono mod
-
-The mod lives in [`mono-mod/`](mono-mod/) and targets Minecraft 1.21.1, Fabric
-Loader 0.16.5 and Java 21 with no Fabric API dependency. The launcher passes the
-bundled jar with `-Dfabric.addMods=<jar>` and supplies `-Dmono.api`,
-`-Dmono.token`, `-Dmono.username`, `-Dmono.uuid`, `-Dmono.controlPort`,
-`-Dmono.controlToken`, optional `-Dmono.skinApi` and optional `-Dmono.joinCode`.
-Vanilla 1.21.1 instances get a launch-time Fabric layer; Forge, NeoForge and other
-Minecraft versions launch without the mod and print an explanation to the game
-log. If the mod jar or token is missing, the game still launches and the mod
-degrades gracefully with its features disabled.
-
-In game, press **F8** to open the Mono screen (friends, hosting and join code)
-or use `/mono` chat commands. All Mono features are gated on a validated mod
-token from the hosted accounts service.
+In game, FriendsMod adds `/acc`, `/friend`, `/dm`, `/host`, `/unhost` and
+`/joinf` commands; MonoOptimise adds `/mono boost` and `/mono restore`.
 
 ## Project layout
 
 ```
 src/                  React UI (pages are lazy-loaded)
   lib/                typed command wrappers, launch state, formatting
-  components/         titlebar, dialogs, onboarding, toasts, 3D preview, error boundary
+  components/         titlebar, dialogs, onboarding, toasts, avatar, error boundary
 src-tauri/src/        Rust core
   launch.rs           Java, loader, mod injection, assets, process lifecycle
   boost.rs            Mono Boost JVM flags and instance tuning
   content.rs          Mono .zip instance import/export
   instances.rs        instance model, validation, isolation
-  accounts.rs         hosted Mono Accounts, sessions, Google sign-in
-  friends.rs          friends, presence and messaging proxy
-  world.rs            loopback control for first-party world hosting
-  csl.rs              first-party local skin staging
-  skinshare.rs        upload to Mono's shared skin service
+  accounts.rs         hosted accounts, sessions, Google sign-in
+  friends.rs          friends, presence, chat/voice history and unread sync
+  world.rs            loopback control for FriendsMod hosting/joining
   net.rs              streamed verified downloads
   settings.rs         global launcher settings
   updates.rs          Tauri updater + release-page fallback
-mono-mod/              bundled first-party Fabric mod (MC 1.21.1)
-services/accounts-api/  Cloudflare Worker + D1 + Durable Object relay
-services/skin-api/      Cloudflare Worker + KV skin service
+monolauncherfriendmod/
+  friendsmod/         bundled FriendsMod mod + canonical Node backend
+  monooptimise/       bundled MonoOptimise mod
+services/accounts-api/  Cloudflare Worker + D1 FriendsMod-compatible backend
 website/              static landing page (GitHub Pages)
 docs/PUBLISHING.md    release + website checklist
 PRIVACY.md            privacy policy (also website/privacy.html)
@@ -273,20 +274,21 @@ LICENSE               Creative Commons Attribution 4.0 International
 
 ## Limitations
 
-- **The bundled Mono mod supports Minecraft 1.21.1 only** on Vanilla, Fabric
-  and Quilt. Other versions and Forge/NeoForge launch normally without Mono's
-  in-game features; the launcher writes an explanation to the game log. A
-  matching `mono-mod` build would be needed to extend support.
+- **The bundled mods support Minecraft 1.21.1 only** on Vanilla, Fabric and
+  Quilt. Other versions and Forge/NeoForge launch normally without Mono's
+  in-game features; the launcher writes an explanation to the game log. Matching
+  FriendsMod/MonoOptimise builds would be needed to extend support.
 - **Hosted accounts are first-party offline profiles.** Microsoft/Mojang
   sign-in is not implemented, so official skins, capes, Realms and online-mode
   servers are not available. Offline UUIDs match Java's offline UUID algorithm.
-- **Mono's servers are involved in social features.** Accounts, friends,
-  messages, shared skins and hosted worlds go through Cloudflare Workers; world
-  connections pass through Mono's relay so players can reach each other without
-  port forwarding. Mono does not collect player gameplay data and does not store
-  or inspect relayed gameplay traffic. See [`PRIVACY.md`](PRIVACY.md).
+- **Social features use Mono's backend; hosted worlds connect directly.** World
+  hosting publishes the host's address to accepted friends, and Minecraft
+  gameplay traffic connects directly between the two players. Mono does not
+  relay, store or inspect gameplay traffic, but the host's network must be
+  reachable (port forwarding or a tunnel may be required). See
+  [`PRIVACY.md`](PRIVACY.md).
 - **Google sign-in requires configuration.** The UI is present, but sign-in
-  shows a clear message until Google OAuth credentials are added to the Worker.
+  shows a clear message until Google OAuth credentials are added to the backend.
 - **Some package formats cannot self-update.** Arch/CachyOS pacman packages,
   MSI installs and unsupported formats open the release page. The release page
   always contains the latest installers.
@@ -300,7 +302,7 @@ LICENSE               Creative Commons Attribution 4.0 International
 
 Everything needed to publish is in [`docs/PUBLISHING.md`](docs/PUBLISHING.md):
 tagging a release, signing keys, the hosted accounts Worker, enabling GitHub
-Pages, deploying the skin server and the post-release checklist.
+Pages and the post-release checklist.
 
 ## License
 

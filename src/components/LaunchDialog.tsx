@@ -4,7 +4,7 @@ import type { Ctx } from "../lib/ctx";
 import { errorText } from "../lib/format";
 import { diagnose, lineLevel } from "../lib/game";
 import { loaderName } from "../lib/palette";
-import { normalizeWorldCode, supportsMonoMod } from "../lib/mono";
+import { supportsBundledMods, USERNAME_RE } from "../lib/mono";
 import { Modal } from "./Modal";
 import { AnyIcon } from "./icons-extra";
 import { Icon } from "./ui";
@@ -27,12 +27,12 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   const stick = useRef(true);
   const [password, setPassword] = useState("");
   const [unlocking, setUnlocking] = useState(false);
-  const [joinCode, setJoinCode] = useState("");
+  const [joinFriend, setJoinFriend] = useState("");
   const [launchErr, setLaunchErr] = useState<string | null>(null);
-  const modSupported = supportsMonoMod(active);
+  const modSupported = supportsBundledMods(active);
   // Launching requires an active, signed-in hosted Mono Account. After an app
   // restart (or switching accounts) the account is locked until its password
-  // is verified with the hosted Mono Accounts service.
+  // is verified with the hosted FriendsMod account service.
   const locked = Boolean(player && !player.signedIn);
   const working = busy || unlocking;
 
@@ -45,12 +45,12 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
     if (!open) {
       setPassword("");
       setUnlocking(false);
-      setJoinCode("");
+      setJoinFriend("");
       setLaunchErr(null);
       return;
     }
-    setJoinCode(c.pendingJoinCode ?? "");
-  }, [open, c.pendingJoinCode]);
+    setJoinFriend(c.pendingJoinFriend ?? "");
+  }, [open, c.pendingJoinFriend]);
 
   useEffect(() => {
     setPassword("");
@@ -61,17 +61,19 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
     if (!active || !player || working) return;
     if (locked && !password) return;
     setLaunchErr(null);
-    let code: string | null = null;
-    if (joinCode.trim()) {
+    let friend: string | null = null;
+    if (joinFriend.trim()) {
       if (!modSupported) {
-        setLaunchErr("Joining a Mono world needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.");
+        setLaunchErr("Joining a friend's world needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.");
         return;
       }
-      code = normalizeWorldCode(joinCode);
-      if (!code) {
-        setLaunchErr("Enter a Mono world code like ABCD-1234.");
+      const typed = joinFriend.trim();
+      if (!USERNAME_RE.test(typed)) {
+        setLaunchErr("Enter your friend's Mono username (3–16 letters, digits or underscores).");
         return;
       }
+      const known = c.friends?.friends.find((f) => f.name.toLowerCase() === typed.toLowerCase());
+      friend = known?.name ?? typed;
     }
     if (locked) {
       setUnlocking(true);
@@ -80,21 +82,20 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         c.setAccounts(store);
         setPassword("");
       } catch (e) {
-        const message = errorText(e);
-        setLaunchErr(message);
+        setLaunchErr(errorText(e));
         setUnlocking(false);
         return;
       }
       setUnlocking(false);
     }
-    const err = await g.launch(active, player, code);
+    const err = await g.launch(active, player, friend);
     if (err) {
       setLaunchErr(err);
       return;
     }
-    if (code) {
-      setJoinCode("");
-      c.setPendingJoinCode(null);
+    if (friend) {
+      setJoinFriend("");
+      c.setPendingJoinFriend(null);
     }
   };
 
@@ -153,7 +154,8 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       {active && (
         <div className="launch-features">
           <span className={modSupported ? "tag feature-tag" : "tag warn-tag"}>
-            <AnyIcon name="shield" size={12} />{modSupported ? "Mono mod ready" : "Mono mod not available here"}
+            <AnyIcon name="shield" size={12} />
+            {modSupported ? "FriendsMod + MonoOptimise ready" : "Bundled mods not available here"}
           </span>
           {modSupported && (
             <span className="tag feature-tag"><AnyIcon name="bolt" size={12} />Optimizations included</span>
@@ -171,8 +173,8 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             <strong>{player.name} · hosted Mono Account</strong>
             <span className="muted tiny">
               {player.signedIn
-                ? "Signed in on this PC for this launcher session. Skins, friends and shared worlds are in sync."
-                : "This account is locked. Enter its password to verify it with Mono Accounts before launching."}
+                ? "Signed in on this PC for this launcher session. Friends, messages and hosted worlds are in sync."
+                : "This account is locked. Enter its password to verify it with the account service before launching."}
             </span>
           </div>
         </div>
@@ -184,7 +186,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             <span className="setting-icon"><AnyIcon name="lock" size={17} /></span>
             <div className="col">
               <strong>Unlock {player.name}</strong>
-              <span className="muted tiny">Mono sends the password over HTTPS to the hosted Mono Accounts service, which verifies it and returns a session kept only in memory. It is never stored on this PC.</span>
+              <span className="muted tiny">Mono sends the password over HTTPS to the hosted account service, which verifies it and returns a session kept only in memory. It is never stored on this PC.</span>
             </div>
           </div>
           <input
@@ -205,12 +207,14 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         <div className="notice host-note">
           <span className="notice-icon"><AnyIcon name="globe" size={18} /></span>
           <div>
-            <strong>Friends, chat and world hosting are built in</strong>
+            <strong>FriendsMod and MonoOptimise load with this instance</strong>
             <p>
-              The bundled Mono mod verifies your Mono Account session at launch. Open{" "}
+              FriendsMod connects to the account service with your signed-in session and has no in-game screen. Use{" "}
+              <kbd>/friend list</kbd>, <kbd>/dm &lt;name&gt; &lt;message&gt;</kbd>, <kbd>/host</kbd> and{" "}
+              <kbd>/joinf &lt;name&gt;</kbd> in Minecraft chat — or open{" "}
               <button type="button" className="link-btn" onClick={() => go("Friends")}>Friends</button>{" "}
-              for messages and world codes. In Minecraft, press <kbd>F8</kbd> or run <kbd>/mono host</kbd> while a
-              singleplayer world is loaded; friends join the code from their Friends page.
+              here for chat history, voice notes and world hosting. MonoOptimise adds <kbd>/mono boost</kbd> and{" "}
+              <kbd>/mono restore</kbd>.
             </p>
           </div>
         </div>
@@ -220,26 +224,26 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         <div className="notice warn-note">
           <span className="notice-icon"><Icon name="info" size={18} /></span>
           <div>
-            <strong>Mono features need Minecraft {`1.21.1`} on Vanilla, Fabric or Quilt</strong>
+            <strong>Bundled mods need Minecraft 1.21.1 on Vanilla, Fabric or Quilt</strong>
             <p>
-              This instance ({loaderName(active.loader)} {active.mcVersion}) starts normally without the bundled Mono
-              mod. Hosted accounts and launcher messaging still work; in-game friends, chat, optimizations and world
-              hosting stay disabled.
+              This instance ({loaderName(active.loader)} {active.mcVersion}) starts normally without FriendsMod and
+              MonoOptimise. Hosted accounts and launcher messaging still work; in-game friends, chat, world hosting
+              and Mono Boost presets stay disabled.
             </p>
           </div>
         </div>
       )}
 
       {active && modSupported && (
-        <label className="field launch-join-code">
-          Join a friend's Mono world after launch <span className="muted tiny">optional</span>
+        <label className="field launch-join-friend">
+          Join a friend's world after launch <span className="muted tiny">optional</span>
           <input
-            value={joinCode}
-            onChange={(e) => { setJoinCode(e.target.value.toUpperCase()); setLaunchErr(null); }}
-            placeholder="ABCD-1234"
+            value={joinFriend}
+            onChange={(e) => { setJoinFriend(e.target.value); setLaunchErr(null); }}
+            placeholder="Friend's Mono username"
             maxLength={16}
             spellCheck={false}
-            autoCapitalize="characters"
+            autoComplete="off"
           />
         </label>
       )}

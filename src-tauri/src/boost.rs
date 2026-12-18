@@ -1,7 +1,7 @@
 //! Mono Boost: first-party performance profile.
 //!
-//! The optimizations live in the bundled Mono mod (dynamic FPS, entity
-//! distance culling) plus tuned G1GC flags. Nothing is downloaded from
+//! The optimizations live in the bundled MonoOptimise mod (one-command FPS
+//! preset with undo) plus tuned G1GC flags. Nothing is downloaded from
 //! third-party mod hosts.
 use crate::{
     fsutil,
@@ -80,7 +80,7 @@ pub async fn optimize_instance(
     Ok(BoostResult {
         instance: inst,
         effective_loader: effective.clone(),
-        installed: vec!["Mono mod optimizations and tuned JVM flags".into()],
+        installed: vec!["MonoOptimise FPS preset and tuned JVM flags".into()],
         skipped: Vec::new(),
         jvm_args,
     })

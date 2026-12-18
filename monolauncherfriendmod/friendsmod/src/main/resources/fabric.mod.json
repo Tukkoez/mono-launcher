@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "friendsmod",
+  "version": "${version}",
+  "name": "FriendsMod",
+  "description": "Accounts, friends, direct messages and world hosting/joining. Command-driven; UI is meant to be added on top of the Social API.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.friendsmod.FriendsMod"
+    ]
+  },
+  "mixins": [
+    "friendsmod.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "authors": [
+    "Tukkoez"
+  ],
+  "contact": {}
+}

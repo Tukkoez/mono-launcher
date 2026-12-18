@@ -7,9 +7,9 @@ Thumbs.db
 .env
 .env.*
 *.log
-services/skin-api/.wrangler
-services/skin-api/node_modules
 services/accounts-api/.wrangler
+services/accounts-api/.dev.vars
 services/accounts-api/node_modules
-mono-mod/build
-mono-mod/.gradle
+monolauncherfriendmod/*/build
+monolauncherfriendmod/*/.gradle
+monolauncherfriendmod/friendsmod/backend/data.json

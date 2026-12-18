@@ -66,24 +66,3 @@ pub async fn replace_async(tmp: &Path, dest: &Path) -> Result<(), String> {
         }
     }
 }
-
-/// Minimal PNG header validation used before storing skins or capes.
-pub fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
-    if bytes.len() < 24 || bytes[..8] != PNG || &bytes[12..16] != b"IHDR" {
-        return None;
-    }
-    let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
-    let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
-    (width > 0 && height > 0).then_some((width, height))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::png_size;
-
-    #[test]
-    fn rejects_non_png() {
-        assert_eq!(png_size(b"not a png at all........"), None);
-    }
-}

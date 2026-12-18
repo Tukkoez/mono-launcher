@@ -5,6 +5,7 @@ import {
   normalizePassword,
   normalizeUsername,
   offlineUuid,
+  validHostAddress,
   verifyPassword,
 } from "./src/index.js";
 
@@ -21,9 +22,18 @@ assert.equal(normalizeUsername(" Tuk4Tuk "), "Tuk4Tuk");
 assert.equal(normalizeUsername("ab"), null);
 assert.equal(normalizeUsername("bad name"), null);
 assert.equal(normalizeUsername("a_very_long_username"), null);
+
+// FriendsMod contract: passwords are 6-128 characters, unlike the old 8-char Worker.
 assert.equal(normalizePassword("short"), null);
+assert.equal(normalizePassword("123456"), "123456");
 assert.equal(normalizePassword("long-enough"), "long-enough");
 assert.equal(normalizePassword("bad\npassword"), null);
+assert.equal(normalizePassword("x".repeat(129)), null);
+
+assert.equal(validHostAddress("play.example.com:25565"), true);
+assert.equal(validHostAddress("192.168.1.20"), true);
+assert.equal(validHostAddress("not a host"), false);
+assert.equal(validHostAddress("https://example.com"), false);
 
 const hash = await hashPassword("hunter2-hunter2");
 assert.ok(hash.startsWith("pbkdf2$sha256$"));
@@ -32,4 +42,4 @@ assert.equal(await verifyPassword("hunter2-hunter2", hash), true);
 assert.equal(await verifyPassword("wrong-password", hash), false);
 assert.equal(await verifyPassword("hunter2-hunter2", "garbage"), false);
 
-console.log("Mono Accounts worker unit tests passed");
+console.log("FriendsMod Worker unit tests passed");

@@ -2,7 +2,7 @@ import type { Ctx } from "../lib/ctx";
 import { gb } from "../lib/format";
 import { initials, loaderName } from "../lib/palette";
 import { instanceUsedAt } from "../lib/recent";
-import { supportsMonoMod } from "../lib/mono";
+import { supportsBundledMods } from "../lib/mono";
 import { NewsFeed } from "../components/NewsFeed";
 import { AnyIcon } from "../components/icons-extra";
 import { Icon, PageHeader } from "../components/ui";
@@ -59,7 +59,9 @@ export function Home({ c }: { c: Ctx }) {
                 <span className="tag-dot" />{loaderName(active.loader)}
               </span>
               <span className="tag">{gb(active.ramMb)}</span>
-              {supportsMonoMod(active) && <span className="tag"><AnyIcon name="shield" size={11} />Mono mod</span>}
+              {supportsBundledMods(active) && (
+                <span className="tag"><AnyIcon name="shield" size={11} />FriendsMod + MonoOptimise</span>
+              )}
               {active.performanceProfile && <span className="tag boost-tag"><AnyIcon name="bolt" size={11} />Mono Boost</span>}
               {player ? (
                 <span className="tag"><span className="tag-dot ok-dot" />{player.name}</span>
@@ -90,7 +92,7 @@ export function Home({ c }: { c: Ctx }) {
           <div className="hero-copy">
             <p className="kicker"><span className="pulse-dot" />No instances yet</p>
             <h2 className="hero-title">Set up your world</h2>
-            <p className="hero-sub">Create an isolated instance with its own mods, packs, skins, Java and memory.</p>
+            <p className="hero-sub">Create an isolated instance with its own mods, packs, Java and memory.</p>
           </div>
           <div className="hero-launch">
             <button className="solid with-icon launch-empty-btn" onClick={() => c.openCreateInstance()}>
@@ -144,7 +146,7 @@ export function Home({ c }: { c: Ctx }) {
         <div className="start-steps">
           <Step n="01" title="Create an instance" text="Name it, pick a Minecraft version and a loader." onClick={() => c.openCreateInstance()} />
           <Step n="02" title="Add a Mono Account" text="Create a hosted account with a password or Google, then unlock it to play." onClick={() => c.navigate("Accounts")} />
-          <Step n="03" title="Style your character" text="Upload a skin and cape, then apply them to the instance." onClick={() => c.navigate("Skins")} />
+          <Step n="03" title="Add friends & chat" text="Send friend requests, swap text or voice notes and join each other's worlds." onClick={() => c.navigate("Friends")} />
         </div>
       )}
 

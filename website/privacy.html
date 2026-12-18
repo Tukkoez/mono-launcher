@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Privacy Policy — Mono Launcher</title>
-  <meta name="description" content="Mono Launcher privacy policy: no analytics, no telemetry, no data selling. Learn what passes through Mono's hosted services for accounts, friends, messages and world hosting." />
+  <meta name="description" content="Mono Launcher privacy policy: no analytics, no telemetry, no data selling. Learn what passes through Mono's FriendsMod backend for accounts, friends and messages, and how direct world hosting works." />
   <meta name="theme-color" content="#060606" />
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="style.css" />
@@ -44,39 +44,41 @@
   <main class="legal" id="main">
     <a class="back" href="index.html">← Back to Mono Launcher</a>
     <h1>Privacy Policy</h1>
-    <p class="updated">Effective 16 December 2026</p>
+    <p class="updated">Effective 18 December 2026</p>
 
-    <p>Mono Launcher is a local desktop application. Mono takes no player data: we do not collect gameplay information, analytics, telemetry, advertising or tracking, and we do not sell or rent player data. The only connections that pass through Mono's servers are those needed to reach other players — accounts, friends, messages, shared skins and hosted world relays — so those features can work between players. This policy explains the limited information involved.</p>
+    <p>Mono Launcher is a local desktop application. Mono takes no player data: we do not collect gameplay information, analytics, telemetry, advertising or tracking, and we do not sell or rent player data. The only connections that pass through Mono's FriendsMod backend (the hosted Cloudflare service, or any backend you configure) are those needed for accounts, friends, messages and presence/host address publishing. When you host a world for a friend, the Minecraft connection goes directly between your PC and your friend's PC — not through Mono's servers. This policy explains the limited information involved.</p>
 
     <h2>What stays on your PC</h2>
     <ul>
-      <li>Instances, worlds, screenshots, settings, skins and launcher logs stay in Mono's local app data folder and are not uploaded unless you explicitly share a skin/cape or host a world for a friend.</li>
-      <li>Passwords and session tokens are never written to disk by Mono Launcher. A session token lives only in the launcher's memory for the current run.</li>
-      <li>The launcher only remembers which Mono Accounts you have used on this PC (username, UUID and the active account).</li>
+      <li>Instances, worlds, screenshots, settings and launcher logs stay in Mono's local app data folder. They are not uploaded; hosting a world only publishes its address to your accepted friends, and the world itself stays on your PC.</li>
+      <li>Hosted Mono Account passwords and session tokens are never written to disk by Mono Launcher. A session token is kept only in the launcher's (and the launched game's) memory for the current run, so you sign in again after closing the launcher. FriendsMod's config file stores only the backend URL and last username.</li>
+      <li>The launcher keeps a small local record of which Mono Accounts you have used on this PC (username, UUID and which account was active).</li>
     </ul>
 
-    <h2>What Mono's hosted services store</h2>
-    <p>When you create or sign in to a hosted Mono Account, our Cloudflare Worker and D1 database store:</p>
+    <h2>Hosted Mono Accounts</h2>
+    <p>When you create or sign in to a Mono Account, the backend stores:</p>
     <ul>
       <li>your username and player UUID (derived from your username);</li>
-      <li>a salted PBKDF2-SHA256 password hash — never your password;</li>
-      <li>session token hashes and expiry (raw session tokens are never stored on the server);</li>
-      <li>a coarse "last seen" timestamp used for online presence;</li>
-      <li>your friends list, pending friend requests and your shared world code while hosting.</li>
+      <li>a salted password hash — never the password itself;</li>
+      <li>hashes of session tokens (raw session tokens are never stored on the server), plus session expiry times on the hosted Worker;</li>
+      <li>a short "last seen" timestamp used to show whether you are online;</li>
+      <li>your friends list and pending friend requests;</li>
+      <li>while you are hosting, your hosting status and direct host address.</li>
     </ul>
-    <p>If you choose Google sign-in, Google handles authentication and Mono receives your Google account ID and email address to create or match your Mono Account. Mono never receives your Google password.</p>
+    <p>If you choose Google sign-in, Google handles authentication and Mono receives your Google account ID and email address to create or match your Mono Account, along with the same account fields above. Mono never receives your Google password.</p>
 
     <h2>Messages and voice notes</h2>
-    <p>Text messages and voice notes sent to accepted friends are stored temporarily on Mono's server so they can be delivered and synced across devices. They are deleted after up to 30 days. Read receipts are stored as a timestamp. Voice notes are recorded in your browser and sent as base64 audio (up to 1.2 MB / 2 minutes). Do not send sensitive information in messages.</p>
+    <p>Text messages and voice notes sent to accepted friends are stored temporarily on the backend so they can be delivered and synced across devices. They are deleted after up to 30 days. Read receipts are stored as a timestamp. Voice notes are recorded in the launcher and sent as base64 audio (up to 1.2 MB / 2 minutes). Text messages may also be queued in FriendsMod's temporary in-game inbox for delivery to the mod. Do not send sensitive information in messages.</p>
 
-    <h2>Friends, presence and world hosting</h2>
-    <p>Friend usernames, online status, hosting status and world codes are stored so friends can see them and join. When you host a Minecraft world, the connection between you and your friend is relayed in real time through Mono's Cloudflare Durable Object WebSocket relay. The relay forwards the Minecraft protocol bytes between players and does not store or inspect gameplay traffic. World rooms expire after 12 hours or when you stop hosting.</p>
+    <h2>Friends, presence and direct world hosting</h2>
+    <p>Friend usernames, online status, hosting status and your direct host address (public IP and port, or an address you publish) are stored so accepted friends can see them and join your world. When you host a Minecraft world, your friend's Minecraft client connects directly to that address using Minecraft's own protocol. Gameplay traffic is not relayed through, stored by or inspected by Mono's servers. Your host address is cleared when you stop hosting or sign out. Because the connection is direct, your host address is visible to accepted friends while hosting, and your network must allow the connection (for example via router TCP port forwarding).</p>
 
-    <h2>Shared skins and third parties</h2>
-    <p>If you publish a skin or cape, the texture is public and can be downloaded by other Mono players. Mono relies on Cloudflare (accounts, database and world relay), GitHub (releases, updates and this website) and, only if you choose it, Google (authentication). We do not share data with advertisers or data brokers.</p>
+    <h2>Third parties and updates</h2>
+    <p>Mono relies on Cloudflare (hosted accounts/friends backend and database), GitHub (releases, updates and the project website) and, only if you choose Google sign-in, Google (authentication). Mono's update checker contacts GitHub to look for signed releases. We do not share data with advertisers or data brokers, and we do not sell personal information. We may disclose information if required by law or to protect the service from abuse.</p>
 
     <h2>Retention, security and your choices</h2>
-    <p>Passwords are hashed with PBKDF2-HMAC-SHA256 and a random per-password salt. Traffic to Mono's hosted services uses HTTPS/WSS. You can remove accounts from a PC, lock your session, remove friends, stop hosting, avoid Google sign-in and choose not to share skins. To request deletion of a hosted Mono Account and its data, open an issue at <a href="https://github.com/Tukkoez/mono-launcher/issues">github.com/Tukkoez/mono-launcher/issues</a> (never include your password).</p>
+    <p>Passwords are stored as salted hashes: PBKDF2-HMAC-SHA256 on the hosted Worker and scrypt on the canonical self-hosted Node backend. Traffic to Mono's hosted backend uses HTTPS. Account data is kept while your Mono Account exists; messages expire after 30 days; hosting status and host address are cleared when you stop hosting or sign out. No method of transmission or storage is completely secure.</p>
+    <p>You can remove accounts from this PC in Accounts, lock a session at any time, stop hosting a world, remove friends, and avoid Google sign-in by using a username and password. Operators can self-host the Node backend instead of using Mono's hosted service. To request deletion of a hosted Mono Account and its stored data, open an issue at <a href="https://github.com/Tukkoez/mono-launcher/issues">github.com/Tukkoez/mono-launcher/issues</a> (never include your password).</p>
 
     <h2>Changes and contact</h2>
     <p>If this policy changes materially, we will update this page and its effective date. Questions can be raised on <a href="https://github.com/Tukkoez/mono-launcher/issues">GitHub Issues</a>.</p>

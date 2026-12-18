@@ -300,7 +300,7 @@ export function Instances({ c }: { c: Ctx }) {
                     <div className="inst-tags">
                       <span className="tag loader-tag" data-loader={i.loader}><span className="tag-dot" />{loaderName(i.loader)}</span>
                       {i.mcVersion === "1.21.1" && (i.loader === "vanilla" || i.loader === "fabric" || i.loader === "quilt") && (
-                        <span className="tag">Mono mod</span>
+                        <span className="tag">Bundled mods</span>
                       )}
                       {i.performanceProfile && <span className="tag boost-tag">Boost</span>}
                     </div>

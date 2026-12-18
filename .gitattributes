@@ -1,5 +1,7 @@
-mono-mod/gradlew text eol=lf
-mono-mod/gradlew.bat text eol=crlf
+monolauncherfriendmod/friendsmod/gradlew text eol=lf
+monolauncherfriendmod/friendsmod/gradlew.bat text eol=crlf
+monolauncherfriendmod/monooptimise/gradlew text eol=lf
+monolauncherfriendmod/monooptimise/gradlew.bat text eol=crlf
 *.jar binary
 *.png binary
 *.ico binary

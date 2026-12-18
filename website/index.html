@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mono Launcher — a quiet place to play</title>
-  <meta name="description" content="A monochrome Minecraft launcher with isolated instances, hosted Mono Accounts, synced friends and voice messaging, first-party world hosting, one bundled Mono mod, signed auto-updates and a tiny Rust core. Windows, macOS, Linux, Arch and CachyOS." />
+  <meta name="description" content="A monochrome Minecraft launcher with isolated instances, hosted Mono Accounts, synced friends and voice messaging, direct friend world hosting, bundled FriendsMod and MonoOptimise mods, signed auto-updates and a tiny Rust core. Windows, macOS, Linux, Arch and CachyOS." />
   <meta name="theme-color" content="#060606" />
   <meta property="og:title" content="Mono Launcher" />
-  <meta property="og:description" content="A monochrome Minecraft launcher with isolated instances, hosted Mono Accounts, friends and voice chat, first-party world hosting, a bundled Mono mod and signed updates." />
+  <meta property="og:description" content="A monochrome Minecraft launcher with isolated instances, hosted Mono Accounts, friends and voice chat, direct friend world hosting, bundled FriendsMod and MonoOptimise mods and signed updates." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="style.css" />
@@ -23,7 +23,6 @@
     </a>
     <nav class="nav-links" aria-label="Main">
       <a href="#features">Features</a>
-      <a href="#skins">Skins</a>
       <a href="#download">Download</a>
       <a href="#changelog">Changelog</a>
     </nav>
@@ -45,9 +44,9 @@
         <h1>A quiet place<br />to play.</h1>
         <p class="lede">
           A monochrome Minecraft launcher that stays out of the way. Isolated instances,
-          hosted Mono Accounts, synced friends with text and voice notes, first-party
-          world hosting, one bundled Mono mod, signed in-app updates, and a Rust core
-          that keeps memory and disk use small.
+          hosted Mono Accounts, synced friends with text and voice notes, direct
+          friend world hosting, bundled FriendsMod and MonoOptimise mods, signed in-app
+          updates, and a Rust core that keeps memory and disk use small.
         </p>
         <div class="hero-actions">
           <a class="btn btn-solid btn-lg" id="download-btn" href="#download">
@@ -74,7 +73,6 @@
               <span class="mock-brand">MONO</span>
               <span class="mock-nav active">Home</span>
               <span class="mock-nav">Instances</span>
-              <span class="mock-nav">Skins</span>
               <span class="mock-nav">Friends</span>
               <span class="mock-nav">Accounts</span>
               <span class="mock-nav">Settings</span>
@@ -130,8 +128,8 @@
         <span>Per-instance isolation</span><span>·</span>
         <span>Hosted Mono Accounts</span><span>·</span>
         <span>Friends + voice notes</span><span>·</span>
-        <span>First-party world hosting</span><span>·</span>
-        <span>Bundled Mono mod</span><span>·</span>
+        <span>Direct friend world hosting</span><span>·</span>
+        <span>Bundled FriendsMod + MonoOptimise</span><span>·</span>
         <span>Signed auto-updates</span><span>·</span>
         <span>Password-locked accounts</span><span>·</span>
         <span>Mono Boost</span><span>·</span>
@@ -139,8 +137,8 @@
         <span>Per-instance isolation</span><span>·</span>
         <span>Hosted Mono Accounts</span><span>·</span>
         <span>Friends + voice notes</span><span>·</span>
-        <span>First-party world hosting</span><span>·</span>
-        <span>Bundled Mono mod</span><span>·</span>
+        <span>Direct friend world hosting</span><span>·</span>
+        <span>Bundled FriendsMod + MonoOptimise</span><span>·</span>
         <span>Signed auto-updates</span><span>·</span>
         <span>Password-locked accounts</span><span>·</span>
         <span>Mono Boost</span><span>·</span>
@@ -183,29 +181,29 @@
           <span class="feature-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           </span>
-          <h3>First-party world hosting</h3>
-          <p>Open a loaded world to LAN and share an <code>ABCD-1234</code> code. Gameplay traffic is relayed through Mono's servers so friends join with no port forwarding and no extra mods.</p>
+          <h3>Direct friend world hosting</h3>
+          <p>Open a loaded world to LAN from Friends and publish its direct host address. Friends join by username and Minecraft connects straight to the host — no relay. Forward the TCP port if your network needs it.</p>
         </article>
         <article class="feature">
           <span class="feature-icon">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           </span>
-          <h3>One bundled Mono mod</h3>
-          <p>Mono injects a single first-party Fabric mod for Minecraft 1.21.1 on Vanilla, Fabric and Quilt. It verifies your Mono session, adds optimizations, the in-game friend screen and world hosting — nothing is downloaded from mod sites.</p>
+          <h3>Two bundled mods, no downloads</h3>
+          <p>FriendsMod and MonoOptimise are injected with Fabric API on Minecraft 1.21.1 Vanilla, Fabric and Quilt. FriendsMod handles accounts, friends, chat and hosting through its own backend contract; MonoOptimise applies the FPS preset. Nothing is fetched from mod sites.</p>
         </article>
         <article class="feature">
           <span class="feature-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M13 3 5 13h5l-1 8 8-10h-5l1-8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
           <h3>Mono Boost performance profile</h3>
-          <p>One click applies tuned G1GC flags and enables the bundled mod's safe optimizations: an unfocused FPS cap and distant entity culling. Existing mods stay untouched.</p>
+          <p>One click applies tuned G1GC flags and enables MonoOptimise's FPS preset automatically at launch, with in-game <code>/mono boost</code> and <code>/mono restore</code>. Existing mods stay untouched.</p>
         </article>
         <article class="feature">
           <span class="feature-icon">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1M7.7 16.3l-2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
-          <h3>Skins people can see</h3>
-          <p>Texture and cape are staged into the instance for the bundled Mono mod. Mono's shared skin service is built in, so other Mono players see your skin in-game on modded and vanilla 1.21.1 instances.</p>
+          <h3>Open backend, no lock-in</h3>
+          <p>Mono's hosted FriendsMod-compatible Worker stores accounts, friends, messages and host addresses, and the repository includes the canonical zero-dependency Node backend for self-hosting. Gameplay traffic never passes through Mono's servers.</p>
         </article>
         <article class="feature">
           <span class="feature-icon">
@@ -237,8 +235,8 @@
           <li>Streamed <code>.part</code> downloads with resume-safe atomic writes</li>
           <li>Expected-size fast checks, then SHA-1 and SHA-512 verification</li>
           <li>Disk caches for versions, assets and launcher metadata</li>
-          <li>Lazy-loaded pages so the 3D skin viewer only loads when opened</li>
-          <li>No telemetry or player-data collection; only account, message, skin and world-relay connections pass through Mono's servers</li>
+          <li>Lazy-loaded pages keep startup light</li>
+          <li>No telemetry or player-data collection; only account, friend, message and host-address connections pass through Mono's backend — hosted worlds connect directly between players</li>
         </ul>
       </div>
       <div class="stat-grid">
@@ -251,49 +249,13 @@
           <span class="stat-label">telemetry calls</span>
         </div>
         <div class="stat">
-          <span class="stat-value">1</span>
-          <span class="stat-label">bundled Mono mod</span>
+          <span class="stat-value">2</span>
+          <span class="stat-label">bundled mods</span>
         </div>
         <div class="stat">
           <span class="stat-value">3</span>
           <span class="stat-label">desktop platforms</span>
         </div>
-      </div>
-    </section>
-
-    <section class="section skins" id="skins">
-      <div class="section-head">
-        <p class="kicker">Skins</p>
-        <h2>Your skin,<br />not just on your screen.</h2>
-        <p class="section-lede">
-          Mono Accounts have no Mojang profile, so other players normally
-          see Steve. Mono loads textures with its bundled mod — and across players
-          with its shared skin service.
-        </p>
-      </div>
-      <div class="skin-steps">
-        <article class="step">
-          <span class="step-num">01</span>
-          <h3>Pick a texture</h3>
-          <p>Classic or slim, 64×64 or HD. Add a cape or elytra. Preview it in 3D with idle, walk and run animations before applying.</p>
-        </article>
-        <article class="step">
-          <span class="step-num">02</span>
-          <h3>Apply to an instance</h3>
-          <p>Mono stages <code>config/mono/skins/&lt;Player&gt;.png</code> inside the instance and the bundled Mono mod loads it on launch. Vanilla 1.21.1 instances get a Fabric layer for the mod automatically.</p>
-        </article>
-        <article class="step">
-          <span class="step-num">03</span>
-          <h3>Share it</h3>
-          <p>Mono is preconfigured with its shared skin service. Add the upload key in Settings, enable Share with other Mono players, and publish — signed-in Mono players see your skin in-game.</p>
-        </article>
-      </div>
-      <div class="skin-cta">
-        <div>
-          <strong>Want to host your own skin server?</strong>
-          <span>The Worker template, setup steps and the API contract are in the repository.</span>
-        </div>
-        <a class="btn btn-soft" id="skin-guide" href="https://github.com/Tukkoez/mono-launcher/tree/main/services/skin-api">Skin server guide</a>
       </div>
     </section>
 
@@ -344,7 +306,7 @@
         <p>
           <strong>Signed automatic updates.</strong> AppImage, .deb, .rpm, Windows setup and macOS app
           bundles download, verify Mono's signature and install updates in place. Arch/CachyOS pacman
-          packages and MSI installs open the release page. Instances and skins stay where they are.
+          packages and MSI installs open the release page. Instances, worlds and settings stay where they are.
         </p>
         <p class="muted">
           Requires Java 21 for modern Minecraft. Mono can download a managed runtime when none is found.
@@ -362,7 +324,7 @@
         <div class="release skeleton-release">
           <span class="release-version">v0.3.0 Beta</span>
           <span class="release-date">latest release</span>
-          <p>Hosted Mono Accounts with Google sign-in, synced friends with text and voice messaging, first-party world hosting, one bundled Mono mod, signed automatic updates, onboarding and CC BY 4.0 licensing.</p>
+          <p>Hosted Mono Accounts with Google sign-in, synced friends with text and voice messaging, direct friend world hosting, bundled FriendsMod and MonoOptimise mods, signed automatic updates, onboarding and CC BY 4.0 licensing.</p>
         </div>
       </div>
       <a class="btn btn-ghost" id="all-releases" href="https://github.com/Tukkoez/mono-launcher/releases">All releases</a>

@@ -64,9 +64,6 @@
 /* Update status card in Settings */
 .update-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
 
-/* Skin publishing toggle under the apply button */
-.apply-share { justify-content: space-between; width: 100%; margin-top: 10px; }
-
 /* Mono Accounts: optional password protection */
 .tag.lock-tag { border-color: var(--line-strong); color: var(--muted-strong); }
 .tag.lock-tag svg { flex: none; }
@@ -187,7 +184,7 @@
 .shared-world-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 13px; background: linear-gradient(135deg, var(--glow), transparent 60%), var(--surface-2); }
 .shared-world-head { display: flex; align-items: center; gap: 11px; }
 .shared-world-head .col { gap: 2px; }
-.shared-world-address { font-family: var(--mono); font-size: 19px; letter-spacing: .08em; }
+.shared-world-address { font-family: var(--mono); font-size: 16px; letter-spacing: .02em; }
 .shared-world-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .host-target { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 .host-target .col { gap: 2px; }
@@ -196,7 +193,7 @@
 .quick-join { display: flex; flex-direction: column; gap: 7px; padding-top: 14px; border-top: 1px solid var(--line); }
 .quick-join .field { gap: 8px; }
 .quick-join-row { display: flex; gap: 8px; }
-.quick-join-row input { min-width: 0; font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.quick-join-row input { min-width: 0; font-family: var(--mono); letter-spacing: .01em; }
 .quick-join-row button { flex: none; }
 .friend-requests-block { margin-bottom: 22px; }
 .friend-request-list { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; }

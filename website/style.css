@@ -324,22 +324,6 @@ h1 { font-size: clamp(52px, 7.4vw, 94px); letter-spacing: -.015em; }
 .stat-value { font-family: var(--title); font-size: 42px; line-height: 1; }
 .stat-label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 
-/* Skins */
-.skin-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
-.step { padding: 26px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
-.step-num { font-family: var(--title); font-size: 13px; color: var(--play); letter-spacing: .1em; }
-.step h3 { margin: 14px 0 10px; font-family: var(--sans); font-size: 16px; font-weight: 700; letter-spacing: 0; }
-.step p { color: var(--muted-strong); font-size: 14px; line-height: 1.65; }
-.skin-cta {
-  display: flex; align-items: center; justify-content: space-between; gap: 24px;
-  margin-top: 22px; padding: 24px 26px;
-  border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
-  background: linear-gradient(120deg, var(--surface-2), var(--surface));
-}
-.skin-cta > div { display: flex; flex-direction: column; gap: 4px; }
-.skin-cta strong { font-size: 15px; }
-.skin-cta span { color: var(--muted); font-size: 13px; }
-
 /* Download */
 .platform-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
 .platform {
@@ -407,7 +391,6 @@ h1 { font-size: clamp(52px, 7.4vw, 94px); letter-spacing: -.015em; }
   .hero-visual { max-width: 640px; }
   .feature-grid { grid-template-columns: 1fr 1fr; }
   .split { grid-template-columns: 1fr; gap: 40px; }
-  .skin-steps { grid-template-columns: 1fr; }
   .platform-grid { grid-template-columns: 1fr 1fr; }
   .download-note { flex-direction: column; gap: 12px; }
 }
@@ -420,7 +403,6 @@ h1 { font-size: clamp(52px, 7.4vw, 94px); letter-spacing: -.015em; }
   .feature-grid { grid-template-columns: 1fr; }
   .platform-grid { grid-template-columns: 1fr; }
   .stat-grid { grid-template-columns: 1fr 1fr; }
-  .skin-cta { flex-direction: column; align-items: flex-start; }
   .footer { padding: 28px 20px 40px; }
   .footer-links { margin-left: 0; width: 100%; }
   .app-mock { transform: none; }

@@ -950,36 +950,61 @@ fn read_instance(app: &AppHandle, id: &str) -> Result<Instance, String> {
     serde_json::from_str(&text).map_err(e2s)
 }
 
-// ---------------------------------------------------------------- Bundled first-party Mono mod
+// ---------------------------------------------------------------- Bundled mods
 
-/// Locates the Mono mod jar bundled with the launcher. In an installed build
-/// Tauri copies it to the resource directory; during development it sits next
-/// to the Rust crate. Nothing is downloaded into the instance's mods folder.
-fn bundled_mod_jar(app: &AppHandle) -> Result<PathBuf, String> {
+/// Locates a bundled jar in the resource directory. During development the
+/// jars are read from `src-tauri/resources`; release builds copy them there.
+fn bundled_jar(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(dir) = app.path().resource_dir() {
-        candidates.push(dir.join("resources").join("mono-mod.jar"));
-        candidates.push(dir.join("mono-mod.jar"));
+        candidates.push(dir.join("resources").join(name));
+        candidates.push(dir.join(name));
     }
     candidates.push(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("resources")
-            .join("mono-mod.jar"),
+            .join(name),
     );
-    for path in candidates {
-        if path.is_file() {
-            return Ok(path);
+    candidates.into_iter().find(|path| path.is_file())
+}
+
+/// Finds Fabric mod ids already present in an instance's own `mods` folder so
+/// the launcher does not inject a duplicate copy (Fabric rejects duplicate ids).
+fn existing_mod_ids(app: &AppHandle, instance_id: &str) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    let Ok(game) = game_dir(app, instance_id) else { return ids };
+    let Ok(entries) = std::fs::read_dir(game.join("mods")) else { return ids };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_jar = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("jar"));
+        if !is_jar {
+            continue;
+        }
+        let Ok(file) = std::fs::File::open(&path) else { continue };
+        let Ok(mut zip) = zip::ZipArchive::new(file) else { continue };
+        let Ok(mut entry) = zip.by_name("fabric.mod.json") else { continue };
+        let mut text = String::new();
+        if std::io::Read::read_to_string(&mut entry, &mut text).is_err() {
+            continue;
+        }
+        if let Ok(value) = serde_json::from_str::<Value>(&text) {
+            if let Some(id) = value["id"].as_str() {
+                ids.insert(id.to_string());
+            }
         }
     }
-    Err("The bundled Mono mod (mono-mod.jar) is missing from this Mono Launcher build.".into())
+    ids
 }
 
 fn pick_control_port() -> Result<u16, String> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .map_err(|e| format!("Could not reserve a loopback port for the Mono mod: {e}"))?;
+        .map_err(|e| format!("Could not reserve a loopback port for FriendsMod: {e}"))?;
     let port = listener
         .local_addr()
-        .map_err(|e| format!("Could not read the Mono mod control port: {e}"))?
+        .map_err(|e| format!("Could not read the FriendsMod control port: {e}"))?
         .port();
     drop(listener);
     Ok(port)
@@ -1043,53 +1068,67 @@ async fn launch_inner(
     instance_id: &str,
     player_name: String,
     player_uuid: String,
-    join_code: Option<String>,
+    join_friend: Option<String>,
 ) -> Result<(), String> {
     let inst = read_instance(app, instance_id)?;
     let shared = shared(app)?;
     let game = game_dir(app, instance_id)?;
     std::fs::create_dir_all(&game).map_err(e2s)?;
     let id = instance_id;
-
-    // Refresh local skins from the account cache before every launch. A missing
-    // or invalid texture must not stop the game from starting.
-    if let Err(err) = crate::csl::sync_local_textures(app, id, &player_name, &player_uuid) {
-        eprintln!("Could not sync local skins for {id}: {err}");
-    }
     if is_stopping(app, id) {
         return Err("Launch cancelled.".into());
     }
 
-    // The first-party Mono mod is bundled with the launcher and injected into
-    // Fabric via `-Dfabric.addMods=<jar>`. Nothing is downloaded into the
+    // FriendsMod and MonoOptimise are bundled with the launcher and injected
+    // into Fabric via `-Dfabric.addMods=<jar>`. Nothing is downloaded into the
     // instance's mods folder. Vanilla instances get a launch-time Fabric layer
     // without changing their files on disk.
-    let mod_jar = bundled_mod_jar(app).ok();
-    let loader_supports_mod = matches!(inst.loader.as_str(), "vanilla" | "fabric" | "quilt");
-    let version_supports_mod = inst.mc_version == "1.21.1";
-    let mut use_mono_mod = version_supports_mod && loader_supports_mod && mod_jar.is_some();
-    if version_supports_mod && loader_supports_mod && mod_jar.is_none() {
-        eprintln!("Mono mod jar is missing; launching without Mono features.");
+    let friendsmod_jar = bundled_jar(app, "friendsmod.jar");
+    let monooptimise_jar = bundled_jar(app, "monooptimise.jar");
+    let fabric_api_jar = bundled_jar(app, "fabric-api.jar");
+    let loader_supports_mods = matches!(inst.loader.as_str(), "vanilla" | "fabric" | "quilt");
+    let version_supports_mods = inst.mc_version == "1.21.1";
+    let existing = existing_mod_ids(app, id);
+    let mut mod_jars: Vec<PathBuf> = Vec::new();
+    if version_supports_mods && loader_supports_mods {
+        match &fabric_api_jar {
+            Some(jar) if !existing.contains("fabric-api") => mod_jars.push(jar.clone()),
+            _ => {}
+        }
+        match &friendsmod_jar {
+            Some(jar) if !existing.contains("friendsmod") => mod_jars.push(jar.clone()),
+            Some(_) => {}
+            None => eprintln!("Bundled friendsmod.jar is missing; launching without FriendsMod."),
+        }
+        match &monooptimise_jar {
+            Some(jar) if !existing.contains("monooptimise") => mod_jars.push(jar.clone()),
+            Some(_) => {}
+            None => eprintln!("Bundled monooptimise.jar is missing; launching without MonoOptimise."),
+        }
+    }
+    let mut use_mods = version_supports_mods && loader_supports_mods && !mod_jars.is_empty();
+    if version_supports_mods && loader_supports_mods && mod_jars.len() < 2 {
+        eprintln!("Bundled mod jars are missing from this Mono Launcher build; launching with reduced features.");
     }
 
     let mut launch_inst = inst.clone();
     let mut fabric_fallback_ok = false;
-    if use_mono_mod && inst.loader == "vanilla" {
-        progress(app, id, "Preparing Mono layer", 0, 1);
+    if use_mods && inst.loader == "vanilla" {
+        progress(app, id, "Preparing Fabric layer", 0, 1);
         launch_inst.loader = "fabric".into();
         launch_inst.loader_version.clear();
         fabric_fallback_ok = true;
     }
-    if !use_mono_mod {
-        let reason = if !version_supports_mod {
+    if !use_mods {
+        let reason = if !version_supports_mods {
             format!(
-                "Mono features (friends, chat, world hosting and tweaks) currently need Minecraft 1.21.1; this instance is {}.",
+                "FriendsMod and MonoOptimise currently need Minecraft 1.21.1; this instance is {}.",
                 inst.mc_version
             )
-        } else if !loader_supports_mod {
-            "The Mono mod is a Fabric mod, so Forge/NeoForge instances launch without friends, chat and Mono world hosting.".to_string()
+        } else if !loader_supports_mods {
+            "FriendsMod and MonoOptimise are Fabric mods, so Forge/NeoForge instances launch without friends, chat, hosting and MonoOptimise.".to_string()
         } else {
-            "The bundled Mono mod could not be found; launching without Mono features.".to_string()
+            "The bundled mods could not be found; launching without friends, chat, hosting and MonoOptimise.".to_string()
         };
         let _ = app.emit(
             "game-log",
@@ -1109,9 +1148,9 @@ async fn launch_inner(
         Err(err) if fabric_fallback_ok => {
             // Fabric has no build for this Minecraft version, or the network is
             // down. Still start the game instead of failing the launch.
-            eprintln!("Fabric layer unavailable, launching vanilla without the Mono mod: {err}");
-            progress(app, id, "Mono layer unavailable - launching vanilla", 0, 1);
-            use_mono_mod = false;
+            eprintln!("Fabric layer unavailable, launching vanilla without bundled mods: {err}");
+            progress(app, id, "Fabric layer unavailable - launching vanilla", 0, 1);
+            use_mods = false;
             inst.mc_version.clone()
         }
         Err(err) => return Err(err),
@@ -1207,31 +1246,33 @@ async fn launch_inner(
 
     let mut mod_args: Vec<String> = Vec::new();
     let mut mod_control: Option<(u16, String)> = None;
-    if use_mono_mod {
-        let jar = mod_jar.as_ref().expect("checked above");
-        match crate::accounts::mod_token(app).await {
-            Ok((mod_token, mod_api)) => match pick_control_port() {
+    if use_mods {
+        match crate::accounts::active_token(app) {
+            Ok(token) => match pick_control_port() {
                 Ok(control_port) => {
                     let control_token = uuid::Uuid::new_v4().simple().to_string();
-                    mod_args.push(format!("-Dmono.api={mod_api}"));
-                    mod_args.push(format!("-Dmono.token={mod_token}"));
-                    mod_args.push(format!("-Dmono.username={player_name}"));
-                    mod_args.push(format!("-Dmono.uuid={player_uuid}"));
-                    mod_args.push(format!("-Dmono.controlPort={control_port}"));
-                    mod_args.push(format!("-Dmono.controlToken={control_token}"));
-                    let skin_api = crate::settings::current(app).skin_api;
-                    if !skin_api.is_empty() {
-                        mod_args.push(format!("-Dmono.skinApi={skin_api}"));
+                    let jars = mod_jars
+                        .iter()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .collect::<Vec<_>>()
+                        .join(sep);
+                    mod_args.push(format!("-Dfriendsmod.backend={}", crate::accounts::accounts_api()));
+                    mod_args.push(format!("-Dfriendsmod.token={token}"));
+                    mod_args.push(format!("-Dfriendsmod.username={player_name}"));
+                    mod_args.push(format!("-Dfriendsmod.controlPort={control_port}"));
+                    mod_args.push(format!("-Dfriendsmod.controlToken={control_token}"));
+                    if let Some(friend) = &join_friend {
+                        mod_args.push(format!("-Dfriendsmod.autoJoin={friend}"));
                     }
-                    mod_args.push(format!("-Dfabric.addMods={}", jar.display()));
-                    if let Some(code) = &join_code {
-                        mod_args.push(format!("-Dmono.joinCode={code}"));
+                    if inst.performance_profile {
+                        mod_args.push("-Dmonooptimise.autoBoost=true".to_string());
                     }
+                    mod_args.push(format!("-Dfabric.addMods={jars}"));
                     mod_control = Some((control_port, control_token));
-                    progress(app, id, "Mono mod verified", 1, 1);
+                    progress(app, id, "Bundled mods ready", 1, 1);
                 }
                 Err(err) => {
-                    let line = format!("{err} Launching without Mono features.");
+                    let line = format!("{err} Launching without bundled mods.");
                     eprintln!("{line}");
                     let _ = app.emit(
                         "game-log",
@@ -1240,7 +1281,7 @@ async fn launch_inner(
                 }
             },
             Err(err) => {
-                let line = format!("Could not authorize the Mono mod ({err}); launching without Mono features.");
+                let line = format!("Could not authorize FriendsMod ({err}); launching without bundled mods.");
                 eprintln!("{line}");
                 let _ = app.emit(
                     "game-log",
@@ -1305,7 +1346,7 @@ pub async fn launch_game(
     instance_id: String,
     player_name: String,
     player_uuid: String,
-    join_code: Option<String>,
+    join_friend: Option<String>,
 ) -> Result<(), String> {
     if !valid_player_name(&player_name) {
         return Err("Select a valid account before launching".into());
@@ -1314,12 +1355,12 @@ pub async fn launch_game(
     // Account with a live session created by a successful password sign-in can
     // start a game, even if the webview is bypassed.
     crate::accounts::verify_launch_credentials(&app, &player_name, &player_uuid)?;
-    let join_code = match join_code {
-        Some(raw) if !raw.trim().is_empty() => Some(crate::friends::validate_world_address(&raw)?),
+    let join_friend = match join_friend {
+        Some(raw) if !raw.trim().is_empty() => Some(crate::accounts::normalize_username(&raw)?),
         _ => None,
     };
     reserve(&app, &instance_id)?;
-    let result = launch_inner(&app, &instance_id, player_name, player_uuid, join_code).await;
+    let result = launch_inner(&app, &instance_id, player_name, player_uuid, join_friend).await;
     if result.is_err() {
         release(&app, &instance_id);
     }

@@ -33,11 +33,11 @@ custom domain, update these files:
 | File | What to change |
 | --- | --- |
 | `website/app.js` | `FALLBACK_REPO` → `"owner/mono-launcher"` |
-| `src/lib/links.ts` | `LINKS.website`, `LINKS.github`, `LINKS.releases`, `LINKS.privacy`, `LINKS.license`, `LINKS.skinServer` |
+| `src/lib/links.ts` | `LINKS.website`, `LINKS.github`, `LINKS.releases`, `LINKS.privacy`, `LINKS.license` |
 | `src-tauri/src/updates.rs` | Fallback repo, used when `MONO_GITHUB_REPO` is not set at build time |
+| `src-tauri/src/accounts.rs` | `DEFAULT_ACCOUNTS_API` (or set `MONO_ACCOUNTS_API` at build time) |
 | `README.md` | Release link in the header |
-| `services/skin-api/wrangler.toml` | KV namespace id, only if you deploy your own skin server |
-| `services/accounts-api/wrangler.toml` | D1 database id/name, only if you deploy your own accounts API |
+| `services/accounts-api/wrangler.toml` | D1 database id/name, only if you deploy your own accounts backend |
 
 Current `src/lib/links.ts`:
 
@@ -46,13 +46,13 @@ export const LINKS = {
   website: "https://tukkoez.github.io/mono-launcher/",
   github: "https://github.com/Tukkoez/mono-launcher",
   releases: "https://github.com/Tukkoez/mono-launcher/releases",
-  skinServer: "https://github.com/Tukkoez/mono-launcher/tree/main/services/skin-api",
   privacy: "https://tukkoez.github.io/mono-launcher/privacy.html",
   license: "https://github.com/Tukkoez/mono-launcher/blob/main/LICENSE",
 };
 ```
 
-Commit and push any URL changes before tagging a release.
+Commit and push any URL changes before tagging a release. To use a self-hosted
+backend, build with `MONO_ACCOUNTS_API=https://your-backend`.
 
 ## 3. Enable GitHub Pages
 
@@ -81,29 +81,35 @@ privacy link in sync.
 
 ## 4. Bump the version
 
-Four files must agree:
+The app version and both mod versions should agree:
 
 | File | Field |
 | --- | --- |
 | `package.json` | `"version"` |
 | `src-tauri/tauri.conf.json` | `"version"` |
 | `src-tauri/Cargo.toml` | `[package] version` |
-| `mono-mod/gradle.properties` | `mod_version` |
+| `monolauncherfriendmod/friendsmod/gradle.properties` | `mod_version` |
+| `monolauncherfriendmod/monooptimise/gradle.properties` | `mod_version` |
 
 The tag must match the version with a `v` prefix. For example, version `0.3.0`
 needs tag `v0.3.0`.
 
 ```bash
 # edit the files above, then:
-git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml mono-mod/gradle.properties
+git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml \
+  monolauncherfriendmod/friendsmod/gradle.properties \
+  monolauncherfriendmod/monooptimise/gradle.properties
 git commit -m "Release v0.3.0"
 git push
 ```
 
 `src-tauri/Cargo.lock` is updated by the next build and should be committed with
-the release. Rebuild the bundled mod jar (`mono-mod/build/libs/mono-mod-<version>.jar`)
-and copy it to `src-tauri/resources/mono-mod.jar`; the release workflow also
-rebuilds and copies it automatically before each Tauri build.
+the release. Rebuild both bundled jars and copy them to
+`src-tauri/resources/friendsmod.jar` and `src-tauri/resources/monooptimise.jar`;
+the release workflow also rebuilds and copies them automatically before each
+Tauri build. The workflows and README copy exact jar names
+(`friendsmod-1.0.0.jar`, `monooptimise-1.0.0.jar`) — if `mod_version` changes,
+update those copy commands too (never glob `*-sources.jar` into the resources).
 
 ## 5. Tag and publish
 
@@ -114,9 +120,11 @@ git push origin v0.3.0
 
 The **Release** workflow (`.github/workflows/release.yml`) now:
 
-1. Builds the bundled Mono mod with JDK 21 and Gradle, copying
-   `mono-mod/build/libs/mono-mod-*.jar` to `src-tauri/resources/mono-mod.jar`
-   before packaging.
+1. Builds FriendsMod and MonoOptimise with JDK 21 and their Gradle wrappers,
+   copies `friendsmod-1.0.0.jar` and `monooptimise-1.0.0.jar` into
+   `src-tauri/resources/friendsmod.jar` and `monooptimise.jar`, and downloads
+   Fabric API `0.105.0+1.21.1` into `src-tauri/resources/fabric-api.jar` before
+   packaging.
 2. Builds on `ubuntu-22.04`, `windows-latest`, `macos-latest` and an
    `archlinux:base-devel` container in parallel.
 3. Produces Linux `.AppImage`/`.deb`/`.rpm`, Windows `.msi`/`.exe`, a universal
@@ -136,10 +144,13 @@ the notes if the auto-generated body needs more detail.
 
 ### If a build fails
 
-- **Mod build:** the workflows install Temurin JDK 21 and Gradle (or use the
-  system `java21-openjdk`/`gradle` in the Arch container). Fabric Loom needs
-  network access to `maven.fabricmc.net` and `mavenCentral()`; check the Gradle
-  log if dependency resolution fails.
+- **Mod build:** the workflows install Temurin JDK 21 and use the Gradle wrappers
+  in `monolauncherfriendmod/friendsmod/` and `monolauncherfriendmod/monooptimise/`.
+  Fabric Loom needs network access to `maven.fabricmc.net`, `mavenCentral()` and
+  the Gradle distribution host; check the Gradle log if dependency resolution
+  fails. Both mods build separately and declare Fabric API as a dependency.
+- **Mod jar copy:** use the exact output names above. Globbing `*.jar` also
+  matches the `-sources.jar` produced by `withSourcesJar()` and breaks the copy.
 - **Linux:** the job installs `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`,
   `librsvg2-dev`, `patchelf` and `rpm`. If a dependency is renamed on a future
   runner image, update the apt step.
@@ -205,19 +216,24 @@ Current builds are unsigned.
 Tauri's distribution guide:
 <https://v2.tauri.app/distribute/>.
 
-## 8. Hosted accounts and world relay Worker
+## 8. Hosted accounts / FriendsMod backend Worker
 
-Mono's hosted accounts, friends, messages, mod tokens, Google sign-in and world
-relay live in [`services/accounts-api`](../services/accounts-api/). The project
-deployment is `https://mono-accounts-api.skin-api.workers.dev` with D1 database
-`mono-accounts` and a `RelayRoom` Durable Object.
+Mono's hosted accounts, friends, messages, presence, Google sign-in and direct
+host-address publishing live in [`services/accounts-api`](../services/accounts-api/).
+The project deployment is `https://mono-accounts-api.skin-api.workers.dev` with
+D1 database `mono-accounts`. There is no Durable Object relay and no `MOD_SECRET`.
+
+The Worker implements FriendsMod's canonical contract plus non-destructive chat
+history, unread/read, password change, `/me` and Google routes. The canonical
+Node backend is
+[`monolauncherfriendmod/friendsmod/backend/server.js`](../monolauncherfriendmod/friendsmod/backend/server.js)
+and the same changes must keep both in sync.
 
 To deploy your own (or redeploy):
 
 ```bash
 cd services/accounts-api
 npx wrangler d1 migrations apply mono-accounts --remote
-npx wrangler secret put MOD_SECRET          # signs short-lived mod tokens
 # Optional Google sign-in:
 npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
@@ -225,11 +241,13 @@ npx wrangler deploy
 ```
 
 The Worker's routes and request/response shapes are listed at the top of
-`src/index.js`; unit checks run with:
+`src/index.js`; checks run with:
 
 ```bash
 node --check services/accounts-api/src/index.js
 node services/accounts-api/test.mjs
+node --check monolauncherfriendmod/friendsmod/backend/server.js
+node monolauncherfriendmod/friendsmod/backend/test.mjs
 ```
 
 Google sign-in uses the Worker env values above and a loopback OAuth redirect in
@@ -238,46 +256,11 @@ configured, the Accounts page shows a clear "not configured yet" message. Never
 commit Worker secrets or OAuth secrets.
 
 The privacy policy in `PRIVACY.md` / `website/privacy.html` documents local data,
-hosted account fields, Google data, message retention (30 days), public shared
-skins and transient world relay handling. Update both when the Worker's data
-handling changes.
+hosted account fields, Google data, message retention (30 days) and direct world
+hosting (host address publishing only; gameplay traffic does not pass through
+Mono). Update both when the backend's data handling changes.
 
-## 9. Skin server
-
-Local skins need no server. Mono defaults to the project-hosted Worker at
-`https://mono-skin-api.skin-api.workers.dev`; viewing shared skins requires no
-setup. Publishing from another PC needs the `MONO_KEY` upload key entered in
-**Settings → Skin sharing**. The upload key can overwrite any player's texture,
-so only share it with people you trust.
-
-To host your own server instead:
-
-```bash
-cd services/skin-api
-npm install -g wrangler
-wrangler login
-wrangler kv namespace create SKINS     # copy the id into wrangler.toml
-wrangler secret put MONO_KEY           # long random upload key
-wrangler deploy
-```
-
-Paste the printed worker URL and key into **Settings → Skin sharing**. The full
-contract and `curl` checks are in [`services/skin-api/README.md`](../services/skin-api/README.md).
-
-Notes:
-
-- The server is read-public and write-protected by `MONO_KEY`.
-- Mono stages textures into the instance's `config/mono/{skins,capes}` folder and
-  the bundled Mono mod loads them on Minecraft 1.21.1 Vanilla/Fabric/Quilt.
-  Shared textures are fetched from the configured service only while a validated
-  Mono session is active and only for accepted Mono friends.
-- The `Tukkoez/mono-launcher` Worker is `mono-skin-api` under the Cloudflare
-  account that owns KV namespace `cb7454d3e0ce47ec956640b4251dd386`.
-- Mojang/Microsoft skins are not provided by this service.
-- If the worker is deleted, already-uploaded skins stop resolving but local
-  staged textures keep working.
-
-## 10. Post-release checklist
+## 9. Post-release checklist
 
 - [ ] Release page lists installers for Windows, macOS and Linux, including the Arch/CachyOS `.pkg.tar.zst`, plus signed updater artifacts and `latest.json`.
 - [ ] `Mono Launcher vX.Y.Z` opens, shows the first-run onboarding, and version matches the tag.
@@ -285,18 +268,16 @@ Notes:
 - [ ] Website loads, the version pill and changelog show the new release, and Privacy / CC BY 4.0 links work.
 - [ ] Download buttons resolve to the right asset per platform (including Arch/CachyOS `.pkg.tar.zst`).
 - [ ] On CachyOS/Arch, `sudo pacman -U <package>.pkg.tar.zst` installs a launchable app with a desktop entry.
-- [ ] Instances, worlds and skins survive replacing the previous build; old local v0.2 profiles are archived/read-only and do not leave anyone logged in.
+- [ ] Instances, worlds and settings survive replacing the previous build; old local v0.2 profiles are archived/read-only and do not leave anyone logged in.
 - [ ] A new hosted Mono Account can register, sign in, sync to a second PC, and requires the password again after restart.
 - [ ] A wrong password is rejected and repeated failures are throttled; password change and lock/logout work.
 - [ ] Google sign-in either completes or shows the clear "not configured yet" notice.
 - [ ] Two accepted friends can add each other, chat, send a voice note, see unread counts and presence sync.
-- [ ] On Minecraft 1.21.1 Vanilla/Fabric/Quilt, launch injects the bundled Mono mod, F8 opens the Mono screen, and hosting/joining an `ABCD-1234` code connects both players.
-- [ ] An unsupported version or Forge/NeoForge launches without the Mono mod and logs why; no third-party mods are downloaded.
-- [ ] **Mono Boost** updates JVM arguments and reports its summary; launching without a Mono session keeps mod features disabled.
-- [ ] If skin sharing is configured, a signed-in second account sees the uploaded skin through the bundled mod.
-- [ ] Bundled jar license/attribution (`mono-mod/LICENSE`, `LICENSE`) is present.
+- [ ] On Minecraft 1.21.1 Vanilla/Fabric/Quilt, launch injects the bundled FriendsMod, MonoOptimise and Fabric API via `-Dfabric.addMods` (unless the instance already provides the same mod id); a loaded singleplayer world can be hosted from Friends and a friend joins by username over the direct host address. Launch a Forge/NeoForge or non-1.21.1 instance to confirm it starts without bundled mods and logs why; no third-party mods are downloaded.
+- [ ] **Mono Boost** updates JVM arguments, enables MonoOptimise auto-boost and reports its summary; launching without a Mono session keeps mod features disabled.
+- [ ] Bundled jar metadata and license (`LICENSE`, mod `fabric.mod.json` authors/license) are present.
 
-## 11. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
@@ -306,19 +287,18 @@ Notes:
 | Website changelog is empty | Private repo, API rate limit, or no published releases. |
 | Update check cannot find a release | Publish a release with `latest.json` and updater artifacts first, or build with `MONO_GITHUB_REPO=owner/repo`. |
 | Update fails signature verification | The artifact was not signed with the key matching `plugins.updater.pubkey`; check `TAURI_SIGNING_PRIVATE_KEY`. |
-| Account sign-in fails with network error | Check the hosted Worker deployment, D1 migrations and `MOD_SECRET`. |
-| Google sign-in says not configured | Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the Worker and authorize the loopback redirect URI. |
-| Skin upload returns 401 | `MONO_KEY` and the key in Settings differ. |
-| Skin upload returns 400/415 | File is not a valid PNG or exceeds 8 MB/4096 px. |
-| Manifest returns 404 | Upload `skin.png` first; names are case-sensitive. |
-| World code rejected | Use an 8-character Mono code like `ABCD-1234`; hosting requires Minecraft 1.21.1 Vanilla/Fabric/Quilt and an active Mono session. |
+| Account sign-in fails with network error | Check the hosted Worker deployment, D1 migrations and the backend URL (`MONO_ACCOUNTS_API` if self-hosting). |
+| Google sign-in says not configured | Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the backend and authorize the loopback redirect URI. |
+| World hosting has no address / says to open a world | Start Minecraft through Mono Launcher, open a singleplayer world, stay signed in and keep the game running while hosting. |
+| Friend cannot connect to a hosted world | The connection is direct: make sure the host's TCP port is reachable (router port forwarding/firewall) and the published address is correct. |
+| Mod copy fails in CI | Copy exact jar names (`friendsmod-1.0.0.jar`, `monooptimise-1.0.0.jar`), not `*.jar`; update workflow names if `mod_version` changes. |
 | macOS app is damaged | Unsigned build; right-click → Open or clear quarantine. |
 
-## 12. Before a wider launch
+## 11. Before a wider launch
 
 - Add screenshots or a short GIF to the README and website hero.
 - Create issue templates and a short contributing guide.
 - Consider `CHANGELOG.md` if release notes become long.
 - Review the CSP in `src-tauri/tauri.conf.json` whenever a new remote image host or API is added.
-- Keep the skin API key, accounts Worker secrets and updater private key out of the repository and screenshots.
+- Keep backend secrets, Google OAuth credentials and the updater private key out of the repository and screenshots.
 - Keep `PRIVACY.md` and `website/privacy.html` aligned with the hosted services.
