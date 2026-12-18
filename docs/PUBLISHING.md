@@ -161,9 +161,11 @@ the notes if the auto-generated body needs more detail.
   produce the installable `.pkg.tar.zst`, then uploads it once the release
   exists.
 - **macOS universal:** both `aarch64-apple-darwin` and `x86_64-apple-darwin` must
-  be installed; the workflow does this. If `macos-latest` runners are
-  unavailable, use the manual **macOS DMG** workflow to attach the `.dmg` to the
-  existing release.
+  be installed; the workflow does this. If `macos-latest` arm64 runners are
+  unavailable, run the manual **macOS DMG** workflow from `main` with
+  `runner=macos-15-intel` (or `macos-26-intel`). It builds the universal `.dmg`,
+  uploads it with the signed `.app.tar.gz` updater artifact, and adds
+  `darwin-aarch64`/`darwin-x86_64` entries to `latest.json`.
 - **Windows:** the runner needs no extra setup for MSI/NSIS.
 - **Updater signing fails:** confirm the `TAURI_SIGNING_PRIVATE_KEY` repository
   secret is present (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has a
