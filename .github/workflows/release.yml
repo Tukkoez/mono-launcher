@@ -86,7 +86,7 @@ jobs:
             and worlds are kept when you replace the app.
 
             **Highlights**
-            - Hosted Mono Accounts with passwords, cross-PC sync and Google sign-in
+            - Hosted Mono Accounts with Google-only sign-in and cross-PC sync
             - Synced friends, presence, text chat and voice messages
             - Direct friend world hosting through FriendsMod, joined by username
             - Bundled FriendsMod and MonoOptimise mods for Minecraft 1.21.1 (Vanilla/Fabric/Quilt)

@@ -1352,7 +1352,7 @@ pub async fn launch_game(
         return Err("Select a valid account before launching".into());
     }
     // Credentials are enforced in Rust: only a saved, active hosted Mono
-    // Account with a live session created by a successful password sign-in can
+    // Account with a live session created by a successful Google sign-in can
     // start a game, even if the webview is bypassed.
     crate::accounts::verify_launch_credentials(&app, &player_name, &player_uuid)?;
     let join_friend = match join_friend {

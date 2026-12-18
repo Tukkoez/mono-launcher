@@ -46,26 +46,26 @@
     <h1>Privacy Policy</h1>
     <p class="updated">Effective 18 December 2026</p>
 
-    <p>Mono Launcher is a local desktop application. Mono takes no player data: we do not collect gameplay information, analytics, telemetry, advertising or tracking, and we do not sell or rent player data. The only connections that pass through Mono's FriendsMod backend (the hosted Cloudflare service, or any backend you configure) are those needed for accounts, friends, messages and presence/host address publishing. When you host a world for a friend, the Minecraft connection goes directly between your PC and your friend's PC — not through Mono's servers. This policy explains the limited information involved.</p>
+    <p>Mono Launcher is a local desktop application. Mono takes no player data: we do not collect gameplay information, analytics, telemetry, advertising or tracking, and we do not sell or rent player data. The only connections that pass through Mono's FriendsMod backend (the hosted Cloudflare service, or any backend you configure) are those needed for Google account sign-in, friends, messages and presence/host address publishing. When you host a world for a friend, the Minecraft connection goes directly between your PC and your friend's PC — not through Mono's servers. This policy explains the limited information involved.</p>
 
     <h2>What stays on your PC</h2>
     <ul>
       <li>Instances, worlds, screenshots, settings and launcher logs stay in Mono's local app data folder. They are not uploaded; hosting a world only publishes its address to your accepted friends, and the world itself stays on your PC.</li>
-      <li>Hosted Mono Account passwords and session tokens are never written to disk by Mono Launcher. A session token is kept only in the launcher's (and the launched game's) memory for the current run, so you sign in again after closing the launcher. FriendsMod's config file stores only the backend URL and last username.</li>
+      <li>Mono Account session tokens are never written to disk by Mono Launcher. A session token is kept only in the launcher's (and the launched game's) memory for the current run, so you sign in with Google again after closing the launcher. FriendsMod's config file stores only the backend URL and last username.</li>
       <li>The launcher keeps a small local record of which Mono Accounts you have used on this PC (username, UUID and which account was active).</li>
     </ul>
 
     <h2>Hosted Mono Accounts</h2>
-    <p>When you create or sign in to a Mono Account, the backend stores:</p>
+    <p>Mono Accounts are Google-only. When you continue with Google, Google handles authentication in your browser and Mono receives your Google account ID and email address to create or match your Mono Account. Mono never receives your Google password. The backend stores:</p>
     <ul>
-      <li>your username and player UUID (derived from your username);</li>
-      <li>a salted password hash — never the password itself;</li>
+      <li>your Google account ID and email address;</li>
+      <li>your Mono username (derived from the local part of your Google email, or the requested username when moving a legacy profile) and player UUID (derived from your username);</li>
       <li>hashes of session tokens (raw session tokens are never stored on the server), plus session expiry times on the hosted Worker;</li>
       <li>a short "last seen" timestamp used to show whether you are online;</li>
       <li>your friends list and pending friend requests;</li>
       <li>while you are hosting, your hosting status and direct host address.</li>
     </ul>
-    <p>If you choose Google sign-in, Google handles authentication and Mono receives your Google account ID and email address to create or match your Mono Account, along with the same account fields above. Mono never receives your Google password.</p>
+    <p>Mono does not store a Mono Account password or password hash. Old password sign-in routes have been removed (<code>410 Gone</code>) and the hosted database no longer stores password hashes.</p>
 
     <h2>Messages and voice notes</h2>
     <p>Text messages and voice notes sent to accepted friends are stored temporarily on the backend so they can be delivered and synced across devices. They are deleted after up to 30 days. Read receipts are stored as a timestamp. Voice notes are recorded in the launcher and sent as base64 audio (up to 1.2 MB / 2 minutes). Text messages may also be queued in FriendsMod's temporary in-game inbox for delivery to the mod. Do not send sensitive information in messages.</p>
@@ -74,11 +74,11 @@
     <p>Friend usernames, online status, hosting status and your direct host address (public IP and port, or an address you publish) are stored so accepted friends can see them and join your world. When you host a Minecraft world, your friend's Minecraft client connects directly to that address using Minecraft's own protocol. Gameplay traffic is not relayed through, stored by or inspected by Mono's servers. Your host address is cleared when you stop hosting or sign out. Because the connection is direct, your host address is visible to accepted friends while hosting, and your network must allow the connection (for example via router TCP port forwarding).</p>
 
     <h2>Third parties and updates</h2>
-    <p>Mono relies on Cloudflare (hosted accounts/friends backend and database), GitHub (releases, updates and the project website) and, only if you choose Google sign-in, Google (authentication). Mono's update checker contacts GitHub to look for signed releases. We do not share data with advertisers or data brokers, and we do not sell personal information. We may disclose information if required by law or to protect the service from abuse.</p>
+    <p>Mono relies on Cloudflare (hosted accounts/friends backend and database), GitHub (releases, updates and the project website) and Google (authentication when you sign in to a Mono Account). Mono's update checker contacts GitHub to look for signed releases. We do not share data with advertisers or data brokers, and we do not sell personal information. We may disclose information if required by law or to protect the service from abuse.</p>
 
     <h2>Retention, security and your choices</h2>
-    <p>Passwords are stored as salted hashes: PBKDF2-HMAC-SHA256 on the hosted Worker and scrypt on the canonical self-hosted Node backend. Traffic to Mono's hosted backend uses HTTPS. Account data is kept while your Mono Account exists; messages expire after 30 days; hosting status and host address are cleared when you stop hosting or sign out. No method of transmission or storage is completely secure.</p>
-    <p>You can remove accounts from this PC in Accounts, lock a session at any time, stop hosting a world, remove friends, and avoid Google sign-in by using a username and password. Operators can self-host the Node backend instead of using Mono's hosted service. To request deletion of a hosted Mono Account and its stored data, open an issue at <a href="https://github.com/Tukkoez/mono-launcher/issues">github.com/Tukkoez/mono-launcher/issues</a> (never include your password).</p>
+    <p>Mono does not store passwords; authentication is delegated to Google, and the backend stores only Google's account ID, your email address, account fields and hashes of session tokens. Traffic to Mono's hosted backend uses HTTPS. Account data is kept while your Mono Account exists; messages expire after 30 days; hosting status and host address are cleared when you stop hosting or sign out. No method of transmission or storage is completely secure.</p>
+    <p>You can remove accounts from this PC in Accounts, sign out at any time, stop hosting a world and remove friends. Operators can self-host the Node backend instead of using Mono's hosted service. To request deletion of a hosted Mono Account and its stored data, open an issue at <a href="https://github.com/Tukkoez/mono-launcher/issues">github.com/Tukkoez/mono-launcher/issues</a>. We will verify ownership through the linked Google account before deleting it.</p>
 
     <h2>Changes and contact</h2>
     <p>If this policy changes materially, we will update this page and its effective date. Questions can be raised on <a href="https://github.com/Tukkoez/mono-launcher/issues">GitHub Issues</a>.</p>

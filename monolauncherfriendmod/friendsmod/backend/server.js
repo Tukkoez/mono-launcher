@@ -1,27 +1,27 @@
 'use strict';
-// FriendsMod backend: accounts, friends, direct messages, hosted-world presence.
-// Zero dependencies. Run: node server.js   (PORT, DB_FILE, TRUST_PROXY=1 are optional env vars)
+// FriendsMod backend: Google-only accounts, friends, direct messages and
+// hosted-world presence. Zero dependencies.
+// Run: node server.js   (PORT, DB_FILE, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+//                         TRUST_PROXY=1 are optional env vars)
 //
-// The canonical FriendsMod contract is preserved:
-//   POST /register {username,password} -> {token,username}
-//   POST /login {username,password} -> {token,username}
+// Accounts are created or matched by Google OAuth; there is no password
+// sign-in. Old /register, /login and /password routes return 410 Gone.
+//
+//   GET  /config -> {googleClientId,googleEnabled}
+//   POST /auth/google/exchange {code,redirectUri,username?} -> {token,username}
 //   POST /logout (Bearer) -> {ok:true}
-//   GET /friends -> {friends:[{name,online,host}],incoming:[name],outgoing:[name]}
+//   GET  /me (Bearer) -> {username,provider,online,hosting,address}
+//
+//   GET  /friends -> {friends:[{name,online,host}],incoming:[name],outgoing:[name]}
 //   POST /friends/add|accept|remove {name} -> {status}|{ok}
 //   POST /messages {to,text} -> {ok:true,message}   (delivers text to the mod inbox)
-//   GET /messages -> {messages:[{id,from,text,ts}]}  (destructive mod inbox)
+//   GET  /messages -> {messages:[{id,from,text,ts}]}  (destructive mod inbox)
+//   POST /messages {to,kind:"text"|"voice",body,durationMs} -> {ok:true,message}
+//   GET  /messages/history?with=<name>&after=<ms> (Bearer) -> {messages:[...]}
+//   GET  /messages/unread (Bearer) -> {counts:{name:n},total}
+//   POST /messages/read {with} (Bearer) -> {ok:true}
 //   POST /host {port}|{address} -> {address}
 //   DELETE /host -> {ok:true}
-//
-// Mono Launcher extensions (same response style, non-destructive for chat):
-//   GET /config -> {googleClientId,googleEnabled}
-//   POST /auth/google/exchange {code,redirectUri} -> {token,username}
-//   POST /password {currentPassword,newPassword} (Bearer) -> {token,username}
-//   GET /me (Bearer) -> {username,provider,online,hosting,address}
-//   GET /messages/history?with=<name>&after=<ms> (Bearer) -> {messages:[...]}
-//   POST /messages {to,kind:"text"|"voice",body,durationMs} -> {ok:true,message}
-//   GET /messages/unread (Bearer) -> {counts:{name:n},total}
-//   POST /messages/read {with} (Bearer) -> {ok:true}
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -30,6 +30,7 @@ const path = require('path');
 const PORT = Number(process.env.PORT) || 8080;
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data.json');
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const GOOGLE_OAUTH_BASE = (process.env.GOOGLE_OAUTH_BASE || 'https://oauth2.googleapis.com').replace(/\/+$/, '');
 const ONLINE_MS = 15000; // a user counts as online if they hit the API within this window
 const MAX_TEXT_CHARS = 4000;
 const MAX_LEGACY_TEXT_CHARS = 256;
@@ -50,12 +51,24 @@ if (!db.tokens || typeof db.tokens !== 'object') db.tokens = {};
 if (!db.inbox || typeof db.inbox !== 'object') db.inbox = {};
 if (!Array.isArray(db.messages)) db.messages = [];
 if (!Number.isInteger(db.nextMsgId)) db.nextMsgId = 1;
-for (const u of Object.values(db.users)) {
+for (const [k, u] of Object.entries(db.users)) {
+  // Password auth is removed; discard any legacy password fields on load.
+  delete u.salt;
+  delete u.hash;
   if (!Array.isArray(u.friends)) u.friends = [];
   if (!Array.isArray(u.incoming)) u.incoming = [];
   if (!Array.isArray(u.outgoing)) u.outgoing = [];
   if (u.host === undefined) u.host = null;
-  if (!u.provider) u.provider = 'password';
+  if (!u.googleSub) {
+    // Old password-only accounts can no longer authenticate.
+    delete db.users[k];
+    continue;
+  }
+  u.provider = 'google';
+}
+// Drop tokens belonging to removed legacy accounts.
+for (const [hash, owner] of Object.entries(db.tokens)) {
+  if (!db.users[owner]) delete db.tokens[hash];
 }
 
 function save() {
@@ -75,23 +88,6 @@ class HttpError extends Error { constructor(code, msg) { super(msg); this.code =
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const key = n => String(n).toLowerCase();
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
-function checkPw(pw, u) {
-  const a = Buffer.from(hashPw(pw, u.salt), 'hex');
-  const b = Buffer.from(u.hash, 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-// --- naive login rate limit: 10 failures / 10 min per ip+username ---
-const fails = new Map();
-function checkRate(id) {
-  const now = Date.now();
-  const f = (fails.get(id) || []).filter(t => now - t < 600000);
-  fails.set(id, f);
-  if (f.length >= 10) throw new HttpError(429, 'Too many attempts, try again later');
-}
-const noteFail = id => fails.get(id).push(Date.now());
-
 function clientIp(req) {
   let ip = (TRUST_PROXY && req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
   return ip.replace(/^::ffff:/, '');
@@ -132,14 +128,6 @@ const target = name => {
 const remove = (arr, v) => { const i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); };
 const add = (arr, v) => { if (!arr.includes(v)) arr.push(v); };
 const userName = k => db.users[k] ? db.users[k].name : k;
-
-function validatePassword(pw) {
-  if (typeof pw !== 'string') throw new HttpError(400, 'Missing password');
-  const length = [...pw].length;
-  if (length < 6 || length > 128) throw new HttpError(400, 'Password must be 6-128 characters');
-  if (/\p{Cc}/u.test(pw)) throw new HttpError(400, 'Password cannot contain control characters');
-  return pw;
-}
 
 function pruneMessages() {
   const cutoff = Date.now() - MESSAGE_RETENTION_MS;
@@ -184,6 +172,13 @@ function googleConfig() {
   return { googleClientId: id, googleEnabled: Boolean(id && secret) };
 }
 
+function deriveUsername(email) {
+  const local = (typeof email === 'string' ? email : '').split('@')[0] || 'player';
+  const base = local.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'player';
+  const candidate = base.length >= 3 ? base : `player_${base}`.slice(0, 16);
+  return NAME_RE.test(candidate) ? candidate : 'player';
+}
+
 const routes = {
   'GET /config': () => googleConfig(),
 
@@ -191,34 +186,18 @@ const routes = {
     const me = authed(req);
     return {
       username: me.name,
-      provider: me.provider || 'password',
+      provider: 'google',
       online: true,
       hosting: Boolean(me.host),
       address: me.host || null,
     };
   },
 
-  'POST /register': (req, b) => {
-    const name = need(b.username, 'username'), pw = need(b.password, 'password');
-    if (!NAME_RE.test(name)) throw new HttpError(400, 'Username must be 3-16 letters, digits or _');
-    validatePassword(pw);
-    if (db.users[key(name)]) throw new HttpError(409, 'Username already taken');
-    const salt = crypto.randomBytes(16).toString('hex');
-    db.users[key(name)] = {
-      name, salt, hash: hashPw(pw, salt), friends: [], incoming: [], outgoing: [],
-      host: null, lastSeen: Date.now(), provider: 'password',
-    };
-    return { token: newToken(key(name)), username: name };
+  'POST /register': () => {
+    throw new HttpError(410, 'Password sign-in has been removed. Continue with Google instead.');
   },
-
-  'POST /login': (req, b) => {
-    const name = need(b.username, 'username'), pw = need(b.password, 'password');
-    const id = clientIp(req) + '|' + key(name);
-    checkRate(id);
-    const u = db.users[key(name)];
-    if (!u || !checkPw(pw, u)) { noteFail(id); throw new HttpError(401, 'Wrong username or password'); }
-    u.lastSeen = Date.now();
-    return { token: newToken(key(name)), username: u.name };
+  'POST /login': () => {
+    throw new HttpError(410, 'Password sign-in has been removed. Continue with Google instead.');
   },
 
   'POST /logout': (req) => {
@@ -232,21 +211,8 @@ const routes = {
     return { ok: true };
   },
 
-  'POST /password': (req, b) => {
-    const me = authed(req);
-    const current = need(b.currentPassword, 'currentPassword');
-    const next = validatePassword(need(b.newPassword, 'newPassword'));
-    if (!checkPw(current, me)) throw new HttpError(401, 'Current password is incorrect');
-    if (current === next) throw new HttpError(400, 'Pick a new password that is different from the current one');
-    const salt = crypto.randomBytes(16).toString('hex');
-    me.salt = salt;
-    me.hash = hashPw(next, salt);
-    me.provider = 'password';
-    const mk = key(me.name);
-    for (const [hash, owner] of Object.entries(db.tokens)) {
-      if (owner === mk) delete db.tokens[hash];
-    }
-    return { token: newToken(mk), username: me.name };
+  'POST /password': () => {
+    throw new HttpError(410, 'Password sign-in has been removed. Continue with Google instead.');
   },
 
   'GET /friends': (req) => {
@@ -435,16 +401,24 @@ const routes = {
   'POST /auth/google/exchange': async (req, b) => {
     const config = googleConfig();
     if (!config.googleEnabled) {
-      throw new HttpError(503, 'Google sign-in is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the FriendsMod backend.');
+      throw new HttpError(503, 'Google sign-in is not configured on this backend. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, then restart it.');
     }
     const code = typeof b.code === 'string' ? b.code.trim() : '';
     const redirectUri = typeof b.redirectUri === 'string' ? b.redirectUri.trim() : '';
     if (!code || !/^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}(\/[^\s#]*)?$/.test(redirectUri)) {
       throw new HttpError(400, 'Invalid Google sign-in request');
     }
+    let desired = null;
+    if (b.username !== undefined && b.username !== null && b.username !== '') {
+      if (typeof b.username !== 'string' || !NAME_RE.test(b.username.trim())) {
+        throw new HttpError(400, 'Username must be 3-16 letters, digits or underscores');
+      }
+      desired = b.username.trim();
+    }
+
     let tokenResponse, tokens;
     try {
-      tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      tokenResponse = await fetch(GOOGLE_OAUTH_BASE + '/token', {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
@@ -464,33 +438,48 @@ const routes = {
     }
     let infoResponse, info;
     try {
-      infoResponse = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(tokens.id_token)}`);
+      infoResponse = await fetch(GOOGLE_OAUTH_BASE + '/tokeninfo?id_token=' + encodeURIComponent(tokens.id_token));
       info = await infoResponse.json().catch(() => ({}));
     } catch {
       throw new HttpError(502, 'Google sign-in could not be completed. Try again.');
     }
+    const issuer = info.iss;
     if (!infoResponse.ok || info.aud !== config.googleClientId ||
+        (issuer !== 'https://accounts.google.com' && issuer !== 'accounts.google.com') ||
         (info.email_verified !== true && info.email_verified !== 'true') ||
-        typeof info.sub !== 'string' || !info.sub) {
+        typeof info.sub !== 'string' || !info.sub ||
+        typeof info.email !== 'string' || !info.email) {
       throw new HttpError(401, 'Google returned an account that could not be verified');
     }
 
     let u = Object.values(db.users).find(x => x.googleSub === info.sub);
-    if (!u) {
-      const email = typeof info.email === 'string' ? info.email : '';
-      const local = email.split('@')[0] || 'player';
-      const base = local.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'player';
-      let candidate = base.length >= 3 ? base : `player_${base}`.slice(0, 16);
-      for (let attempt = 0; attempt < 50; attempt++) {
-        if (!db.users[key(candidate)]) break;
-        const suffix = String(Math.floor(Math.random() * 9000) + 1000);
-        candidate = `${base.slice(0, Math.max(1, 16 - suffix.length))}${suffix}`;
+    if (u) {
+      if (desired && desired.toLowerCase() !== key(u.name)) {
+        throw new HttpError(409, `This Google account is already linked to ${u.name}`);
       }
-      const salt = crypto.randomBytes(16).toString('hex');
-      const randomPassword = crypto.randomBytes(32).toString('hex');
+    } else {
+      const email = typeof info.email === 'string' ? info.email : '';
+      let candidate;
+      if (desired) {
+        if (db.users[key(desired)]) {
+          throw new HttpError(409, 'That Mono username is already used by another account. Sign in with the Google account linked to it, or let Mono pick a username.');
+        }
+        candidate = desired;
+      } else {
+        const base = deriveUsername(email);
+        candidate = base;
+        if (db.users[key(candidate)]) {
+          let n = 1000 + Math.floor(Math.random() * 9000);
+          for (let attempt = 0; attempt < 50; attempt++) {
+            const suffix = String(n++);
+            const next = `${base.slice(0, 16 - suffix.length)}${suffix}`;
+            if (NAME_RE.test(next) && !db.users[key(next)]) { candidate = next; break; }
+          }
+          if (db.users[key(candidate)]) throw new HttpError(500, 'Could not allocate a username, try again');
+        }
+      }
       u = {
-        name: candidate, salt, hash: hashPw(randomPassword, salt),
-        friends: [], incoming: [], outgoing: [], host: null, lastSeen: Date.now(),
+        name: candidate, friends: [], incoming: [], outgoing: [], host: null, lastSeen: Date.now(),
         provider: 'google', googleSub: info.sub, email,
       };
       db.users[key(candidate)] = u;

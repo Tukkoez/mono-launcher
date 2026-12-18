@@ -168,8 +168,11 @@ the notes if the auto-generated body needs more detail.
 - **Updater signing fails:** confirm the `TAURI_SIGNING_PRIVATE_KEY` repository
   secret is present (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the key has a
   password). Never commit the private key.
-- **Release already exists:** delete the release and the tag, then push the tag
-  again. Do not reuse a tag for different code.
+- **Release already exists:** rerunning a beta tag is allowed: move the tag to
+  the new commit (`git push --force origin vX.Y.Z`), then re-run the Release
+  workflow. `tauri-action` updates the existing release in place and the Arch
+  job uploads its package with `--clobber`. For a final release, prefer bumping
+  the version instead of moving the tag.
 
 ## 6. How updates work
 
@@ -223,18 +226,20 @@ host-address publishing live in [`services/accounts-api`](../services/accounts-a
 The project deployment is `https://mono-accounts-api.skin-api.workers.dev` with
 D1 database `mono-accounts`. There is no Durable Object relay and no `MOD_SECRET`.
 
-The Worker implements FriendsMod's canonical contract plus non-destructive chat
-history, unread/read, password change, `/me` and Google routes. The canonical
+The Worker implements FriendsMod's Google-only account contract plus
+non-destructive chat history, unread/read, `/me` and Google routes. The canonical
 Node backend is
 [`monolauncherfriendmod/friendsmod/backend/server.js`](../monolauncherfriendmod/friendsmod/backend/server.js)
-and the same changes must keep both in sync.
+and the same changes must keep both in sync. Password routes (`POST /register`,
+`POST /login`, `POST /password`) return `410 Gone`; migration
+`0004_google_only.sql` drops the password hash column and login-throttle table,
+clears sessions and removes old password-only accounts.
 
 To deploy your own (or redeploy):
 
 ```bash
 cd services/accounts-api
 npx wrangler d1 migrations apply mono-accounts --remote
-# Optional Google sign-in:
 npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler deploy
@@ -250,10 +255,14 @@ node --check monolauncherfriendmod/friendsmod/backend/server.js
 node monolauncherfriendmod/friendsmod/backend/test.mjs
 ```
 
-Google sign-in uses the Worker env values above and a loopback OAuth redirect in
-the launcher. Until those credentials and an authorized redirect URI are
-configured, the Accounts page shows a clear "not configured yet" message. Never
-commit Worker secrets or OAuth secrets.
+Google sign-in requires a Google Cloud OAuth client of type **Desktop app**
+(enable the consent screen; add test users while in Testing or publish the app).
+The launcher opens Google with a random loopback redirect
+(`http://127.0.0.1:<port>/callback`), which Desktop clients allow automatically,
+and the backend exchanges the code and verifies the ID token. Until
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set on the Worker, the Accounts
+page shows a clear "not configured yet" message. Never commit Worker secrets or
+OAuth secrets.
 
 The privacy policy in `PRIVACY.md` / `website/privacy.html` documents local data,
 hosted account fields, Google data, message retention (30 days) and direct world
@@ -269,9 +278,11 @@ Mono). Update both when the backend's data handling changes.
 - [ ] Download buttons resolve to the right asset per platform (including Arch/CachyOS `.pkg.tar.zst`).
 - [ ] On CachyOS/Arch, `sudo pacman -U <package>.pkg.tar.zst` installs a launchable app with a desktop entry.
 - [ ] Instances, worlds and settings survive replacing the previous build; old local v0.2 profiles are archived/read-only and do not leave anyone logged in.
-- [ ] A new hosted Mono Account can register, sign in, sync to a second PC, and requires the password again after restart.
-- [ ] A wrong password is rejected and repeated failures are throttled; password change and lock/logout work.
-- [ ] Google sign-in either completes or shows the clear "not configured yet" notice.
+- [ ] A new Google sign-in creates a hosted Mono Account, syncs to a second PC, and requires Continue with Google again after restart.
+- [ ] Signing out forgets the session on this PC; a saved account can be selected and signed in again with the matching Google account.
+- [ ] Password routes (`POST /register`, `POST /login`, `POST /password`) return `410 Gone`; the Accounts UI has no password fields or password-change modal.
+- [ ] Legacy local profiles can move through Google sign-in with the same username and UUID when available.
+- [ ] Google sign-in either completes or shows the clear "not configured yet" notice (including when `GET /config` has `googleEnabled:false`).
 - [ ] Two accepted friends can add each other, chat, send a voice note, see unread counts and presence sync.
 - [ ] On Minecraft 1.21.1 Vanilla/Fabric/Quilt, launch injects the bundled FriendsMod, MonoOptimise and Fabric API via `-Dfabric.addMods` (unless the instance already provides the same mod id); a loaded singleplayer world can be hosted from Friends and a friend joins by username over the direct host address. Launch a Forge/NeoForge or non-1.21.1 instance to confirm it starts without bundled mods and logs why; no third-party mods are downloaded.
 - [ ] **Mono Boost** updates JVM arguments, enables MonoOptimise auto-boost and reports its summary; launching without a Mono session keeps mod features disabled.
@@ -288,7 +299,8 @@ Mono). Update both when the backend's data handling changes.
 | Update check cannot find a release | Publish a release with `latest.json` and updater artifacts first, or build with `MONO_GITHUB_REPO=owner/repo`. |
 | Update fails signature verification | The artifact was not signed with the key matching `plugins.updater.pubkey`; check `TAURI_SIGNING_PRIVATE_KEY`. |
 | Account sign-in fails with network error | Check the hosted Worker deployment, D1 migrations and the backend URL (`MONO_ACCOUNTS_API` if self-hosting). |
-| Google sign-in says not configured | Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on the backend and authorize the loopback redirect URI. |
+| Google sign-in says not configured | Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Desktop app OAuth client) on the backend, redeploy, and check `GET /config`. |
+| Google sign-in says access blocked | Add your Google account as a test user on the OAuth consent screen while it is in Testing, or publish the app. |
 | World hosting has no address / says to open a world | Start Minecraft through Mono Launcher, open a singleplayer world, stay signed in and keep the game running while hosting. |
 | Friend cannot connect to a hosted world | The connection is direct: make sure the host's TCP port is reachable (router port forwarding/firewall) and the published address is correct. |
 | Mod copy fails in CI | Copy exact jar names (`friendsmod-1.0.0.jar`, `monooptimise-1.0.0.jar`), not `*.jar`; update workflow names if `mod_version` changes. |

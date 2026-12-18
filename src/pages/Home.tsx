@@ -145,7 +145,7 @@ export function Home({ c }: { c: Ctx }) {
       ) : (
         <div className="start-steps">
           <Step n="01" title="Create an instance" text="Name it, pick a Minecraft version and a loader." onClick={() => c.openCreateInstance()} />
-          <Step n="02" title="Add a Mono Account" text="Create a hosted account with a password or Google, then unlock it to play." onClick={() => c.navigate("Accounts")} />
+          <Step n="02" title="Add a Mono Account" text="Continue with Google to create or restore your hosted Mono Account, then launch." onClick={() => c.navigate("Accounts")} />
           <Step n="03" title="Add friends & chat" text="Send friend requests, swap text or voice notes and join each other's worlds." onClick={() => c.navigate("Friends")} />
         </div>
       )}

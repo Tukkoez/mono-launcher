@@ -69,19 +69,10 @@ public class FriendsMod implements ClientModInitializer {
         });
     }
 
-    private static String mcName() { return MinecraftClient.getInstance().getSession().getUsername(); }
-
     private static void registerCommands(CommandDispatcher<FabricClientCommandSource> d) {
-        // /acc register|login <password>   (account name = your in-game username)
+        // Accounts are Google-only and signed in by Mono Launcher; launch injects
+        // the session token in memory. /acc only manages that session locally.
         d.register(literal("acc")
-            .then(literal("register").then(argument("password", StringArgumentType.word()).executes(c -> {
-                report(Social.register(mcName(), StringArgumentType.getString(c, "password")), v -> "Registered and logged in as " + Social.username());
-                return 1;
-            })))
-            .then(literal("login").then(argument("password", StringArgumentType.word()).executes(c -> {
-                report(Social.login(mcName(), StringArgumentType.getString(c, "password")), v -> "Logged in as " + Social.username());
-                return 1;
-            })))
             .then(literal("logout").executes(c -> {
                 report(Social.logout(), v -> "Logged out.");
                 return 1;

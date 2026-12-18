@@ -1,91 +1,27 @@
-import { useRef, useState } from "react";
-import { api, type Account, type AccountStore, type LegacyAccount } from "../lib/api";
+import { useState } from "react";
+import { api, type Account, type LegacyAccount } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 import { errorText, shortUuid } from "../lib/format";
-import { USERNAME_RE } from "../lib/mono";
 import { ConfirmModal, Modal } from "../components/Modal";
 import { AnyIcon } from "../components/icons-extra";
 import { PlayerAvatar } from "../components/PlayerAvatar";
 import { useToast } from "../components/Toasts";
-import { EmptyState, Icon, PageHeader, Segmented } from "../components/ui";
-
-type AddMode = "create" | "login";
-type AuthMode = "activate" | "change";
-interface AuthState { mode: AuthMode; account: Account }
-
-const MIN_PASSWORD = 6;
+import { EmptyState, Icon, PageHeader } from "../components/ui";
 
 export function Accounts({ c }: { c: Ctx }) {
   const toast = useToast();
-  const formRef = useRef<HTMLFormElement>(null);
-  const [mode, setMode] = useState<AddMode>("create");
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Account | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [auth, setAuth] = useState<AuthState | null>(null);
-  const [authPass, setAuthPass] = useState("");
-  const [newPass, setNewPass] = useState("");
-  const [newPass2, setNewPass2] = useState("");
-  const [authErr, setAuthErr] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
-  const [googleBusy, setGoogleBusy] = useState(false);
+  const [signInTarget, setSignInTarget] = useState<Account | null>(null);
+  const [signInErr, setSignInErr] = useState("");
+  const [signInBusy, setSignInBusy] = useState(false);
+  const [legacyBusy, setLegacyBusy] = useState<string | null>(null);
 
   const activeAccount = c.accounts.accounts.find((a) => a.id === c.accounts.active);
 
-  const resetPasswords = () => {
-    setPassword("");
-    setConfirm("");
-  };
-
-  const switchMode = (next: AddMode) => {
-    setMode(next);
-    resetPasswords();
-  };
-
-  const submitAdd = async () => {
-    if (adding) return;
-    const username = name.trim();
-    if (!USERNAME_RE.test(username)) {
-      toast("Usernames must be 3–16 letters, digits or underscores.", "error");
-      return;
-    }
-    if (mode === "create") {
-      if ([...password].length < MIN_PASSWORD) {
-        toast(`Mono Account passwords need at least ${MIN_PASSWORD} characters.`, "error");
-        return;
-      }
-      if (password !== confirm) {
-        toast("Passwords don't match.", "error");
-        return;
-      }
-    } else if (!password) {
-      toast("Enter your Mono Account password.", "error");
-      return;
-    }
-    setAdding(true);
-    try {
-      const store = mode === "create"
-        ? await api.registerAccount(username, password)
-        : await api.loginAccount(username, password);
-      c.setAccounts(store);
-      toast(
-        mode === "create" ? `Created hosted Mono Account ${username}` : `Signed in as ${username}`,
-        "success",
-      );
-      setName("");
-      resetPasswords();
-    } catch (e) {
-      toast(errorText(e), "error");
-    } finally {
-      setAdding(false);
-    }
-  };
-
   const googleSignIn = async () => {
-    if (googleBusy || adding) return;
+    if (googleBusy || signInBusy || legacyBusy) return;
     setGoogleBusy(true);
     try {
       const store = await api.googleSignIn();
@@ -99,29 +35,51 @@ export function Accounts({ c }: { c: Ctx }) {
     }
   };
 
-  const moveLegacy = (legacy: LegacyAccount, next: AddMode) => {
-    switchMode(next);
-    setName(legacy.name);
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const signInWithGoogle = async () => {
+    if (!signInTarget || signInBusy) return;
+    const target = signInTarget;
+    setSignInErr("");
+    setSignInBusy(true);
+    try {
+      const store = await api.googleSignIn(target.name);
+      c.setAccounts(store);
+      toast(`Signed in with Google as ${target.name}`, "success");
+      setSignInTarget(null);
+    } catch (e) {
+      setSignInErr(errorText(e));
+    } finally {
+      setSignInBusy(false);
+    }
   };
 
-  const openAuth = (nextMode: AuthMode, account: Account) => {
-    setAuthPass("");
-    setNewPass("");
-    setNewPass2("");
-    setAuthErr("");
-    setAuth({ mode: nextMode, account });
+  const moveLegacy = async (legacy: LegacyAccount) => {
+    if (legacyBusy || googleBusy) return;
+    setLegacyBusy(legacy.id);
+    try {
+      const store = await api.googleSignIn(legacy.name);
+      c.setAccounts(store);
+      toast(`Moved ${legacy.name} to a hosted Mono Account`, "success");
+    } catch (e) {
+      toast(errorText(e), "error");
+    } finally {
+      setLegacyBusy(null);
+    }
+  };
+
+  const openSignIn = (account: Account) => {
+    setSignInErr("");
+    setSignInTarget(account);
   };
 
   const selectAccount = (a: Account) => {
     if (a.id === c.accounts.active && a.signedIn) return;
-    openAuth("activate", a);
+    openSignIn(a);
   };
 
-  const lockAccount = async (a: Account) => {
+  const signOutAccount = async (a: Account) => {
     try {
       c.setAccounts(await api.logoutAccount(a.id));
-      toast(`${a.name} locked on this PC`, "success");
+      toast(`Signed out ${a.name} on this PC`, "success");
     } catch (e) {
       toast(errorText(e), "error");
     }
@@ -142,52 +100,6 @@ export function Accounts({ c }: { c: Ctx }) {
     }
   };
 
-  const submitAuth = async () => {
-    if (!auth || authBusy) return;
-    setAuthErr("");
-    if (auth.mode === "activate") {
-      if (!authPass) {
-        setAuthErr("Enter your Mono Account password.");
-        return;
-      }
-    } else {
-      if (!authPass) {
-        setAuthErr("Enter your current password first.");
-        return;
-      }
-      if ([...newPass].length < MIN_PASSWORD) {
-        setAuthErr(`The new password needs at least ${MIN_PASSWORD} characters.`);
-        return;
-      }
-      if (newPass !== newPass2) {
-        setAuthErr("New passwords don't match.");
-        return;
-      }
-      if (newPass === authPass) {
-        setAuthErr("Pick a new password that is different from the current one.");
-        return;
-      }
-    }
-
-    setAuthBusy(true);
-    try {
-      if (auth.mode === "activate") {
-        const store = await api.setActive(auth.account.id, authPass);
-        c.setAccounts(store);
-        toast(`${auth.account.name} unlocked and active`, "success");
-      } else {
-        const store = await api.changePassword(auth.account.id, authPass, newPass);
-        c.setAccounts(store);
-        toast(`Password updated for ${auth.account.name}`, "success");
-      }
-      setAuth(null);
-    } catch (e) {
-      setAuthErr(errorText(e));
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
   const copy = async (uuid: string) => {
     try {
       await navigator.clipboard.writeText(uuid);
@@ -197,140 +109,61 @@ export function Accounts({ c }: { c: Ctx }) {
     }
   };
 
-  const authTitle = !auth
+  const signInTitle = !signInTarget
     ? ""
-    : auth.mode === "activate"
-      ? auth.account.id === c.accounts.active
-        ? `Unlock ${auth.account.name}`
-        : `Switch to ${auth.account.name}`
-      : `Change password for ${auth.account.name}`;
-  const authSub = !auth
+    : signInTarget.id === c.accounts.active
+      ? `Sign in to ${signInTarget.name}`
+      : `Switch to ${signInTarget.name}`;
+  const signInSub = !signInTarget
     ? ""
-    : auth.mode === "activate"
-      ? "Enter this Mono Account's password. Mono verifies it with the hosted account service and keeps you signed in on this PC until the launcher closes."
-      : `Confirm your current password, then choose a new one (${MIN_PASSWORD}+ characters). Changing it signs you out everywhere else.`;
-  const authSubmitDisabled = authBusy
-    || (auth?.mode === "change"
-      ? !authPass || !newPass || !newPass2
-      : !authPass);
-
-  const creating = mode === "create";
+    : "Mono Accounts use Google sign-in only. Continue with Google using the Google account for this Mono username.";
 
   return (
     <section>
       <PageHeader
         kicker="Profiles"
         title="Accounts"
-        sub="Mono Accounts are hosted player accounts backed by FriendsMod's account service. Create one with a username and password or Google, sign in on any PC, and keep your friends, messages and hosted worlds in sync."
+        sub="Mono Accounts are hosted player accounts backed by FriendsMod's account service. Continue with Google to create your account on the first sign-in or restore it on any PC, and keep your friends, messages and hosted worlds in sync."
         actions={<span className="tag">{c.accounts.accounts.length} {c.accounts.accounts.length === 1 ? "account" : "accounts"}</span>}
       />
 
       <div className="accounts-layout">
-        <form ref={formRef} className="panel account-add" onSubmit={(e) => { e.preventDefault(); submitAdd(); }}>
+        <form className="panel account-add" onSubmit={(e) => { e.preventDefault(); googleSignIn(); }}>
           <div className="panel-head">
             <div>
-              <h2>{creating ? "Create a Mono Account" : "Sign in to Mono Accounts"}</h2>
+              <h2>Continue with Google</h2>
               <p className="muted small-text">
-                {creating
-                  ? `Pick a username and a password (${MIN_PASSWORD}+ characters). The account is created on the hosted account service and works on every PC.`
-                  : "Already have a Mono Account? Enter your username and password. On a new PC this adds the account to Mono."}
+                No Mono password to create or remember. Your first Google sign-in creates your Mono Account; later sign-ins restore it with the same username, UUID, friends and messages.
               </p>
             </div>
             <span className="tag tinted"><span className="tag-dot" />Hosted</span>
           </div>
 
-          <Segmented
-            label="Mono Account action"
-            value={mode}
-            onChange={switchMode}
-            options={[
-              { value: "create", label: "Create account" },
-              { value: "login", label: "Sign in" },
-            ]}
-          />
-
-          {creating && (
-            <div className="account-preview">
-              <PlayerAvatar size="large" />
-              <div className="col">
-                <span className="tiny muted">Account preview</span>
-                <strong>{name.trim() || "Player name"}</strong>
-                <span className="tiny muted">
-                  3–16 letters, digits or underscores · password required
-                </span>
-              </div>
+          <div className="account-preview">
+            <PlayerAvatar size="large" />
+            <div className="col">
+              <span className="tiny muted">How it works</span>
+              <strong>Google → Mono Account</strong>
+              <span className="tiny muted">
+                Google opens in your browser, then Mono receives a session for your account.
+              </span>
             </div>
-          )}
-
-          <label className="field">Mono Account username
-            <input
-              value={name}
-              maxLength={16}
-              placeholder="Steve"
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="username"
-              spellCheck={false}
-            />
-          </label>
-
-          {creating ? (
-            <div className="two account-passwords">
-              <label className="field">Password
-                <input
-                  type="password"
-                  value={password}
-                  maxLength={128}
-                  placeholder={`${MIN_PASSWORD}+ characters`}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="new-password"
-                />
-              </label>
-              <label className="field">Confirm password
-                <input
-                  type="password"
-                  value={confirm}
-                  maxLength={128}
-                  placeholder="Repeat password"
-                  onChange={(e) => setConfirm(e.target.value)}
-                  autoComplete="new-password"
-                />
-              </label>
-            </div>
-          ) : (
-            <label className="field">Password
-              <input
-                type="password"
-                value={password}
-                maxLength={128}
-                placeholder="Your Mono Account password"
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-            </label>
-          )}
+          </div>
 
           <p className="muted tiny account-safety-note">
-            <AnyIcon name="lock" size={12} /> Passwords are checked by the account service and hashed on the server. Mono never stores your password or session token on disk, so you sign in again after closing the launcher.
+            <AnyIcon name="shield" size={12} /> Mono never sees your Google password. Google confirms who you are, then the backend links your Google account ID to one Mono username and player UUID.
           </p>
 
-          <button className="solid wide with-icon" disabled={adding || googleBusy || !name.trim() || !password}>
-            <Icon name={creating ? "plus" : "arrowRight"} size={16} />
-            {adding ? (creating ? "Creating account…" : "Signing in…") : (creating ? "Create Mono Account" : "Sign in")}
-          </button>
-
-          <div className="account-or" role="separator"><span>or</span></div>
-
           <button
-            type="button"
-            className="soft wide with-icon google-btn"
-            onClick={googleSignIn}
-            disabled={googleBusy || adding}
+            type="submit"
+            className="solid wide with-icon google-btn"
+            disabled={googleBusy || signInBusy || Boolean(legacyBusy)}
           >
             <AnyIcon name={googleBusy ? "reset" : "user"} size={16} className={googleBusy ? "spin" : undefined} />
-            {googleBusy ? "Waiting for Google sign-in…" : creating ? "Create account with Google" : "Continue with Google"}
+            {googleBusy ? "Waiting for Google sign-in…" : "Continue with Google"}
           </button>
           <p className="muted tiny account-google-note">
-            Google opens in your browser and returns to Mono on this PC. Only your Google account ID and email address are used to create or match your Mono Account; your Google password never reaches Mono.
+            Google opens in your browser and returns to Mono on this PC. Your Google account ID and email address are used to create or match your Mono Account. Session tokens stay in memory and are never written to disk, so continue with Google again after closing Mono.
           </p>
         </form>
 
@@ -338,20 +171,20 @@ export function Accounts({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>Why hosted Mono Accounts?</h2>
-              <p className="muted small-text">One account for every PC and every Minecraft setup.</p>
+              <p className="muted small-text">One Google sign-in for every PC and every Minecraft setup.</p>
             </div>
             <span className="ms-mark">M</span>
           </div>
           <ul className="ms-features">
-            <li><AnyIcon name="lock" size={14} />Password required</li>
-            <li><AnyIcon name="user" size={14} />Google sign-in</li>
+            <li><AnyIcon name="user" size={14} />Google-only sign-in</li>
+            <li><AnyIcon name="shield" size={14} />No passwords to remember</li>
             <li><AnyIcon name="globe" size={14} />Sign in anywhere</li>
             <li><AnyIcon name="users" size={14} />Friends &amp; messages sync</li>
             <li><AnyIcon name="globe" size={14} />Friend world hosting</li>
             <li><AnyIcon name="shield" size={14} />Bundled FriendsMod + MonoOptimise</li>
           </ul>
           <p className="muted tiny ms-foot">
-            Mono Accounts work without a Microsoft login, including on cracked/offline Minecraft. Passwords and session tokens are never stored on this PC; you unlock the account again after closing Mono.
+            Mono Accounts work without a Microsoft login, including on cracked/offline Minecraft. Your Mono username is derived from your Google email (3–16 letters, digits or underscores), and moving a legacy profile keeps its exact name and UUID when available.
           </p>
         </div>
       </div>
@@ -362,7 +195,7 @@ export function Accounts({ c }: { c: Ctx }) {
           <div className="col legacy-copy">
             <strong>Local profiles are retired — move them to hosted Mono Accounts</strong>
             <p>
-              v0.3 replaces local profiles with hosted Mono Accounts that always require a password. Your old local profiles are listed here for reference and can no longer launch the game. Moving one registers (or signs in to) a hosted account with the same username and capitalization, keeping its player UUID and worlds.
+              v0.3 replaces local profiles with hosted Mono Accounts. Your old local profiles are listed here for reference and can no longer launch the game. Moving one continues with Google and asks the account service for the same username, keeping its player UUID and worlds when that username is available.
             </p>
             <ul className="legacy-list">
               {c.accounts.legacy.map((l) => (
@@ -372,11 +205,14 @@ export function Accounts({ c }: { c: Ctx }) {
                     <strong>{l.name}</strong>
                     <span className="uuid" title={l.uuid}>{shortUuid(l.uuid)}</span>
                   </span>
-                  <button type="button" className="solid small with-icon" onClick={() => moveLegacy(l, "create")}>
-                    <Icon name="plus" size={14} />Move to Mono Account
-                  </button>
-                  <button type="button" className="ghost small" onClick={() => moveLegacy(l, "login")}>
-                    Sign in instead
+                  <button
+                    type="button"
+                    className="solid small with-icon"
+                    onClick={() => moveLegacy(l)}
+                    disabled={legacyBusy !== null || googleBusy}
+                  >
+                    <AnyIcon name={legacyBusy === l.id ? "reset" : "user"} size={14} className={legacyBusy === l.id ? "spin" : undefined} />
+                    {legacyBusy === l.id ? "Waiting for Google…" : "Move with Google"}
                   </button>
                 </li>
               ))}
@@ -388,13 +224,13 @@ export function Accounts({ c }: { c: Ctx }) {
       <div className="section-head accounts-head">
         <div>
           <h2>Your accounts</h2>
-          <p className="muted small-text">Click a locked account to enter its password. Only a signed-in Mono Account can launch the game, and locking it forgets the session on this PC.</p>
+          <p className="muted small-text">Continue with Google to sign in to a saved account. Only a signed-in Mono Account can launch the game, and signing out forgets the session on this PC.</p>
         </div>
       </div>
 
       {c.accounts.accounts.length === 0 ? (
         <EmptyState icon="user" title="No Mono Accounts yet">
-          Create a hosted Mono Account above or sign in on this PC to sync friends, messages and hosted worlds.
+          Continue with Google above to create or restore a hosted Mono Account and sync friends, messages and hosted worlds.
         </EmptyState>
       ) : (
         <ul className="account-rows">
@@ -403,7 +239,12 @@ export function Accounts({ c }: { c: Ctx }) {
             const signedIn = a.signedIn;
             return (
               <li key={a.id} className={on ? "on" : ""}>
-                <button className="account-select" onClick={() => selectAccount(a)} aria-pressed={on}>
+                <button
+                  className="account-select"
+                  onClick={() => selectAccount(a)}
+                  aria-pressed={on}
+                  title={signedIn ? undefined : "Continue with Google to sign in to this account"}
+                >
                   <PlayerAvatar />
                   <span className="col account-copy">
                     <span className="account-name">
@@ -413,20 +254,15 @@ export function Accounts({ c }: { c: Ctx }) {
                       {signedIn ? (
                         <span className="tag lock-tag signed-tag"><AnyIcon name="check" size={11} />Signed in</span>
                       ) : (
-                        <span className="tag lock-tag"><AnyIcon name="lock" size={11} />Locked</span>
+                        <span className="tag lock-tag"><AnyIcon name="lock" size={11} />Signed out</span>
                       )}
                     </span>
                     <span className="uuid" title={a.uuid}>{shortUuid(a.uuid)}</span>
                   </span>
                 </button>
                 <div className="account-actions">
-                  {a.kind === "mono" && (
-                    <button className="icon-btn" onClick={() => openAuth("change", a)} aria-label={`Change password for ${a.name}`} title="Change password">
-                      <AnyIcon name="key" size={16} />
-                    </button>
-                  )}
                   {signedIn && (
-                    <button className="icon-btn" onClick={() => lockAccount(a)} aria-label={`Lock ${a.name} on this PC`} title="Lock on this PC">
+                    <button className="icon-btn" onClick={() => signOutAccount(a)} aria-label={`Sign out ${a.name} on this PC`} title="Sign out on this PC">
                       <AnyIcon name="lock" size={16} />
                     </button>
                   )}
@@ -445,7 +281,7 @@ export function Accounts({ c }: { c: Ctx }) {
 
       {activeAccount && (
         <p className="muted tiny accounts-foot">
-          Active account: <strong>{activeAccount.name}</strong>{activeAccount.signedIn ? " · signed in on this PC" : " · locked — enter its password when you launch or select it"}.
+          Active account: <strong>{activeAccount.name}</strong>{activeAccount.signedIn ? " · signed in on this PC" : " · signed out — continue with Google when you launch or select it"}.
         </p>
       )}
 
@@ -458,92 +294,47 @@ export function Accounts({ c }: { c: Ctx }) {
         confirmLabel="Remove from this PC"
         title="Remove account from this PC?"
       >
-        Remove <strong>{removeTarget?.name}</strong> from this PC? The hosted Mono Account still exists in the account service and can be signed into again on any PC. Worlds and instances on this computer are left untouched.
+        Remove <strong>{removeTarget?.name}</strong> from this PC? The hosted Mono Account still exists in the account service and can be signed into with Google again on any PC. Worlds and instances on this computer are left untouched.
       </ConfirmModal>
 
       <Modal
-        open={Boolean(auth)}
-        onClose={() => { if (!authBusy) setAuth(null); }}
-        title={authTitle}
-        sub={authSub}
+        open={Boolean(signInTarget)}
+        onClose={() => { if (!signInBusy) setSignInTarget(null); }}
+        title={signInTitle}
+        sub={signInSub}
         size="sm"
         footer={
           <>
-            <button className="ghost" onClick={() => setAuth(null)} disabled={authBusy}>Cancel</button>
+            <button className="ghost" onClick={() => setSignInTarget(null)} disabled={signInBusy}>Cancel</button>
             <button
-              className="solid"
-              type="submit"
-              form="account-auth-form"
-              disabled={authSubmitDisabled}
+              className="solid with-icon"
+              type="button"
+              onClick={signInWithGoogle}
+              disabled={signInBusy}
             >
-              {authBusy
-                ? "Working…"
-                : auth?.mode === "activate"
-                  ? "Unlock & switch"
-                  : "Update password"}
+              <AnyIcon name={signInBusy ? "reset" : "user"} size={15} className={signInBusy ? "spin" : undefined} />
+              {signInBusy ? "Waiting for Google…" : "Continue with Google"}
             </button>
           </>
         }
       >
-        {auth && (
-          <form id="account-auth-form" className="form-stack" onSubmit={(e) => { e.preventDefault(); submitAuth(); }}>
+        {signInTarget && (
+          <div className="form-stack">
             <div className="account-auth-id">
               <span className="setting-icon"><AnyIcon name="lock" size={17} /></span>
               <div className="col">
-                <strong>{auth.account.name}</strong>
+                <strong>{signInTarget.name}</strong>
                 <span className="muted tiny">
-                  {auth.account.kind === "mono" ? "Hosted Mono Account" : "Microsoft account"}
-                  {auth.account.signedIn ? " · signed in on this PC" : " · locked"}
+                  {signInTarget.kind === "mono" ? "Hosted Mono Account" : "Microsoft account"}
+                  {signInTarget.signedIn ? " · signed in on this PC" : " · signed out"}
                 </span>
               </div>
             </div>
-
-            {auth.mode === "change" ? (
-              <>
-                <label className="field">Current password
-                  <input
-                    autoFocus
-                    type="password"
-                    value={authPass}
-                    onChange={(e) => { setAuthPass(e.target.value); setAuthErr(""); }}
-                    autoComplete="current-password"
-                  />
-                </label>
-                <label className="field">New password
-                  <input
-                    type="password"
-                    value={newPass}
-                    maxLength={128}
-                    placeholder={`${MIN_PASSWORD}+ characters`}
-                    onChange={(e) => { setNewPass(e.target.value); setAuthErr(""); }}
-                    autoComplete="new-password"
-                  />
-                </label>
-                <label className="field">Confirm new password
-                  <input
-                    type="password"
-                    value={newPass2}
-                    maxLength={128}
-                    placeholder="Repeat new password"
-                    onChange={(e) => { setNewPass2(e.target.value); setAuthErr(""); }}
-                    autoComplete="new-password"
-                  />
-                </label>
-              </>
-            ) : (
-              <label className="field">Mono Account password
-                <input
-                  autoFocus
-                  type="password"
-                  value={authPass}
-                  maxLength={128}
-                  onChange={(e) => { setAuthPass(e.target.value); setAuthErr(""); }}
-                  autoComplete="current-password"
-                />
-              </label>
-            )}
-            {authErr && <p className="error" role="alert">{authErr}</p>}
-          </form>
+            <p className="muted small-text">
+              Google opens in your browser. Mono keeps the resulting session only in memory for this run — there is no password, and nothing is stored on this PC. Use the Google account linked to <strong>{signInTarget.name}</strong>, or the one you want to link if this is an older saved profile.
+            </p>
+            {signInErr && <p className="error" role="alert">{signInErr}</p>}
+          </div>
         )}
       </Modal>
     </section>

@@ -1,8 +1,8 @@
 # Mono Accounts API
 
-Cloudflare Worker + D1 hosted FriendsMod backend for Mono Accounts, synced
-friends, text/voice messaging, presence, optional Google sign-in and direct
-world-host address publishing. It speaks the same contract as the canonical
+Cloudflare Worker + D1 hosted FriendsMod backend for Google-only Mono Accounts,
+synced friends, text/voice messaging, presence and direct world-host address
+publishing. It speaks the same contract as the canonical
 zero-dependency Node backend in
 [`monolauncherfriendmod/friendsmod/backend/server.js`](../../monolauncherfriendmod/friendsmod/backend/server.js).
 
@@ -23,10 +23,16 @@ The complete route list and request/response shapes are documented at the top of
 [`src/index.js`](src/index.js). The Worker implements the FriendsMod contract
 plus launcher extensions:
 
-- `POST /register`, `POST /login`, `POST /logout`, `POST /password`, `GET /me`
-  — accounts. Passwords are hashed with PBKDF2-HMAC-SHA256 and a random salt;
-  only SHA-256 hashes of session tokens are stored in D1. Sessions last 30 days
-  and failed logins are throttled.
+- `GET /config`, `POST /auth/google/exchange`, `POST /logout`, `GET /me` —
+  Google-only accounts. The Worker exchanges the launcher's loopback OAuth code
+  with Google, verifies the ID token (`aud`, issuer, verified email, `sub`),
+  and matches or creates one account per Google account. `POST /auth/google/exchange`
+  accepts an optional `username` so moving a legacy profile can request its
+  exact name (and switching to a saved account requires the matching Google
+  account). No Mono password or password hash is stored; only SHA-256 hashes of
+  session tokens are stored in D1 and sessions last 30 days. The retired
+  password routes (`POST /register`, `POST /login`, `POST /password`) return
+  `410 Gone`.
 - `GET /friends`, `POST /friends/add|accept|remove` — synced friend lists and
   requests, returned as canonical usernames with online/host state.
 - `POST /messages` — text (up to 4000 characters) and voice notes (base64 audio,
@@ -38,15 +44,12 @@ plus launcher extensions:
   receipts; messages are retained for 30 days.
 - `POST /host`, `DELETE /host` — publish or clear the direct host address
   (`IP:port` or explicit address) shown to accepted friends.
-- `GET /config`, `POST /auth/google/exchange` — optional Google sign-in. Returns
-  a clear "not configured" response until the Google env values below are set.
 
 ## Deploy
 
 ```bash
 cd services/accounts-api
 npx wrangler d1 migrations apply mono-accounts --remote
-# Optional Google sign-in:
 npx wrangler secret put GOOGLE_CLIENT_ID
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler deploy
@@ -55,11 +58,31 @@ npx wrangler deploy
 Configuration lives in [`wrangler.toml`](wrangler.toml): D1 binding `DB` for
 database `mono-accounts` and the migrations in [`migrations/`](migrations/).
 `0003_friendsmod_backend.sql` retires the old relay table, clears stale world
-codes and creates the mod inbox table.
+codes and creates the mod inbox table. `0004_google_only.sql` drops the old
+password hash column and login-throttle table, clears existing sessions and
+removes old password-only accounts so their usernames can be linked to Google
+with the same UUID. Apply migrations before deploying the Google-only Worker.
 
-Google sign-in uses a desktop OAuth client: add the launcher's loopback redirect
-URI to the authorized redirect URIs in Google Cloud, then set the two env
-secrets. Never commit Worker secrets or OAuth credentials.
+### Google sign-in setup
+
+1. In Google Cloud Console, enable the Google Identity / OAuth consent screen
+   for your project (add yourself as a test user while in Testing, or publish
+   the app before opening it to everyone).
+2. Create an OAuth client ID with application type **Desktop app**. Desktop
+   clients allow the launcher's loopback redirect
+   `http://127.0.0.1:<random-port>/callback` without registering a fixed URI.
+3. Store the Desktop client's ID and secret privately as Worker secrets:
+
+   ```bash
+   cd services/accounts-api
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler deploy
+   ```
+
+Verify `GET /config` returns `{"googleClientId":"...","googleEnabled":true}`.
+Never commit Worker secrets or OAuth credentials. For the Node backend, set
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in its environment instead.
 
 ## Self-hosted alternative
 
@@ -69,15 +92,17 @@ Run the canonical Node backend (Node 18+, no npm install):
 node monolauncherfriendmod/friendsmod/backend/server.js
 ```
 
-It supports `PORT`, `DB_FILE` and `TRUST_PROXY=1`. Put it behind HTTPS for real
-use and build the launcher with `MONO_ACCOUNTS_API=https://your-backend`.
+It supports `PORT`, `DB_FILE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and
+`TRUST_PROXY=1`, and is Google-only just like the Worker (old password routes
+return `410 Gone`). Put it behind HTTPS for real use and build the launcher with
+`MONO_ACCOUNTS_API=https://your-backend`.
 
 ## Checks
 
 ```bash
 node --check src/index.js
 node test.mjs
-node ../monolauncherfriendmod/friendsmod/backend/test.mjs
+node ../../monolauncherfriendmod/friendsmod/backend/test.mjs
 ```
 
 ## Data and privacy

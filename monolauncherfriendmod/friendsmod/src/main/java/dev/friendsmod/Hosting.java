@@ -34,7 +34,7 @@ public final class Hosting {
         IntegratedServer server = mc.getServer();
         if (server == null) return "Open a singleplayer world first.";
         if (server.isRemote()) return "Your world is already open.";
-        if (!Social.loggedIn()) return "Log in first (/acc login <password>).";
+        if (!Social.loggedIn()) return "Sign in with Google in Mono Launcher and launch through Mono first.";
 
         offlineMode = offline;
         int port = NetworkUtils.findLocalPort();

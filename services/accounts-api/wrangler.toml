@@ -20,12 +20,12 @@ tag = "v2"
 deleted_classes = ["RelayRoom"]
 
 # This Worker is the hosted FriendsMod backend. It speaks the same contract as
-# `monolauncherfriendmod/friendsmod/backend/server.js` (account/friends/messages/
-# host routes, plus launcher chat history and Google sign-in).
+# `monolauncherfriendmod/friendsmod/backend/server.js` (friends/messages/host
+# routes, plus launcher chat history and Google sign-in).
 #
-# Passwords are hashed with PBKDF2-HMAC-SHA256 (per-password random salt) before
-# being stored in D1; only session token hashes are stored in the database.
+# Mono Accounts are Google-only: there is no password sign-in and only session
+# token hashes are stored in D1. Both Google secrets are required for sign-in.
 #
 # Secrets (set with `wrangler secret put`):
-#   GOOGLE_CLIENT_ID       Google OAuth desktop client id (optional)
-#   GOOGLE_CLIENT_SECRET   Google OAuth desktop client secret (optional)
+#   GOOGLE_CLIENT_ID       Google OAuth desktop client id (required for sign-in)
+#   GOOGLE_CLIENT_SECRET   Google OAuth desktop client secret (required for sign-in)

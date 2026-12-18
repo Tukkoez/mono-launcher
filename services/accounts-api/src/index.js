@@ -1,18 +1,14 @@
 /**
  * FriendsMod backend on Cloudflare Workers + D1.
  *
- * This Worker speaks the same canonical FriendsMod contract as
- * `monolauncherfriendmod/friendsmod/backend/server.js`, plus the non-destructive
- * chat/session extensions Mono Launcher needs:
+ * Google-only accounts with friends, direct messages, direct world hosting
+ * presence and the non-destructive chat/session extensions Mono Launcher needs:
  *
  *   GET  /                              health text
  *   GET  /config                        -> { googleClientId, googleEnabled }
- *   POST /register                      { username, password } -> { token, username }
- *   POST /login                         { username, password } -> { token, username }
+ *   POST /auth/google/exchange          { code, redirectUri, username? } -> { token, username }
  *   POST /logout                        Bearer -> { ok }
- *   POST /password                      Bearer + { currentPassword, newPassword } -> { token, username }
  *   GET  /me                            Bearer -> { username, provider, online, hosting, address }
- *   POST /auth/google/exchange          { code, redirectUri } -> { token, username }
  *
  *   GET  /friends                       Bearer -> { friends:[{name,online,host}], incoming:[name], outgoing:[name] }
  *   POST /friends/add                   Bearer + { name } -> { status: "requested"|"friends" }
@@ -29,14 +25,16 @@
  *   POST /host                          Bearer + { port } | { address } -> { address }
  *   DELETE /host                        Bearer -> { ok }
  *
- * Passwords are hashed with PBKDF2-HMAC-SHA256 and a random 16-byte salt.
- * Session tokens are 256-bit random values; only their SHA-256 hash is stored.
- * Text sent through /messages is stored in history and queued for FriendsMod's
- * destructive GET /messages inbox (max 256 characters per inbox entry).
+ * Password sign-in has been removed. Old /register, /login and /password
+ * routes return 410 Gone. Accounts are created or matched through Google
+ * OAuth; the backend verifies Google's ID token and stores your Google
+ * account ID (sub) and email, never a password. Session tokens are 256-bit
+ * random values and only their SHA-256 hash is stored. Text sent through
+ * /messages is stored in history and queued for FriendsMod's destructive
+ * GET /messages inbox (max 256 characters per inbox entry).
  */
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
-const PBKDF2_ITERATIONS = 100000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const ONLINE_WINDOW_MS = 15000;
@@ -47,9 +45,6 @@ const MAX_TEXT_CHARS = 4000;
 const MAX_LEGACY_TEXT_CHARS = 256;
 const MAX_VOICE_BYTES = 1_200_000;
 const MAX_VOICE_MS = 120000;
-const THROTTLE_WINDOW_MS = 15 * 60 * 1000;
-const THROTTLE_MAX_FAILURES = 5;
-const THROTTLE_BLOCK_MS = 5 * 60 * 1000;
 const ADDRESS_RE = /^[A-Za-z0-9.\-]{1,100}(:\d{1,5})?$/;
 
 const enc = new TextEncoder();
@@ -85,13 +80,6 @@ function base64(bytes) {
   return btoa(binary);
 }
 
-function fromBase64(text) {
-  const binary = atob(text);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
-  return out;
-}
-
 function toHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -102,43 +90,6 @@ function toBase64Url(bytes) {
 
 async function sha256Hex(text) {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text))));
-}
-
-async function pbkdf2(password, salt, iterations) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
-    key,
-    256,
-  );
-  return new Uint8Array(bits);
-}
-
-async function hashPassword(password) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
-  return `pbkdf2$sha256$${PBKDF2_ITERATIONS}$${base64(salt)}$${base64(hash)}`;
-}
-
-async function verifyPassword(password, stored) {
-  const parts = String(stored || "").split("$");
-  if (parts.length !== 5 || parts[0] !== "pbkdf2" || parts[1] !== "sha256") return false;
-  const iterations = Number(parts[2]);
-  if (!Number.isInteger(iterations) || iterations < 1000 || iterations > 2000000) return false;
-  const salt = fromBase64(parts[3]);
-  const expected = fromBase64(parts[4]);
-  const got = await pbkdf2(password, salt, iterations);
-  if (got.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < got.length; i++) diff |= got[i] ^ expected[i];
-  return diff === 0;
-}
-
-// Constant work for unknown usernames so login timing does not reveal accounts.
-let dummyHash = null;
-async function dummyVerify(password) {
-  if (!dummyHash) dummyHash = await hashPassword("friendsmod-dummy-password-for-timing");
-  await verifyPassword(password, dummyHash);
 }
 
 /* ---------- MD5 (for Java offline UUIDs; WebCrypto has no MD5) ---------- */
@@ -216,12 +167,12 @@ function normalizeUsername(value) {
   return USERNAME_RE.test(name) ? name : null;
 }
 
-function normalizePassword(value) {
-  if (typeof value !== "string") return null;
-  const length = [...value].length;
-  if (length < 6 || length > 128) return null;
-  if (/\p{Cc}/u.test(value)) return null;
-  return value;
+/** Default Mono username from a Google email local part. */
+function deriveUsername(email) {
+  const local = (typeof email === "string" ? email : "").split("@")[0] || "player";
+  const base = local.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16) || "player";
+  const candidate = base.length >= 3 ? base : `player_${base}`.slice(0, 16);
+  return USERNAME_RE.test(candidate) ? candidate : "player";
 }
 
 function validHostAddress(value) {
@@ -275,7 +226,7 @@ async function authenticate(request, env) {
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT s.token_hash, s.expires_at, a.id, a.username, a.username_lower, a.password_hash,
+    `SELECT s.token_hash, s.expires_at, a.id, a.username, a.username_lower,
             a.created_at, a.updated_at, a.last_seen, a.world, a.auth_provider
      FROM sessions s JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = ?`,
@@ -295,116 +246,7 @@ async function authenticate(request, env) {
   return { account: row, tokenHash };
 }
 
-/* ---------- Login throttling ---------- */
-
-async function throttleState(env, key, now) {
-  const row = await env.DB.prepare("SELECT failures, first_at, blocked_until FROM login_throttle WHERE key = ?")
-    .bind(key)
-    .first();
-  if (!row) return null;
-  if (row.blocked_until > now) {
-    return { blocked: true, retryAfter: Math.ceil((row.blocked_until - now) / 1000) };
-  }
-  if (now - row.first_at > THROTTLE_WINDOW_MS) return null;
-  return { blocked: false, failures: row.failures };
-}
-
-async function recordFailure(env, key, now) {
-  const row = await env.DB.prepare("SELECT failures, first_at, blocked_until FROM login_throttle WHERE key = ?")
-    .bind(key)
-    .first();
-  let failures = 1;
-  let firstAt = now;
-  if (row && now - row.first_at <= THROTTLE_WINDOW_MS) {
-    failures = row.failures + 1;
-    firstAt = row.first_at;
-  }
-  const blockedUntil = failures >= THROTTLE_MAX_FAILURES ? now + THROTTLE_BLOCK_MS : 0;
-  await env.DB.prepare(
-    `INSERT INTO login_throttle (key, failures, first_at, blocked_until) VALUES (?, ?, ?, ?)
-     ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, first_at = excluded.first_at,
-       blocked_until = excluded.blocked_until`,
-  )
-    .bind(key, failures, firstAt, blockedUntil)
-    .run();
-}
-
 /* ---------- Accounts ---------- */
-
-async function handleRegister(request, env) {
-  const body = await readBody(request);
-  if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const username = normalizeUsername(body.username);
-  if (!username) {
-    return fail(400, "invalid_username", "Username must be 3-16 letters, digits or underscores.");
-  }
-  const password = normalizePassword(body.password);
-  if (!password) {
-    return fail(400, "invalid_password", "Password must be 6-128 characters and cannot contain control characters.");
-  }
-
-  const lower = username.toLowerCase();
-  const existing = await env.DB.prepare("SELECT id FROM accounts WHERE username_lower = ?").bind(lower).first();
-  if (existing) {
-    return fail(409, "username_taken", "That username is already taken. Sign in instead, or pick another name.");
-  }
-
-  const now = Date.now();
-  const id = crypto.randomUUID();
-  const hash = await hashPassword(password);
-  try {
-    await env.DB.prepare(
-      `INSERT INTO accounts (id, username, username_lower, password_hash, created_at, updated_at, last_seen, world, auth_provider)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'password')`,
-    )
-      .bind(id, username, lower, hash, now, now, now)
-      .run();
-  } catch (e) {
-    if (String(e).includes("UNIQUE")) {
-      return fail(409, "username_taken", "That username is already taken. Sign in instead, or pick another name.");
-    }
-    throw e;
-  }
-  const token = await createSession(env, id);
-  return json({ token, username }, 201);
-}
-
-async function handleLogin(request, env) {
-  const body = await readBody(request);
-  if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const username = normalizeUsername(body.username);
-  if (!username || typeof body.password !== "string" || !body.password) {
-    return fail(400, "bad_credentials", "Enter your username and password.");
-  }
-  const lower = username.toLowerCase();
-  const throttleKey = `${clientIp(request)}|${lower}`;
-  const now = Date.now();
-  const state = await throttleState(env, throttleKey, now);
-  if (state?.blocked) {
-    return fail(429, "rate_limited", `Too many attempts. Try again in ${state.retryAfter} seconds.`, {
-      "retry-after": String(state.retryAfter),
-    });
-  }
-
-  const account = await env.DB.prepare(
-    "SELECT id, username, username_lower, password_hash, created_at FROM accounts WHERE username_lower = ?",
-  )
-    .bind(lower)
-    .first();
-  const password = String(body.password);
-  let ok = false;
-  if (account) ok = await verifyPassword(password, account.password_hash);
-  else await dummyVerify(password);
-  if (!account || !ok) {
-    await recordFailure(env, throttleKey, now);
-    return fail(401, "wrong_credentials", "Wrong username or password.");
-  }
-
-  await env.DB.prepare("DELETE FROM login_throttle WHERE key = ?").bind(throttleKey).run();
-  await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, account.id).run();
-  const token = await createSession(env, account.id);
-  return json({ token, username: account.username });
-}
 
 async function handleLogout(env, auth) {
   await env.DB.batch([
@@ -412,31 +254,6 @@ async function handleLogout(env, auth) {
     env.DB.prepare("UPDATE accounts SET world = NULL, last_seen = 0 WHERE id = ?").bind(auth.account.id),
   ]);
   return json({ ok: true });
-}
-
-async function handlePassword(request, env, auth) {
-  const body = await readBody(request);
-  if (!body) return fail(400, "bad_request", "Invalid request body.");
-  const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
-  const next = normalizePassword(body.newPassword);
-  if (!next) {
-    return fail(400, "invalid_password", "New password must be 6-128 characters and cannot contain control characters.");
-  }
-  if (!current) return fail(400, "bad_request", "Enter your current password.");
-  const ok = await verifyPassword(current, auth.account.password_hash);
-  if (!ok) return fail(401, "wrong_password", "Current password is incorrect.");
-  if (current === next) {
-    return fail(400, "same_password", "Pick a new password that is different from the current one.");
-  }
-  const now = Date.now();
-  const hash = await hashPassword(next);
-  await env.DB.batch([
-    env.DB.prepare("UPDATE accounts SET password_hash = ?, updated_at = ?, auth_provider = 'password' WHERE id = ?")
-      .bind(hash, now, auth.account.id),
-    env.DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(auth.account.id),
-  ]);
-  const token = await createSession(env, auth.account.id);
-  return json({ token, username: auth.account.username });
 }
 
 async function handleMe(env, auth) {
@@ -448,7 +265,7 @@ async function handleMe(env, auth) {
   const address = row && row.world ? row.world : null;
   return json({
     username: row ? row.username : auth.account.username,
-    provider: (row && row.auth_provider) || "password",
+    provider: "google",
     online: Boolean(row && Date.now() - (row.last_seen || 0) <= ONLINE_WINDOW_MS),
     hosting: Boolean(address),
     address,
@@ -800,13 +617,20 @@ async function handleGoogleExchange(request, env) {
     return fail(
       503,
       "google_not_configured",
-      "Google sign-in is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the backend.",
+      "Google sign-in is not configured on this backend. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, then deploy again.",
     );
   }
   const code = typeof body.code === "string" ? body.code.trim() : "";
   const redirectUri = typeof body.redirectUri === "string" ? body.redirectUri.trim() : "";
   if (!code || !/^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}(\/[^\s#]*)?$/.test(redirectUri)) {
     return fail(400, "bad_request", "Invalid Google sign-in request.");
+  }
+  let desired = null;
+  if (body.username !== undefined && body.username !== null && body.username !== "") {
+    desired = normalizeUsername(body.username);
+    if (!desired) {
+      return fail(400, "invalid_username", "Username must be 3-16 letters, digits or underscores.");
+    }
   }
 
   const form = new URLSearchParams({
@@ -839,59 +663,89 @@ async function handleGoogleExchange(request, env) {
     return fail(502, "google_failed", "Google sign-in could not be completed. Try again.");
   }
   const info = await infoResponse.json().catch(() => ({}));
+  const issuer = info.iss;
   if (
     !infoResponse.ok ||
     info.aud !== env.GOOGLE_CLIENT_ID ||
+    (issuer !== "https://accounts.google.com" && issuer !== "accounts.google.com") ||
     (info.email_verified !== true && info.email_verified !== "true") ||
     typeof info.sub !== "string" ||
-    !info.sub
+    !info.sub ||
+    typeof info.email !== "string" ||
+    !info.email
   ) {
     return fail(401, "google_failed", "Google returned an account that could not be verified.");
   }
 
   const now = Date.now();
   let account = await env.DB.prepare(
-    `SELECT id, username, username_lower, password_hash, created_at, auth_provider
+    `SELECT id, username, username_lower, created_at, auth_provider
      FROM accounts WHERE google_sub = ?`,
   )
     .bind(info.sub)
     .first();
-  if (!account) {
+  if (account) {
+    if (desired && desired.toLowerCase() !== account.username_lower) {
+      return fail(
+        409,
+        "google_account_exists",
+        `This Google account is already linked to ${account.username}.`,
+      );
+    }
+  } else {
     const email = typeof info.email === "string" ? info.email : "";
-    const local = email.split("@")[0] || "player";
-    const base = local.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16) || "player";
-    let baseName = base.length >= 3 ? base : `player_${base}`.slice(0, 16);
-    let candidate = baseName;
-    for (let attempt = 0; attempt < 50; attempt++) {
+    let candidate;
+    if (desired) {
       const taken = await env.DB.prepare("SELECT id FROM accounts WHERE username_lower = ?")
-        .bind(candidate.toLowerCase())
+        .bind(desired.toLowerCase())
         .first();
-      if (!taken) break;
-      const suffix = String(Math.floor(Math.random() * 9000) + 1000);
-      candidate = `${baseName.slice(0, Math.max(1, 16 - suffix.length))}${suffix}`;
+      if (taken) {
+        return fail(
+          409,
+          "username_taken",
+          "That Mono username is already used by another account. Sign in with the Google account linked to it, or let Mono pick a username.",
+        );
+      }
+      candidate = desired;
+    } else {
+      const base = deriveUsername(email);
+      candidate = base;
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const taken = await env.DB.prepare("SELECT id FROM accounts WHERE username_lower = ?")
+          .bind(candidate.toLowerCase())
+          .first();
+        if (!taken) break;
+        const suffix = String(Math.floor(Math.random() * 9000) + 1000);
+        candidate = `${base.slice(0, Math.max(1, 16 - suffix.length))}${suffix}`;
+      }
     }
     const id = crypto.randomUUID();
-    const randomPassword = await hashPassword(toBase64Url(crypto.getRandomValues(new Uint8Array(32))));
     try {
       await env.DB.prepare(
         `INSERT INTO accounts
-           (id, username, username_lower, password_hash, created_at, updated_at, last_seen, world,
+           (id, username, username_lower, created_at, updated_at, last_seen, world,
             google_sub, auth_provider, email)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, 'google', ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'google', ?)`,
       )
-        .bind(id, candidate, candidate.toLowerCase(), randomPassword, now, now, now, info.sub, email)
+        .bind(id, candidate, candidate.toLowerCase(), now, now, now, info.sub, email)
         .run();
       account = {
         id,
         username: candidate,
         username_lower: candidate.toLowerCase(),
-        password_hash: randomPassword,
         created_at: now,
         auth_provider: "google",
       };
     } catch (e) {
+      if (desired && String(e).includes("UNIQUE")) {
+        return fail(
+          409,
+          "username_taken",
+          "That Mono username is already used by another account. Sign in with the Google account linked to it, or let Mono pick a username.",
+        );
+      }
       account = await env.DB.prepare(
-        `SELECT id, username, username_lower, password_hash, created_at, auth_provider
+        `SELECT id, username, username_lower, created_at, auth_provider
          FROM accounts WHERE google_sub = ?`,
       )
         .bind(info.sub)
@@ -918,13 +772,13 @@ async function route(request, env) {
   if (method === "GET" && path === "/config") return handleConfig(env);
 
   const key = `${method} ${path}`;
-  if (key === "POST /register") return handleRegister(request, env);
-  if (key === "POST /login") return handleLogin(request, env);
+  if (key === "POST /register" || key === "POST /login" || key === "POST /password") {
+    return fail(410, "password_disabled", "Password sign-in has been removed. Continue with Google instead.");
+  }
   if (key === "POST /auth/google/exchange") return handleGoogleExchange(request, env);
 
   const authedRoutes = new Set([
     "POST /logout",
-    "POST /password",
     "GET /me",
     "GET /friends",
     "POST /friends/add",
@@ -945,8 +799,6 @@ async function route(request, env) {
   switch (key) {
     case "POST /logout":
       return handleLogout(env, auth);
-    case "POST /password":
-      return handlePassword(request, env, auth);
     case "GET /me":
       return handleMe(env, auth);
     case "GET /friends":
@@ -988,11 +840,9 @@ export default {
 };
 
 export {
+  deriveUsername,
   md5Bytes,
-  offlineUuid,
-  hashPassword,
-  verifyPassword,
   normalizeUsername,
-  normalizePassword,
+  offlineUuid,
   validHostAddress,
 };

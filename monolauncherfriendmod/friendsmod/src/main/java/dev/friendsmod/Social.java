@@ -38,21 +38,9 @@ public final class Social {
     public static String username() { return Store.data.username; }
 
     // ---------- accounts ----------
-
-    public static CompletableFuture<Void> register(String username, String password) { return auth("/register", username, password); }
-    public static CompletableFuture<Void> login(String username, String password) { return auth("/login", username, password); }
-
-    private static CompletableFuture<Void> auth(String path, String username, String password) {
-        JsonObject b = new JsonObject();
-        b.addProperty("username", username);
-        b.addProperty("password", password);
-        return Api.call("POST", path, b).thenAccept(o -> {
-            Store.data.token = o.get("token").getAsString();
-            Store.data.username = o.get("username").getAsString();
-            Store.save();
-            startPolling();
-        });
-    }
+    // Accounts are Google-only. Mono Launcher signs in through Google and
+    // injects the session token in memory at launch (Store.load reads the
+    // friendsmod.token system property), so the mod has no password login.
 
     public static CompletableFuture<Void> logout() {
         CompletableFuture<Void> f = Api.call("POST", "/logout", null).thenAccept(o -> { }).exceptionally(e -> null);
@@ -149,7 +137,7 @@ public final class Social {
             if (c instanceof Api.ApiException ae && ae.status == 401) { // token expired / revoked
                 Store.data.token = null;
                 Store.save();
-                MinecraftClient.getInstance().execute(() -> Chat.error("You were logged out. Use /acc login <password>."));
+                MinecraftClient.getInstance().execute(() -> Chat.error("Your Mono Account session expired. Sign in again with Google in Mono Launcher and relaunch."));
             }
             // otherwise: backend temporarily unreachable, try again next tick
         }

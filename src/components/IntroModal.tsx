@@ -26,13 +26,13 @@ const SLIDES: Slide[] = [
   {
     icon: "lock",
     kicker: "Mono Accounts",
-    title: "One hosted account, anywhere",
-    body: "Mono Accounts live on the hosted FriendsMod account service and are protected by a password or Google sign-in. Sign in on any PC and your identity, friends, messages and hosted worlds follow you.",
+    title: "One Google sign-in, anywhere",
+    body: "Mono Accounts live on the hosted FriendsMod account service and use Google sign-in only. First sign-in creates your account; later sign-ins restore it on any PC, along with your identity, friends, messages and hosted worlds.",
     points: [
-      "3–16 letters, digits or underscores; passwords are 6+ characters and hashed on the server",
-      "Use username + password or continue with Google",
-      "Mono never saves your password or session token on disk — unlock lasts until the launcher closes",
-      "Old local profiles can be moved to a hosted account with the same username and UUID",
+      "No Mono passwords — Google handles sign-in and Mono never sees your Google password",
+      "Your Mono username comes from your Google email (3–16 letters, digits or underscores)",
+      "Mono never saves session tokens on disk — continue with Google again after closing the launcher",
+      "Old local profiles can move to a hosted account with the same username and UUID",
     ],
   },
   {

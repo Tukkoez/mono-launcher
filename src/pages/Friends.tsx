@@ -761,7 +761,7 @@ export function Friends({ c }: { c: Ctx }) {
             </button>
           }
         >
-          Friend lists, online status, text and voice messaging and world hosting live on the hosted FriendsMod account service and sync across every PC you sign in on. Enter your Mono Account password in Accounts or when launching.
+          Friend lists, online status, text and voice messaging and world hosting live on the hosted FriendsMod account service and sync across every PC you sign in on. Continue with Google in Accounts or when launching.
         </EmptyState>
       </section>
     );

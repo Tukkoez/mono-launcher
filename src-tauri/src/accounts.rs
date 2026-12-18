@@ -1,14 +1,15 @@
 //! Accounts backed by the FriendsMod backend (hosted Worker or self-hosted Node).
 //!
-//! The backend speaks the canonical FriendsMod account contract:
-//! `POST /register` and `POST /login` return `{ token, username }`. Mono maps
-//! that username to a deterministic local account (`id` = offline UUID) and
-//! keeps the bearer token in memory for the current app run only. Nothing
-//! secret is ever written to `accounts.json`.
+//! Mono Accounts are Google-only. The backend exposes the Google OAuth client id
+//! through `GET /config`, and Mono runs a loopback browser OAuth flow. The
+//! backend verifies the Google ID token and returns `{ token, username }` from
+//! `POST /auth/google/exchange`. Mono maps that username to a deterministic
+//! local account (`id` = offline UUID) and keeps the bearer token in memory for
+//! the current app run only. Nothing secret is ever written to `accounts.json`.
 //!
 //! `accounts.json` only remembers which accounts were signed in on this PC and
-//! which one was active. After restarting the launcher the password has to be
-//! entered again.
+//! which one was active. After restarting the launcher you continue with Google
+//! again to sign in to an account.
 use crate::{fsutil, net, paths::root};
 use md5::{Digest, Md5};
 use reqwest::Method;
@@ -28,8 +29,6 @@ pub const DEFAULT_ACCOUNTS_API: &str = "https://mono-accounts-api.skin-api.worke
 
 const MIN_USERNAME: usize = 3;
 const MAX_USERNAME: usize = 16;
-const MIN_PASSWORD: usize = 6;
-const MAX_PASSWORD: usize = 128;
 
 pub fn accounts_api() -> &'static str {
     match option_env!("MONO_ACCOUNTS_API") {
@@ -113,8 +112,8 @@ struct RawStore {
 
 impl Store {
     /// Reads either the current format or a v0.2 `accounts.json` where local
-    /// `offline` profiles (possibly with password hashes) were stored. Local
-    /// profiles are moved into `legacy`; password hashes are discarded.
+    /// `offline` profiles (with retired local credentials) were stored. Local
+    /// profiles are moved into `legacy`; any unknown fields are discarded.
     fn from_json(text: &str) -> Result<Self, String> {
         let raw: RawStore = serde_json::from_str(text).map_err(|e| {
             format!("accounts.json is damaged ({e}). Repair or remove it before adding accounts.")
@@ -292,19 +291,6 @@ pub fn normalize_username(input: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
-pub fn normalize_password(password: &str) -> Result<(), String> {
-    let len = password.chars().count();
-    if !(MIN_PASSWORD..=MAX_PASSWORD).contains(&len) {
-        return Err(format!(
-            "Account passwords must be {MIN_PASSWORD}-{MAX_PASSWORD} characters."
-        ));
-    }
-    if password.chars().any(|c| c.is_control()) {
-        return Err("Password cannot contain control characters.".into());
-    }
-    Ok(())
-}
-
 fn api_url(path: &str) -> String {
     format!("{}{}", accounts_api(), path)
 }
@@ -395,107 +381,6 @@ pub fn list_accounts(app: AppHandle, sessions: State<'_, Sessions>) -> Result<St
 }
 
 #[tauri::command]
-pub async fn register_account(
-    app: AppHandle,
-    sessions: State<'_, Sessions>,
-    username: String,
-    password: String,
-) -> Result<StoreView, String> {
-    let username = normalize_username(&username)?;
-    normalize_password(&password)?;
-    let value = api_request(
-        Method::POST,
-        "/register",
-        None,
-        Some(json!({ "username": username, "password": password })),
-    )
-    .await?;
-    let sign_in = parse_sign_in(&value)?;
-    let mut store = load_store(&app)?;
-    remember_account(&mut store, &sign_in.account);
-    save_store(&app, &store)?;
-    sessions.replace_all(&sign_in.account.id, sign_in.token);
-    Ok(view(&store, &sessions))
-}
-
-#[tauri::command]
-pub async fn login_account(
-    app: AppHandle,
-    sessions: State<'_, Sessions>,
-    username: String,
-    password: String,
-) -> Result<StoreView, String> {
-    let username = normalize_username(&username)?;
-    if password.is_empty() {
-        return Err("Enter your account password.".into());
-    }
-    if password.chars().count() > MAX_PASSWORD || password.chars().any(|c| c.is_control()) {
-        return Err("Wrong username or password.".into());
-    }
-    let value = api_request(
-        Method::POST,
-        "/login",
-        None,
-        Some(json!({ "username": username, "password": password })),
-    )
-    .await?;
-    let sign_in = parse_sign_in(&value)?;
-    let mut store = load_store(&app)?;
-    remember_account(&mut store, &sign_in.account);
-    save_store(&app, &store)?;
-    sessions.replace_all(&sign_in.account.id, sign_in.token);
-    Ok(view(&store, &sessions))
-}
-
-async fn sign_in_existing(
-    app: &AppHandle,
-    sessions: &Sessions,
-    id: &str,
-    password: &str,
-) -> Result<Store, String> {
-    if password.is_empty() {
-        return Err("Enter this account's password.".into());
-    }
-    let store = load_store(app)?;
-    let Some(account) = store.account_by_id(id).cloned() else {
-        return Err("Account not found. Add or sign in to it again.".into());
-    };
-    if account.kind != "mono" {
-        return Err("Only Accounts hosted on the FriendsMod backend can sign in with a password right now.".into());
-    }
-    if password.chars().count() > MAX_PASSWORD || password.chars().any(|c| c.is_control()) {
-        return Err("Wrong username or password.".into());
-    }
-    let value = api_request(
-        Method::POST,
-        "/login",
-        None,
-        Some(json!({ "username": account.name, "password": password })),
-    )
-    .await?;
-    let sign_in = parse_sign_in(&value)?;
-    if !sign_in.account.name.eq_ignore_ascii_case(&account.name) {
-        return Err("The backend returned a different account. Try again.".into());
-    }
-    let mut store = store;
-    remember_account(&mut store, &sign_in.account);
-    save_store(app, &store)?;
-    sessions.replace_all(&sign_in.account.id, sign_in.token);
-    Ok(store)
-}
-
-#[tauri::command]
-pub async fn set_active_account(
-    app: AppHandle,
-    sessions: State<'_, Sessions>,
-    id: String,
-    password: String,
-) -> Result<StoreView, String> {
-    let store = sign_in_existing(&app, &sessions, &id, &password).await?;
-    Ok(view(&store, &sessions))
-}
-
-#[tauri::command]
 pub async fn logout_account(
     app: AppHandle,
     sessions: State<'_, Sessions>,
@@ -504,63 +389,9 @@ pub async fn logout_account(
     let store = load_store(&app)?;
     if let Some(token) = sessions.take(&id) {
         // Best effort: even if the network is down, the local launcher session
-        // is gone and the next launch needs the password again.
+        // is gone and the next launch needs Google sign-in again.
         let _ = api_request(Method::POST, "/logout", Some(&token), None).await;
     }
-    Ok(view(&store, &sessions))
-}
-
-#[tauri::command]
-pub async fn change_account_password(
-    app: AppHandle,
-    sessions: State<'_, Sessions>,
-    id: String,
-    current_password: String,
-    new_password: String,
-) -> Result<StoreView, String> {
-    if current_password.is_empty() {
-        return Err("Enter your current password first.".into());
-    }
-    normalize_password(&new_password)?;
-    if current_password == new_password {
-        return Err("Pick a new password that is different from the current one.".into());
-    }
-    let store = load_store(&app)?;
-    let Some(account) = store.account_by_id(&id).cloned() else {
-        return Err("Account not found. Add or sign in to it again.".into());
-    };
-    // Verify the current password (and obtain a live session) before changing it.
-    let login = api_request(
-        Method::POST,
-        "/login",
-        None,
-        Some(json!({ "username": account.name, "password": current_password })),
-    )
-    .await
-    .map_err(|e| {
-        let lower = e.to_lowercase();
-        if lower.contains("wrong username or password") || lower.contains("incorrect username or password") {
-            "Current password is incorrect.".to_string()
-        } else {
-            e
-        }
-    })?;
-    let login = parse_sign_in(&login)?;
-    if !login.account.name.eq_ignore_ascii_case(&account.name) {
-        return Err("Current password is incorrect.".into());
-    }
-    let changed = api_request(
-        Method::POST,
-        "/password",
-        Some(&login.token),
-        Some(json!({ "currentPassword": current_password, "newPassword": new_password })),
-    )
-    .await?;
-    let changed = parse_sign_in(&changed)?;
-    let mut store = store;
-    remember_account(&mut store, &changed.account);
-    save_store(&app, &store)?;
-    sessions.replace_all(&changed.account.id, changed.token);
     Ok(view(&store, &sessions))
 }
 
@@ -572,7 +403,12 @@ pub async fn change_account_password(
 pub async fn google_sign_in(
     app: AppHandle,
     sessions: State<'_, Sessions>,
+    username: Option<String>,
 ) -> Result<StoreView, String> {
+    let desired = match username {
+        Some(raw) if !raw.trim().is_empty() => Some(normalize_username(&raw)?),
+        _ => None,
+    };
     let config = api_request(Method::GET, "/config", None, None).await?;
     let client_id = config["googleClientId"].as_str().unwrap_or("").to_string();
     if client_id.is_empty() || config["googleEnabled"].as_bool() != Some(true) {
@@ -658,14 +494,26 @@ pub async fn google_sign_in(
         }
     };
 
+    let exchange_body = match &desired {
+        Some(name) => json!({ "code": code, "redirectUri": redirect_uri, "username": name }),
+        None => json!({ "code": code, "redirectUri": redirect_uri }),
+    };
     let value = api_request(
         Method::POST,
         "/auth/google/exchange",
         None,
-        Some(json!({ "code": code, "redirectUri": redirect_uri })),
+        Some(exchange_body),
     )
     .await?;
     let sign_in = parse_sign_in(&value)?;
+    if let Some(name) = &desired {
+        if !sign_in.account.name.eq_ignore_ascii_case(name) {
+            return Err(format!(
+                "That Google account signed in as {}, not {name}. Try the Google account linked to {name}.",
+                sign_in.account.name
+            ));
+        }
+    }
     let mut store = load_store(&app)?;
     remember_account(&mut store, &sign_in.account);
     save_store(&app, &store)?;
@@ -742,7 +590,7 @@ fn authorize_launch(
             .is_some_and(|token| !token.is_empty())
         {
             return Err(format!(
-                "Sign in to {} with your account password before launching.",
+                "Sign in to {} with Google before launching.",
                 account.name
             ));
         }
@@ -754,7 +602,7 @@ fn authorize_launch(
         .any(|l| l.uuid == player_uuid && l.name.eq_ignore_ascii_case(player_name))
     {
         return Err(
-            "Local profiles were replaced by hosted accounts. Create or sign in to an account with that username in Accounts, then launch."
+            "Local profiles were replaced by hosted accounts. Use Move to Mono Account in Accounts (Google sign-in) for that username, then launch."
                 .into(),
         );
     }
@@ -786,8 +634,8 @@ pub fn clear_sessions(sessions: &Sessions) {
 #[cfg(test)]
 mod tests {
     use super::{
-        account_from_name, authorize_launch, normalize_password, normalize_username, offline_uuid,
-        parse_sign_in, remember_account, Account, LegacyAccount, Sessions, Store,
+        account_from_name, authorize_launch, normalize_username, offline_uuid, parse_sign_in,
+        remember_account, Account, LegacyAccount, Sessions, Store,
     };
     use serde_json::json;
     use std::collections::HashMap;
@@ -805,21 +653,16 @@ mod tests {
     }
 
     #[test]
-    fn validates_usernames_and_passwords() {
+    fn validates_usernames() {
         assert_eq!(normalize_username(" Tuk4Tuk ").unwrap(), "Tuk4Tuk");
         assert!(normalize_username("ab").is_err());
         assert!(normalize_username("name with spaces").is_err());
         assert!(normalize_username("abcdefghijklmnopq").is_err());
         assert!(normalize_username("bad/name").is_err());
-        assert!(normalize_password("short").is_err());
-        assert!(normalize_password("123456").is_ok());
-        assert!(normalize_password("8chars!!").is_ok());
-        assert!(normalize_password(&"x".repeat(129)).is_err());
-        assert!(normalize_password("bad\npassword").is_err());
     }
 
     #[test]
-    fn migrates_v02_local_profiles_to_legacy_without_passwords() {
+    fn migrates_v02_local_profiles_to_legacy_and_drops_old_secrets() {
         let old = r##"{
             "accounts": [
                 {"id":"local-1","name":"Tuk4Tuk","kind":"offline","uuid":"b50ad385-829d-3141-a216-7e7d7539ba7f","password_hash":"$argon2id$secret"}
@@ -920,6 +763,13 @@ mod tests {
         };
         let err = authorize_launch(&legacy_store, &signed_in, "Old", &offline_uuid("Old")).unwrap_err();
         assert!(err.contains("Local profiles were replaced"));
+        let locked = Store {
+            accounts: vec![acc.clone()],
+            active: Some(acc.id.clone()),
+            legacy: vec![],
+        };
+        let err = authorize_launch(&locked, &HashMap::new(), "Alice", &acc.uuid).unwrap_err();
+        assert!(err.contains("with Google"));
     }
 
     #[test]

@@ -16,9 +16,9 @@ This policy explains the limited information involved.
 - Instances, worlds, screenshots, settings and launcher logs stay in Mono's
   local app data folder. They are not uploaded; hosting a world only publishes
   its address to your accepted friends, and the world itself stays on your PC.
-- Hosted Mono Account passwords and session tokens are never written to disk by
-  Mono Launcher. A session token is kept only in the launcher's (and the launched
-  game's) memory for the current run, so you sign in again after closing the
+- Mono Account session tokens are never written to disk by Mono Launcher. A
+  session token is kept only in the launcher's (and the launched game's) memory
+  for the current run, so you sign in with Google again after closing the
   launcher. FriendsMod's config file stores only the backend URL and last
   username.
 - The launcher keeps a small local record of which Mono Accounts you have used
@@ -26,20 +26,24 @@ This policy explains the limited information involved.
 
 ## Hosted Mono Accounts
 
-When you create or sign in to a Mono Account, the backend stores:
+Mono Accounts are Google-only. When you continue with Google, Google handles
+authentication in your browser and Mono receives your Google account ID and
+email address to create or match your Mono Account. Mono never receives your
+Google password. The backend stores:
 
-- your username and player UUID (derived from your username);
-- a salted password hash — never the password itself;
+- your Google account ID and email address;
+- your Mono username (derived from the local part of your Google email, or the
+  requested username when moving a legacy profile) and player UUID (derived from
+  your username);
 - hashes of session tokens (raw session tokens are never stored on the server),
   plus session expiry times on the hosted Worker;
 - a short "last seen" timestamp used to show whether you are online;
 - your friends list and pending friend requests;
 - while you are hosting, your hosting status and direct host address.
 
-If you choose Google sign-in, Google handles authentication and Mono receives
-your Google account ID and email address to create or match your Mono Account,
-along with the same account fields above. Mono never receives your Google
-password.
+Mono does not store a Mono Account password or password hash. Old password
+sign-in routes have been removed (`410 Gone`) and the hosted database no longer
+stores password hashes.
 
 ## Messages and voice notes
 
@@ -65,28 +69,29 @@ via router TCP port forwarding).
 ## Third parties and updates
 
 Mono relies on Cloudflare (hosted accounts/friends backend and database), GitHub
-(releases, updates and the project website) and, only if you choose Google
-sign-in, Google (authentication). Mono's update checker contacts GitHub to look
-for signed releases. We do not share data with advertisers or data brokers, and
-we do not sell personal information. We may disclose information if required by
-law or to protect the service from abuse.
+(releases, updates and the project website) and Google (authentication when you
+sign in to a Mono Account). Mono's update checker contacts GitHub to look for
+signed releases. We do not share data with advertisers or data brokers, and we
+do not sell personal information. We may disclose information if required by law
+or to protect the service from abuse.
 
 ## Security and retention
 
-Passwords are stored as salted hashes: PBKDF2-HMAC-SHA256 on the hosted Worker
-and scrypt on the canonical self-hosted Node backend. Traffic to Mono's hosted
-backend uses HTTPS. Account data is kept while your Mono Account exists; messages
-expire after 30 days; hosting status and host address are cleared when you stop
-hosting or sign out. No method of transmission or storage is completely secure.
+Mono does not store passwords; authentication is delegated to Google, and the
+backend stores only Google's account ID, your email address, account fields and
+hashes of session tokens. Traffic to Mono's hosted backend uses HTTPS. Account
+data is kept while your Mono Account exists; messages expire after 30 days;
+hosting status and host address are cleared when you stop hosting or sign out.
+No method of transmission or storage is completely secure.
 
 ## Your choices
 
-You can remove accounts from this PC in Accounts, lock a session at any time, stop
-hosting a world, remove friends, and avoid Google sign-in by using a username and
-password. Operators can self-host the Node backend instead of using Mono's
-hosted service. To request deletion of a hosted Mono Account and its stored data,
-open an issue at https://github.com/Tukkoez/mono-launcher/issues (do not include
-your password). We will verify ownership through the account before deleting it.
+You can remove accounts from this PC in Accounts, sign out at any time, stop
+hosting a world and remove friends. Operators can self-host the Node backend
+instead of using Mono's hosted service. To request deletion of a hosted Mono
+Account and its stored data, open an issue at
+https://github.com/Tukkoez/mono-launcher/issues. We will verify ownership through
+the linked Google account before deleting it.
 
 ## Changes
 

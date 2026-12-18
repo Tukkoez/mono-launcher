@@ -25,16 +25,15 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   const exit = g.exits[id];
   const consoleRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const [password, setPassword] = useState("");
-  const [unlocking, setUnlocking] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [joinFriend, setJoinFriend] = useState("");
   const [launchErr, setLaunchErr] = useState<string | null>(null);
   const modSupported = supportsBundledMods(active);
   // Launching requires an active, signed-in hosted Mono Account. After an app
-  // restart (or switching accounts) the account is locked until its password
-  // is verified with the hosted FriendsMod account service.
+  // restart (or switching accounts) the account is signed out until you
+  // continue with Google through the hosted FriendsMod account service.
   const locked = Boolean(player && !player.signedIn);
-  const working = busy || unlocking;
+  const working = busy || signingIn;
 
   useEffect(() => {
     const el = consoleRef.current;
@@ -43,8 +42,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
 
   useEffect(() => {
     if (!open) {
-      setPassword("");
-      setUnlocking(false);
+      setSigningIn(false);
       setJoinFriend("");
       setLaunchErr(null);
       return;
@@ -53,13 +51,12 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   }, [open, c.pendingJoinFriend]);
 
   useEffect(() => {
-    setPassword("");
+    setSigningIn(false);
     setLaunchErr(null);
   }, [player?.id, active?.id, player?.signedIn]);
 
   const doLaunch = async () => {
     if (!active || !player || working) return;
-    if (locked && !password) return;
     setLaunchErr(null);
     let friend: string | null = null;
     if (joinFriend.trim()) {
@@ -76,17 +73,24 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       friend = known?.name ?? typed;
     }
     if (locked) {
-      setUnlocking(true);
+      setSigningIn(true);
       try {
-        const store = await api.setActive(player.id, password);
+        const store = await api.googleSignIn(player.name);
         c.setAccounts(store);
-        setPassword("");
+        const signed = store.accounts.find((a) => a.id === store.active);
+        if (!signed || signed.id !== player.id) {
+          setSigningIn(false);
+          setLaunchErr(
+            `Google signed in as ${signed?.name ?? "another account"}. Select ${player.name} in Accounts and continue with Google again to launch it.`,
+          );
+          return;
+        }
       } catch (e) {
         setLaunchErr(errorText(e));
-        setUnlocking(false);
+        setSigningIn(false);
         return;
       }
-      setUnlocking(false);
+      setSigningIn(false);
     }
     const err = await g.launch(active, player, friend);
     if (err) {
@@ -135,9 +139,9 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             {running ? (
               <button className="solid danger with-icon" onClick={() => g.stop(id)}><AnyIcon name="stop" size={14} />Stop game</button>
             ) : (
-              <button className="solid with-icon" disabled={working || (locked && !password)} onClick={doLaunch}>
-                <AnyIcon name={locked ? "lock" : "play"} size={14} />
-                {unlocking ? "Unlocking…" : busy ? "Preparing…" : locked ? "Unlock & launch" : "Launch game"}
+              <button className="solid with-icon" disabled={working} onClick={doLaunch}>
+                <AnyIcon name={locked ? "user" : "play"} size={14} />
+                {signingIn ? "Waiting for Google…" : busy ? "Preparing…" : locked ? "Sign in with Google & launch" : "Launch game"}
               </button>
             )}
           </>
@@ -174,30 +178,21 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             <span className="muted tiny">
               {player.signedIn
                 ? "Signed in on this PC for this launcher session. Friends, messages and hosted worlds are in sync."
-                : "This account is locked. Enter its password to verify it with the account service before launching."}
+                : "This account is signed out. Continue with Google to verify it with the account service before launching — no password needed."}
             </span>
           </div>
         </div>
       )}
 
       {active && player && locked && (
-        <div className="launch-unlock">
-          <div className="launch-unlock-head">
+        <div className="launch-signin">
+          <div className="launch-signin-head">
             <span className="setting-icon"><AnyIcon name="lock" size={17} /></span>
             <div className="col">
-              <strong>Unlock {player.name}</strong>
-              <span className="muted tiny">Mono sends the password over HTTPS to the hosted account service, which verifies it and returns a session kept only in memory. It is never stored on this PC.</span>
+              <strong>Sign in to {player.name} with Google</strong>
+              <span className="muted tiny">Google opens in your browser. Mono links or matches this Mono username with your Google account and keeps the session only in memory for this run — nothing is stored on this PC.</span>
             </div>
           </div>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => { setPassword(e.target.value); setLaunchErr(null); }}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void doLaunch(); } }}
-            placeholder={`Mono Account password for ${player.name}`}
-            aria-label="Mono Account password"
-            autoComplete="current-password"
-          />
         </div>
       )}
 
@@ -316,7 +311,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       {(!active || !player) && (
         <div className="setup-hints">
           {!active && <p><strong>No instance yet.</strong> Create one and press Play to launch Minecraft.</p>}
-          {!player && <p><strong>No account.</strong> Create or sign in to a hosted Mono Account in Accounts.</p>}
+          {!player && <p><strong>No account.</strong> Continue with Google in Accounts to create or restore a hosted Mono Account.</p>}
         </div>
       )}
     </Modal>

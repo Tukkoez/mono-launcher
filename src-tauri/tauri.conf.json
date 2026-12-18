@@ -31,7 +31,7 @@
     "active": true,
     "targets": "all",
     "shortDescription": "A monochrome Minecraft launcher that stays out of the way.",
-    "longDescription": "Mono Launcher is a monochrome Minecraft launcher with isolated instances, hosted password-protected Mono Accounts, synced friends, text and voice chat, direct friend world hosting, automatic updates and the bundled FriendsMod and MonoOptimise Fabric mods.",
+    "longDescription": "Mono Launcher is a monochrome Minecraft launcher with isolated instances, hosted Google-only Mono Accounts, synced friends, text and voice chat, direct friend world hosting, automatic updates and the bundled FriendsMod and MonoOptimise Fabric mods.",
     "publisher": "Tukkoez",
     "homepage": "https://tukkoez.github.io/mono-launcher/",
     "icon": [

@@ -20,7 +20,7 @@ export interface Account {
   name: string;
   kind: "mono" | "microsoft";
   uuid: string;
-  /** True when this account has an unlocked in-memory session for this app run. */
+  /** True when this account has a live in-memory session for this app run. */
   signedIn: boolean;
 }
 export interface LegacyAccount { id: string; name: string; uuid: string }
@@ -93,17 +93,11 @@ export const api = {
   deleteInstance: (id: string) => invoke<void>("delete_instance", { id }),
 
   listAccounts: () => invoke<AccountStore>("list_accounts"),
-  registerAccount: (username: string, password: string) =>
-    invoke<AccountStore>("register_account", { username, password }),
-  loginAccount: (username: string, password: string) =>
-    invoke<AccountStore>("login_account", { username, password }),
-  setActive: (id: string, password: string) =>
-    invoke<AccountStore>("set_active_account", { id, password }),
   logoutAccount: (id: string) => invoke<AccountStore>("logout_account", { id }),
   removeAccount: (id: string) => invoke<AccountStore>("remove_account", { id }),
-  changePassword: (id: string, currentPassword: string, newPassword: string) =>
-    invoke<AccountStore>("change_account_password", { id, currentPassword, newPassword }),
-  googleSignIn: () => invoke<AccountStore>("google_sign_in"),
+  /** Run loopback Google OAuth. Pass a username to require that saved account. */
+  googleSignIn: (username?: string) =>
+    invoke<AccountStore>("google_sign_in", { username: username ?? null }),
 
   listFriends: () => invoke<FriendsView>("list_friends"),
   requestFriend: (username: string) => invoke<FriendsView>("request_friend", { username }),

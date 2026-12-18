@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const CLIENT_ID = "test-client-id.apps.googleusercontent.com";
+const CLIENT_SECRET = "test-client-secret";
 
 async function freePort() {
   const server = net.createServer();
@@ -19,12 +23,82 @@ async function freePort() {
   return port;
 }
 
-async function startBackend() {
+// Profiles returned by the mock Google tokeninfo endpoint.
+const PROFILES = {
+  "tok-alice": { sub: "sub-alice", email: "alice@example.com", email_verified: "true", aud: CLIENT_ID },
+  "tok-bob": { sub: "sub-bob", email: "bob@example.com", email_verified: true, aud: CLIENT_ID },
+  "tok-carol": { sub: "sub-carol", email: "carol@example.com", email_verified: "true", aud: CLIENT_ID },
+  "tok-carol2": { sub: "sub-carol2", email: "carol@other.example", email_verified: "true", aud: CLIENT_ID },
+  "tok-dave": { sub: "sub-dave", email: "dave@example.com", email_verified: "true", aud: CLIENT_ID },
+  "tok-unverified": { sub: "sub-unverified", email: "unverified@example.com", email_verified: false, aud: CLIENT_ID },
+  "tok-wrongaud": { sub: "sub-wrongaud", email: "wrong@example.com", email_verified: "true", aud: "other-client" },
+  "tok-noemail": { sub: "sub-noemail", email_verified: "true", aud: CLIENT_ID },
+};
+
+// Authorization codes issued by the mock Google OAuth server.
+const CODES = {
+  alice: "tok-alice",
+  aliceAgain: "tok-alice",
+  bob: "tok-bob",
+  carol: "tok-carol",
+  carol2: "tok-carol2",
+  dave: "tok-dave",
+  unverified: "tok-unverified",
+  wrongaud: "tok-wrongaud",
+  noemail: "tok-noemail",
+};
+
+async function startMockGoogle() {
+  const port = await freePort();
+  const server = http.createServer(async (req, res) => {
+    const send = (code, body) => {
+      res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(body));
+    };
+    const url = new URL(req.url, `http://127.0.0.1:${port}`);
+    if (req.method === "POST" && url.pathname === "/token") {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      const form = new URLSearchParams(raw);
+      if (
+        form.get("client_id") !== CLIENT_ID ||
+        form.get("client_secret") !== CLIENT_SECRET ||
+        form.get("grant_type") !== "authorization_code" ||
+        !/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(form.get("redirect_uri") || "")
+      ) {
+        return send(400, { error: "invalid_request" });
+      }
+      const idToken = CODES[form.get("code")];
+      if (!idToken) return send(400, { error: "invalid_grant" });
+      return send(200, { id_token: idToken, token_type: "Bearer" });
+    }
+    if (req.method === "GET" && url.pathname === "/tokeninfo") {
+      const profile = PROFILES[url.searchParams.get("id_token")];
+      if (!profile) return send(400, { error: "invalid_token" });
+      return send(200, { iss: "https://accounts.google.com", ...profile });
+    }
+    send(404, { error: "not_found" });
+  });
+  server.listen(port, "127.0.0.1");
+  await once(server, "listening");
+  return { server, port };
+}
+
+async function startBackend(googlePort, initialData) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "friendsmod-backend-"));
+  const dbFile = path.join(dir, "data.json");
+  if (initialData) await writeFile(dbFile, JSON.stringify(initialData));
   const port = await freePort();
   const child = spawn(process.execPath, ["server.js"], {
     cwd: here,
-    env: { ...process.env, PORT: String(port), DB_FILE: path.join(dir, "data.json") },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      DB_FILE: dbFile,
+      GOOGLE_CLIENT_ID: CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
+      GOOGLE_OAUTH_BASE: `http://127.0.0.1:${googlePort}`,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const base = `http://127.0.0.1:${port}`;
@@ -52,52 +126,113 @@ async function call(base, method, route, token, body) {
   return { status: response.status, data };
 }
 
-const server = await startBackend();
+const google = await startMockGoogle();
+const legacyToken = "legacy-raw-token";
+const legacyHash = createHash("sha256").update(legacyToken).digest("hex");
+const server = await startBackend(google.port, {
+  users: { legacy: { name: "legacy", salt: "old-salt", hash: "old-hash", friends: [] } },
+  tokens: { [legacyHash]: "legacy" },
+  inbox: {},
+  messages: [],
+  nextMsgId: 1,
+});
 try {
   const { base } = server;
+  const redirectUri = "http://127.0.0.1:41234/callback";
 
   let r = await call(base, "GET", "/config");
   assert.equal(r.status, 200);
-  assert.deepEqual(r.data, { googleClientId: "", googleEnabled: false });
+  assert.deepEqual(r.data, { googleClientId: CLIENT_ID, googleEnabled: true });
 
-  r = await call(base, "POST", "/register", null, { username: "alice", password: "123" });
-  assert.equal(r.status, 400);
-  r = await call(base, "POST", "/register", null, { username: "alice", password: "secret1" });
-  assert.equal(r.status, 200);
-  const alice = r.data;
-  assert.equal(alice.username, "alice");
-  assert.ok(alice.token);
-  r = await call(base, "POST", "/register", null, { username: "bob", password: "secret2" });
-  assert.equal(r.status, 200);
-  const bob = r.data;
-  r = await call(base, "POST", "/register", null, { username: "ALICE", password: "secret1" });
-  assert.equal(r.status, 409);
-  r = await call(base, "POST", "/login", null, { username: "alice", password: "wrongpw" });
+  // Password routes are retired and old password-only sessions/accounts are gone.
+  for (const route of ["/register", "/login", "/password"]) {
+    r = await call(base, "POST", route, null, { username: "alice", password: "secret1" });
+    assert.equal(r.status, 410);
+  }
+  r = await call(base, "GET", "/me", legacyToken);
   assert.equal(r.status, 401);
 
+  // Google exchange input validation and upstream failures.
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "alice", redirectUri: "https://evil.example/callback" });
+  assert.equal(r.status, 400);
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "unknown-code", redirectUri });
+  assert.equal(r.status, 401);
+  for (const code of ["unverified", "wrongaud", "noemail"]) {
+    r = await call(base, "POST", "/auth/google/exchange", null, { code, redirectUri });
+    assert.equal(r.status, 401, `expected 401 for ${code}`);
+  }
+
+  // First Google sign-in creates an account from the email local part.
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "alice", redirectUri });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "alice");
+  assert.ok(r.data.token);
+  const alice = r.data;
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "aliceAgain", redirectUri });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "alice");
+  assert.notEqual(r.data.token, alice.token);
+  const aliceLatest = r.data;
+
+  // Moving/restoring a specific username requires the matching Google account.
+  r = await call(base, "POST", "/auth/google/exchange", null, {
+    code: "bob", redirectUri, username: "custom_bob",
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "custom_bob");
+  const bob = r.data;
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "bob", redirectUri });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "custom_bob");
+  r = await call(base, "POST", "/auth/google/exchange", null, {
+    code: "bob", redirectUri, username: "alice",
+  });
+  assert.equal(r.status, 409);
+  r = await call(base, "POST", "/auth/google/exchange", null, {
+    code: "dave", redirectUri, username: "alice",
+  });
+  assert.equal(r.status, 409);
+
+  // Two Google accounts with the same email local part get distinct usernames.
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "carol", redirectUri });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "carol");
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "carol2", redirectUri });
+  assert.equal(r.status, 200);
+  assert.match(r.data.username, /^carol\d{4}$/);
+
+  // Session status endpoint reports Google as the provider.
+  r = await call(base, "GET", "/me", aliceLatest.token);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "alice");
+  assert.equal(r.data.provider, "google");
+  assert.equal(r.data.online, true);
+  assert.equal(r.data.hosting, false);
+  assert.equal(r.data.address, null);
+
   // Canonical FriendsMod friend flow by name.
-  r = await call(base, "POST", "/friends/add", alice.token, { name: "bob" });
+  r = await call(base, "POST", "/friends/add", aliceLatest.token, { name: "custom_bob" });
   assert.equal(r.status, 200);
   assert.deepEqual(r.data, { status: "requested" });
   let friends = await call(base, "GET", "/friends", bob.token);
   assert.deepEqual(friends.data.incoming, ["alice"]);
   r = await call(base, "POST", "/friends/add", bob.token, { name: "alice" });
   assert.deepEqual(r.data, { status: "friends" });
-  friends = await call(base, "GET", "/friends", alice.token);
-  assert.deepEqual(friends.data.friends, [{ name: "bob", online: true, host: null }]);
+  friends = await call(base, "GET", "/friends", aliceLatest.token);
+  assert.deepEqual(friends.data.friends, [{ name: "custom_bob", online: true, host: null }]);
 
   // Host publishing + online presence.
   r = await call(base, "POST", "/host", bob.token, { address: "bob.example.com:25565" });
   assert.deepEqual(r.data, { address: "bob.example.com:25565" });
-  friends = await call(base, "GET", "/friends", alice.token);
+  friends = await call(base, "GET", "/friends", aliceLatest.token);
   assert.equal(friends.data.friends[0].host, "bob.example.com:25565");
   r = await call(base, "DELETE", "/host", bob.token);
   assert.deepEqual(r.data, { ok: true });
-  friends = await call(base, "GET", "/friends", alice.token);
+  friends = await call(base, "GET", "/friends", aliceLatest.token);
   assert.equal(friends.data.friends[0].host, null);
 
   // Legacy mod message still lands in bob's destructive inbox.
-  r = await call(base, "POST", "/messages", alice.token, { to: "bob", text: "hello from the mod" });
+  r = await call(base, "POST", "/messages", aliceLatest.token, { to: "custom_bob", text: "hello from the mod" });
   assert.equal(r.status, 200);
   assert.equal(r.data.ok, true);
   assert.equal(r.data.message.body, "hello from the mod");
@@ -110,22 +245,22 @@ try {
   assert.deepEqual(inbox.data.messages, []);
 
   // Rich text and voice messages stay in non-destructive history.
-  r = await call(base, "POST", "/messages", alice.token, {
-    to: "bob", kind: "text", body: "rich from launcher",
+  r = await call(base, "POST", "/messages", aliceLatest.token, {
+    to: "custom_bob", kind: "text", body: "rich from launcher",
   });
   assert.equal(r.status, 200);
   assert.equal(r.data.message.kind, "text");
   const voice = Buffer.from("fake-opus-audio").toString("base64");
-  r = await call(base, "POST", "/messages", alice.token, {
-    to: "bob", kind: "voice", body: voice, durationMs: 1500,
+  r = await call(base, "POST", "/messages", aliceLatest.token, {
+    to: "custom_bob", kind: "voice", body: voice, durationMs: 1500,
   });
   assert.equal(r.status, 200);
   assert.equal(r.data.message.kind, "voice");
-  r = await call(base, "POST", "/messages", alice.token, {
-    to: "bob", kind: "voice", body: voice, durationMs: 0,
+  r = await call(base, "POST", "/messages", aliceLatest.token, {
+    to: "custom_bob", kind: "voice", body: voice, durationMs: 0,
   });
   assert.equal(r.status, 400);
-  r = await call(base, "POST", "/messages", alice.token, { to: "bob", kind: "text", body: "   " });
+  r = await call(base, "POST", "/messages", aliceLatest.token, { to: "custom_bob", kind: "text", body: "   " });
   assert.equal(r.status, 400);
 
   // The rich text is queued for the mod too; voice is not.
@@ -139,7 +274,7 @@ try {
   assert.equal(r.data.messages.length, 3);
   assert.deepEqual(r.data.messages.map((m) => m.kind), ["text", "text", "voice"]);
   assert.equal(r.data.messages[0].from, "alice");
-  assert.equal(r.data.messages[0].to, "bob");
+  assert.equal(r.data.messages[0].to, "custom_bob");
   assert.equal(r.data.messages[2].durationMs, 1500);
   // Calling history again does not consume it.
   let again = await call(base, "GET", historyUrl, bob.token);
@@ -155,42 +290,17 @@ try {
   r = await call(base, "GET", "/messages/unread", bob.token);
   assert.deepEqual(r.data, { counts: {}, total: 0 });
 
-  // Session status endpoint.
-  r = await call(base, "GET", "/me", alice.token);
-  assert.equal(r.data.username, "alice");
-  assert.equal(r.data.provider, "password");
-
-  // Password change revokes old sessions and returns a new token.
-  r = await call(base, "POST", "/password", alice.token, {
-    currentPassword: "wrongpw", newPassword: "newsecret",
-  });
-  assert.equal(r.status, 401);
-  r = await call(base, "POST", "/password", alice.token, {
-    currentPassword: "secret1", newPassword: "newsecret",
-  });
-  assert.equal(r.status, 200);
-  assert.ok(r.data.token);
-  const aliceNew = r.data.token;
-  r = await call(base, "GET", "/friends", alice.token);
-  assert.equal(r.status, 401);
-  r = await call(base, "POST", "/login", null, { username: "alice", password: "secret1" });
-  assert.equal(r.status, 401);
-  r = await call(base, "POST", "/login", null, { username: "alice", password: "newsecret" });
-  assert.equal(r.status, 200);
-
   // Logout invalidates that session.
-  r = await call(base, "POST", "/logout", aliceNew);
+  r = await call(base, "POST", "/logout", aliceLatest.token);
   assert.deepEqual(r.data, { ok: true });
-  r = await call(base, "GET", "/friends", aliceNew);
+  r = await call(base, "GET", "/friends", aliceLatest.token);
   assert.equal(r.status, 401);
-
-  // Google is disabled cleanly until configured.
-  r = await call(base, "POST", "/auth/google/exchange", null, { code: "x", redirectUri: "http://127.0.0.1:1234/cb" });
-  assert.equal(r.status, 503);
 
   console.log("FriendsMod Node backend integration tests passed");
 } finally {
   server.child.kill();
   await once(server.child, "exit");
   await rm(server.dir, { recursive: true, force: true });
+  google.server.close();
+  await once(google.server, "close");
 }
