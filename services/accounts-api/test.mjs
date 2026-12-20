@@ -81,11 +81,21 @@ function makeDb() {
         return statement;
       },
       async first() {
-        if (q.startsWith("SELECT id, username, username_lower, created_at, auth_provider FROM accounts WHERE google_sub = ?")) {
+        if (q.startsWith("SELECT id, username, username_lower, minecraft_name, created_at, auth_provider FROM accounts WHERE google_sub = ?")) {
           return bySub.get(args[0]) || null;
         }
-        if (q.startsWith("SELECT id FROM accounts WHERE username_lower = ?")) {
-          const acc = byName.get(args[0]);
+        if (q.startsWith("SELECT id FROM accounts WHERE username_lower = ?1 OR minecraft_name_lower = ?1 LIMIT 1")) {
+          const acc = [...accounts.values()].find(
+            (a) => a.username_lower === args[0] || a.minecraft_name_lower === args[0],
+          );
+          return acc ? { id: acc.id } : null;
+        }
+        if (q.startsWith("SELECT id FROM accounts WHERE id <> ?1 AND (username_lower = ?2 OR minecraft_name_lower = ?2) LIMIT 1")) {
+          const acc = [...accounts.values()].find(
+            (a) =>
+              a.id !== args[0] &&
+              (a.username_lower === args[1] || a.minecraft_name_lower === args[1]),
+          );
           return acc ? { id: acc.id } : null;
         }
         if (q.startsWith("SELECT s.token_hash, s.expires_at, a.id")) {
@@ -103,25 +113,37 @@ function makeDb() {
             last_seen: acc.last_seen,
             world: acc.world,
             auth_provider: acc.auth_provider,
+            minecraft_name: acc.minecraft_name,
           };
         }
-        if (q.startsWith("SELECT username, auth_provider, last_seen, world FROM accounts WHERE id = ?")) {
+        if (q.startsWith("SELECT username, minecraft_name, auth_provider, last_seen, world FROM accounts WHERE id = ?")) {
           const acc = accounts.get(args[0]);
           return acc
-            ? { username: acc.username, auth_provider: acc.auth_provider, last_seen: acc.last_seen, world: acc.world }
+            ? {
+                username: acc.username,
+                minecraft_name: acc.minecraft_name,
+                auth_provider: acc.auth_provider,
+                last_seen: acc.last_seen,
+                world: acc.world,
+              }
             : null;
         }
         throw new Error(`Unhandled first() SQL: ${q}`);
       },
       async run() {
         if (q.startsWith("INSERT INTO accounts")) {
-          const [id, username, username_lower, created_at, updated_at, last_seen, google_sub, email] = args;
+          const [id, username, username_lower, created_at, updated_at, last_seen, google_sub, email, minecraft_name, minecraft_name_lower] = args;
           if (byName.has(username_lower)) throw new Error("UNIQUE constraint failed: accounts.username_lower");
+          if ([...accounts.values()].some((a) => a.minecraft_name_lower === minecraft_name_lower)) {
+            throw new Error("UNIQUE constraint failed: accounts.minecraft_name_lower");
+          }
           if (bySub.has(google_sub)) throw new Error("UNIQUE constraint failed: accounts.google_sub");
           const acc = {
             id,
             username,
             username_lower,
+            minecraft_name,
+            minecraft_name_lower,
             created_at,
             updated_at,
             last_seen,
@@ -134,6 +156,19 @@ function makeDb() {
           byName.set(username_lower, acc);
           bySub.set(google_sub, acc);
           return { success: true, meta: { changes: 1 } };
+        }
+        if (q.startsWith("UPDATE accounts SET minecraft_name = ?, minecraft_name_lower = ?, updated_at = ? WHERE id = ?")) {
+          const [name, lower, updated_at, id] = args;
+          if ([...accounts.values()].some((a) => a.id !== id && a.minecraft_name_lower === lower)) {
+            throw new Error("UNIQUE constraint failed: accounts.minecraft_name_lower");
+          }
+          const acc = accounts.get(id);
+          if (acc) {
+            acc.minecraft_name = name;
+            acc.minecraft_name_lower = lower;
+            acc.updated_at = updated_at;
+          }
+          return { success: true, meta: { changes: acc ? 1 : 0 } };
         }
         if (q.startsWith("UPDATE accounts SET last_seen = ? WHERE id = ?")) {
           const acc = accounts.get(args[1]);
@@ -163,6 +198,7 @@ const PROFILES = {
   "tok-bob": { sub: "sub-bob", email: "bob@example.com", email_verified: true },
   "tok-carol": { sub: "sub-carol", email: "carol@example.com", email_verified: "true" },
   "tok-carol2": { sub: "sub-carol2", email: "carol@other.example", email_verified: "true" },
+  "tok-dave": { sub: "sub-dave", email: "dave@example.com", email_verified: "true" },
   "tok-unverified": { sub: "sub-unverified", email: "unverified@example.com", email_verified: false },
   "tok-noemail": { sub: "sub-noemail", email_verified: "true" },
 };
@@ -171,6 +207,7 @@ const CODES = {
   bob: "tok-bob",
   carol: "tok-carol",
   carol2: "tok-carol2",
+  dave: "tok-dave",
   unverified: "tok-unverified",
   noemail: "tok-noemail",
 };
@@ -228,6 +265,7 @@ for (const code of ["unverified", "noemail"]) {
 r = await exchange({ code: "alice" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "alice");
+assert.equal(r.data.minecraftName, "alice");
 assert.ok(r.data.token);
 const aliceToken = r.data.token;
 
@@ -238,6 +276,7 @@ r = await worker.fetch(
 assert.equal(r.status, 200);
 const me = await r.json();
 assert.equal(me.username, "alice");
+assert.equal(me.minecraftName, "alice");
 assert.equal(me.provider, "google");
 assert.equal(me.online, true);
 assert.equal(me.hosting, false);
@@ -254,9 +293,12 @@ assert.equal(r.data.code, "google_account_exists");
 r = await exchange({ code: "bob", username: "custom_bob" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "custom_bob");
+assert.equal(r.data.minecraftName, "custom_bob");
+const bobToken = r.data.token;
 r = await exchange({ code: "bob" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "custom_bob");
+assert.equal(r.data.minecraftName, "custom_bob");
 
 // A different Google account cannot claim an existing username.
 r = await exchange({ code: "carol", username: "custom_bob" });
@@ -267,15 +309,87 @@ assert.equal(r.data.code, "username_taken");
 r = await exchange({ code: "carol" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "carol");
+assert.equal(r.data.minecraftName, "carol");
+const carolToken = r.data.token;
 r = await exchange({ code: "carol2" });
 assert.equal(r.status, 200);
 assert.match(r.data.username, /^carol\d{4}$/);
+
+// Minecraft player name is separate from the immutable Mono username and must
+// not collide with another Mono user's username or Minecraft name.
+const updateMc = async (token, name) => {
+  const response = await worker.fetch(
+    new Request("https://backend.test/me/minecraft", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name }),
+    }),
+    env,
+  );
+  return { status: response.status, data: await response.json() };
+};
+r = await worker.fetch(
+  new Request("https://backend.test/me/minecraft", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "NoAuth" }),
+  }),
+  env,
+);
+assert.equal(r.status, 401);
+
+let mc = await updateMc(bobToken, "SkyMiner");
+assert.equal(mc.status, 200);
+assert.deepEqual(mc.data, { ok: true, username: "custom_bob", minecraftName: "SkyMiner" });
+r = await worker.fetch(
+  new Request("https://backend.test/me", { headers: { authorization: `Bearer ${bobToken}` } }),
+  env,
+);
+let bobMe = await r.json();
+assert.equal(bobMe.username, "custom_bob");
+assert.equal(bobMe.minecraftName, "SkyMiner");
+
+mc = await updateMc(aliceToken, "skyminer");
+assert.equal(mc.status, 409);
+assert.equal(mc.data.code, "name_taken");
+mc = await updateMc(carolToken, "alice");
+assert.equal(mc.status, 409);
+assert.equal(mc.data.code, "name_taken");
+mc = await updateMc(carolToken, "custom_bob");
+assert.equal(mc.status, 409);
+assert.equal(mc.data.code, "name_taken");
+mc = await updateMc(carolToken, "bad name");
+assert.equal(mc.status, 400);
+assert.equal(mc.data.code, "invalid_username");
+
+// A user may keep their own Mono username as their Minecraft name.
+mc = await updateMc(aliceToken, "Alice");
+assert.equal(mc.status, 200);
+assert.equal(mc.data.minecraftName, "Alice");
+assert.equal(mc.data.username, "alice");
+mc = await updateMc(carolToken, "CarolMC");
+assert.equal(mc.status, 200);
+assert.deepEqual(mc.data, { ok: true, username: "carol", minecraftName: "CarolMC" });
+
+// Signing in again restores the Mono username and its edited Minecraft name.
+r = await exchange({ code: "carol" });
+assert.equal(r.status, 200);
+assert.equal(r.data.username, "carol");
+assert.equal(r.data.minecraftName, "CarolMC");
+
+// A new Mono username cannot take another user's Minecraft name either.
+r = await exchange({ code: "dave", username: "SkyMiner" });
+assert.equal(r.status, 409);
+assert.equal(r.data.code, "username_taken");
 
 // Ensure our fake D1 really stored the shared session hash and account rows.
 const tokenHash = createHash("sha256").update(aliceToken).digest("hex");
 assert.ok(db.sessions.has(tokenHash));
 assert.equal(db.byName.get("alice").google_sub, "sub-alice");
 assert.equal(db.byName.get("alice").email, "alice@example.com");
+assert.equal(db.byName.get("alice").minecraft_name, "Alice");
+assert.equal(db.byName.get("custom_bob").minecraft_name, "SkyMiner");
+assert.equal(db.byName.get("carol").minecraft_name, "CarolMC");
 
 globalThis.fetch = realFetch;
 console.log("FriendsMod Worker unit tests passed");

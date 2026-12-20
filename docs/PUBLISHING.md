@@ -230,8 +230,12 @@ The project deployment is `https://mono-accounts-api.skin-api.workers.dev` with
 D1 database `mono-accounts`. There is no Durable Object relay and no `MOD_SECRET`.
 
 The Worker implements FriendsMod's Google-only account contract plus
-non-destructive chat history, unread/read, `/me` and Google routes. The canonical
-Node backend is
+non-destructive chat history, unread/read, `/me`, `/me/minecraft` and Google
+routes. Mono usernames are permanent; Minecraft player names are separate and
+editable but cannot collide with another Mono user's username or Minecraft
+name. `0005_minecraft_names.sql` adds `minecraft_name`/`minecraft_name_lower`
+(backfilling existing accounts to their username) and a unique index. The
+canonical Node backend is
 [`monolauncherfriendmod/friendsmod/backend/server.js`](../monolauncherfriendmod/friendsmod/backend/server.js)
 and the same changes must keep both in sync. Password routes (`POST /register`,
 `POST /login`, `POST /password`) return `410 Gone`; migration
@@ -282,10 +286,12 @@ modpack. Update both when data handling changes.
 - [ ] Download buttons resolve to the right asset per platform (including Arch/CachyOS `.pkg.tar.zst`).
 - [ ] On CachyOS/Arch, `sudo pacman -U <package>.pkg.tar.zst` installs a launchable app with a desktop entry.
 - [ ] Instances, worlds and settings survive replacing the previous build; old local v0.2 profiles are archived/read-only and do not leave anyone logged in.
-- [ ] A new Google sign-in creates a hosted Mono Account, syncs to a second PC, and requires Continue with Google again after restart.
+- [ ] A new Google sign-in creates a hosted Mono Account; the browser callback only says complete after the account is saved, and returning to Mono immediately shows the account.
+- [ ] Once an account exists, Continue with Google is hidden in Accounts and adding another uses the plus icon; cancelling or failing a pending sign-in resets the busy state, shows the error, and refreshes the account store.
+- [ ] A Mono username cannot be changed anywhere in the UI; a separate Minecraft player name can be edited while signed in, cannot match another Mono user's username or Minecraft name (case-insensitive, checked by the backend too), and launching injects the Minecraft name/UUID while FriendsMod keeps the Mono username.
 - [ ] Signing out forgets the session on this PC; a saved account can be selected and signed in again with the matching Google account.
 - [ ] Password routes (`POST /register`, `POST /login`, `POST /password`) return `410 Gone`; the Accounts UI has no password fields or password-change modal.
-- [ ] Legacy local profiles can move through Google sign-in with the same username and UUID when available.
+- [ ] Legacy local profiles can move through Google sign-in with the same Mono username and UUID when available.
 - [ ] Google sign-in either completes or shows the clear "not configured yet" notice (including when `GET /config` has `googleEnabled:false`).
 - [ ] Two accepted friends can add each other, chat, send a voice note, see unread counts and presence sync.
 - [ ] On Minecraft 1.21.1 Vanilla/Fabric/Quilt, launch injects the bundled FriendsMod, MonoOptimise and Fabric API via `-Dfabric.addMods` (unless the instance already provides the same mod id); a loaded singleplayer world can be hosted from Friends and a friend joins by username over the direct host address. Launch a Forge/NeoForge or non-1.21.1 instance to confirm it starts without bundled mods and logs why.

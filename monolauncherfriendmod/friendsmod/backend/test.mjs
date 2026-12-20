@@ -166,6 +166,7 @@ try {
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "alice", redirectUri });
   assert.equal(r.status, 200);
   assert.equal(r.data.username, "alice");
+  assert.equal(r.data.minecraftName, "alice");
   assert.ok(r.data.token);
   const alice = r.data;
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "aliceAgain", redirectUri });
@@ -197,6 +198,8 @@ try {
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "carol", redirectUri });
   assert.equal(r.status, 200);
   assert.equal(r.data.username, "carol");
+  assert.equal(r.data.minecraftName, "carol");
+  const carol = r.data;
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "carol2", redirectUri });
   assert.equal(r.status, 200);
   assert.match(r.data.username, /^carol\d{4}$/);
@@ -205,10 +208,54 @@ try {
   r = await call(base, "GET", "/me", aliceLatest.token);
   assert.equal(r.status, 200);
   assert.equal(r.data.username, "alice");
+  assert.equal(r.data.minecraftName, "alice");
   assert.equal(r.data.provider, "google");
   assert.equal(r.data.online, true);
   assert.equal(r.data.hosting, false);
   assert.equal(r.data.address, null);
+
+  // Minecraft player names are separate from immutable Mono usernames and may
+  // not collide with another Mono user's username or Minecraft name.
+  r = await call(base, "POST", "/me/minecraft", null, { name: "NoAuth" });
+  assert.equal(r.status, 401);
+  r = await call(base, "POST", "/me/minecraft", bob.token, { name: "SkyMiner" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data, { ok: true, username: "custom_bob", minecraftName: "SkyMiner" });
+  r = await call(base, "GET", "/me", bob.token);
+  assert.equal(r.data.username, "custom_bob");
+  assert.equal(r.data.minecraftName, "SkyMiner");
+  for (const taken of ["skyminer", "custom_bob", "carol"]) {
+    r = await call(base, "POST", "/me/minecraft", aliceLatest.token, { name: taken });
+    assert.equal(r.status, 409, `expected 409 for Minecraft name ${taken}`);
+  }
+  r = await call(base, "POST", "/me/minecraft", carol.token, { name: "alice" });
+  assert.equal(r.status, 409);
+  r = await call(base, "POST", "/me/minecraft", aliceLatest.token, { name: "bad name" });
+  assert.equal(r.status, 400);
+  r = await call(base, "POST", "/me/minecraft", carol.token, { name: "CarolMC" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data, { ok: true, username: "carol", minecraftName: "CarolMC" });
+  r = await call(base, "POST", "/me/minecraft", aliceLatest.token, { name: "CarolMC" });
+  assert.equal(r.status, 409);
+  // Keeping your own Mono username as your Minecraft name is allowed.
+  r = await call(base, "POST", "/me/minecraft", carol.token, { name: "carol" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data, { ok: true, username: "carol", minecraftName: "carol" });
+
+  // Signing in restores both names; a Mono username cannot take another user's
+  // Minecraft name either.
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "carol", redirectUri });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "carol");
+  assert.equal(r.data.minecraftName, "carol");
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "bob", redirectUri });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "custom_bob");
+  assert.equal(r.data.minecraftName, "SkyMiner");
+  r = await call(base, "POST", "/auth/google/exchange", null, {
+    code: "dave", redirectUri, username: "SkyMiner",
+  });
+  assert.equal(r.status, 409);
 
   // Canonical FriendsMod friend flow by name.
   r = await call(base, "POST", "/friends/add", aliceLatest.token, { name: "custom_bob" });

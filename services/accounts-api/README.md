@@ -23,16 +23,19 @@ The complete route list and request/response shapes are documented at the top of
 [`src/index.js`](src/index.js). The Worker implements the FriendsMod contract
 plus launcher extensions:
 
-- `GET /config`, `POST /auth/google/exchange`, `POST /logout`, `GET /me` —
-  Google-only accounts. The Worker exchanges the launcher's loopback OAuth code
-  with Google, verifies the ID token (`aud`, issuer, verified email, `sub`),
-  and matches or creates one account per Google account. `POST /auth/google/exchange`
-  accepts an optional `username` so moving a legacy profile can request its
-  exact name (and switching to a saved account requires the matching Google
-  account). No Mono password or password hash is stored; only SHA-256 hashes of
-  session tokens are stored in D1 and sessions last 30 days. The retired
-  password routes (`POST /register`, `POST /login`, `POST /password`) return
-  `410 Gone`.
+- `GET /config`, `POST /auth/google/exchange`, `POST /logout`, `GET /me`,
+  `POST /me/minecraft` — Google-only accounts. The Worker exchanges the
+  launcher's loopback OAuth code with Google, verifies the ID token (`aud`,
+  issuer, verified email, `sub`), and matches or creates one account per Google
+  account. `POST /auth/google/exchange` accepts an optional `username` so moving
+  a legacy profile can request its exact Mono username (and switching to a saved
+  account requires the matching Google account), and returns both `username`
+  (permanent) and `minecraftName`. `POST /me/minecraft {name}` changes only the
+  Minecraft player name; names colliding case-insensitively with another Mono
+  user's username or Minecraft name are rejected (`409 name_taken`). No Mono
+  password or password hash is stored; only SHA-256 hashes of session tokens are
+  stored in D1 and sessions last 30 days. The retired password routes
+  (`POST /register`, `POST /login`, `POST /password`) return `410 Gone`.
 - `GET /friends`, `POST /friends/add|accept|remove` — synced friend lists and
   requests, returned as canonical usernames with online/host state.
 - `POST /messages` — text (up to 4000 characters) and voice notes (base64 audio,
@@ -61,7 +64,9 @@ database `mono-accounts` and the migrations in [`migrations/`](migrations/).
 codes and creates the mod inbox table. `0004_google_only.sql` drops the old
 password hash column and login-throttle table, clears existing sessions and
 removes old password-only accounts so their usernames can be linked to Google
-with the same UUID. Apply migrations before deploying the Google-only Worker.
+with the same UUID. `0005_minecraft_names.sql` adds separate Minecraft name
+columns/index and backfills existing accounts from their Mono username. Apply
+migrations before deploying the updated Worker.
 
 ### Google sign-in setup
 

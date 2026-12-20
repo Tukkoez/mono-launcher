@@ -18,7 +18,10 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     fs,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
     time::Duration,
 };
 use tauri::{AppHandle, Manager, State};
@@ -64,12 +67,60 @@ impl Sessions {
     }
 }
 
+/// Tracks the loopback Google sign-in so the Accounts UI can cancel a browser
+/// flow that the user abandoned. Only one flow runs at a time.
+#[derive(Default)]
+pub struct SignInFlow {
+    active: Mutex<Option<(u64, tokio::sync::oneshot::Sender<()>)>>,
+    next_id: AtomicU64,
+}
+
+impl SignInFlow {
+    fn begin(&self) -> Result<(u64, tokio::sync::oneshot::Receiver<()>), String> {
+        let mut active = self
+            .active
+            .lock()
+            .map_err(|_| "Google sign-in is unavailable. Restart the launcher.".to_string())?;
+        if active.is_some() {
+            return Err("A Google sign-in is already in progress.".into());
+        }
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        *active = Some((id, tx));
+        Ok((id, rx))
+    }
+
+    fn finish(&self, id: u64) {
+        if let Ok(mut active) = self.active.lock() {
+            if active.as_ref().is_some_and(|(current, _)| *current == id) {
+                active.take();
+            }
+        }
+    }
+
+    fn cancel(&self) -> bool {
+        let sender = self.active.lock().ok().and_then(|mut active| active.take());
+        match sender {
+            Some((_, tx)) => {
+                let _ = tx.send(());
+                true
+            }
+            None => false,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Account {
     pub id: String,
+    /// The Mono username. This is permanent and is never renamed.
     pub name: String,
     pub kind: String, // mono | microsoft
+    /// Minecraft player UUID, derived from `minecraft_name` for Mono Accounts.
     pub uuid: String,
+    /// Minecraft player name. Separate from the fixed Mono username.
+    #[serde(default)]
+    pub minecraft_name: String,
 }
 
 /// A retired v0.2 local profile. Kept only so the UI can offer to move it to a
@@ -98,6 +149,8 @@ struct RawAccount {
     #[serde(default)]
     kind: String,
     uuid: String,
+    #[serde(default)]
+    minecraft_name: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -125,12 +178,30 @@ impl Store {
         };
         for acc in raw.accounts {
             match acc.kind.as_str() {
-                "mono" | "microsoft" => store.accounts.push(Account {
-                    id: acc.id,
-                    name: acc.name,
-                    kind: acc.kind,
-                    uuid: acc.uuid,
-                }),
+                "mono" => {
+                    let minecraft_name = acc
+                        .minecraft_name
+                        .filter(|name| valid_username(name))
+                        .unwrap_or_else(|| acc.name.clone());
+                    let uuid = offline_uuid(&minecraft_name);
+                    store.accounts.push(Account {
+                        id: acc.id,
+                        name: acc.name,
+                        kind: acc.kind,
+                        uuid,
+                        minecraft_name,
+                    });
+                }
+                "microsoft" => {
+                    let minecraft_name = acc.minecraft_name.unwrap_or_else(|| acc.name.clone());
+                    store.accounts.push(Account {
+                        id: acc.id,
+                        name: acc.name,
+                        kind: acc.kind,
+                        uuid: acc.uuid,
+                        minecraft_name,
+                    });
+                }
                 // v0.2 local profile ("offline") or any retired kind.
                 _ => store.push_legacy(acc.id, acc.name, acc.uuid),
             }
@@ -177,9 +248,13 @@ impl Store {
 #[serde(rename_all = "camelCase")]
 pub struct AccountView {
     pub id: String,
+    /// Fixed Mono username.
     pub name: String,
     pub kind: String,
+    /// Minecraft player UUID, derived from `minecraft_name`.
     pub uuid: String,
+    /// Minecraft player name, separate from the Mono username.
+    pub minecraft_name: String,
     /// True when this account has an in-memory session for this app run.
     pub signed_in: bool,
 }
@@ -239,6 +314,7 @@ fn view(store: &Store, sessions: &Sessions) -> StoreView {
                 name: a.name.clone(),
                 kind: a.kind.clone(),
                 uuid: a.uuid.clone(),
+                minecraft_name: a.minecraft_name.clone(),
                 signed_in: sessions.token(&a.id).is_some(),
             })
             .collect(),
@@ -273,6 +349,7 @@ pub(crate) fn account_from_name(name: &str) -> Account {
         name: name.to_string(),
         kind: "mono".into(),
         uuid,
+        minecraft_name: name.to_string(),
     }
 }
 
@@ -354,9 +431,17 @@ fn parse_sign_in(value: &Value) -> Result<ApiSignIn, String> {
         .or_else(|| value["name"].as_str())
         .unwrap_or_default();
     let name = normalize_username(name)?;
+    let minecraft_name = value["minecraftName"]
+        .as_str()
+        .or_else(|| value["minecraft_name"].as_str())
+        .unwrap_or(&name);
+    let minecraft_name = normalize_username(minecraft_name)?;
+    let mut account = account_from_name(&name);
+    account.uuid = offline_uuid(&minecraft_name);
+    account.minecraft_name = minecraft_name;
     Ok(ApiSignIn {
         token: token.to_string(),
-        account: account_from_name(&name),
+        account,
     })
 }
 
@@ -367,9 +452,11 @@ fn remember_account(store: &mut Store, account: &Account) {
         .retain(|l| !l.name.eq_ignore_ascii_case(&account.name));
     // The backend username is canonical; drop any stale local copy with the
     // same id (from an older backend) and impossible same-name duplicates.
-    store
-        .accounts
-        .retain(|a| a.id != account.id && !a.name.eq_ignore_ascii_case(&account.name));
+    store.accounts.retain(|a| {
+        a.id != account.id
+            && !a.name.eq_ignore_ascii_case(&account.name)
+            && !a.minecraft_name.eq_ignore_ascii_case(&account.minecraft_name)
+    });
     store.accounts.push(account.clone());
     store.active = Some(account.id.clone());
 }
@@ -395,21 +482,106 @@ pub async fn logout_account(
     Ok(view(&store, &sessions))
 }
 
-/// Signs in (or creates) an account through Google OAuth using a loopback
-/// redirect. Google's client id/secret live on the backend; the launcher never
-/// stores them. The authorization code is exchanged for a backend session and
-/// the browser tab is closed by the user.
-#[tauri::command]
-pub async fn google_sign_in(
-    app: AppHandle,
-    sessions: State<'_, Sessions>,
-    username: Option<String>,
-) -> Result<StoreView, String> {
-    let desired = match username {
-        Some(raw) if !raw.trim().is_empty() => Some(normalize_username(&raw)?),
-        _ => None,
+fn escape_html(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Browser landing page shown only after the Worker exchange and local save
+/// have finished, so it always reflects the real sign-in outcome.
+fn auth_page(title: &str, message: &str, ok: bool) -> String {
+    let accent = if ok { "#25b45f" } else { "#e05d5d" };
+    let title = escape_html(title);
+    let message = escape_html(message);
+    format!(
+        r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>{title} · Mono Launcher</title>
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0b;color:#f1f1f1;font-family:system-ui,sans-serif}}main{{max-width:34rem;margin:1.5rem;padding:2rem;border:1px solid #2c2c2c;border-left:4px solid {accent};border-radius:14px;background:#141414}}h1{{margin:0 0 .6rem;font-size:1.3rem}}p{{margin:0;color:#b9b9b9;line-height:1.55}}</style></head>
+<body><main><h1>{title}</h1><p>{message}</p></main></body></html>"#
+    )
+}
+
+async fn respond_page(socket: &mut tokio::net::TcpStream, status: &str, page: &str) {
+    use tokio::io::AsyncWriteExt;
+    let response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{page}",
+        page.len()
+    );
+    let _ = socket.write_all(response.as_bytes()).await;
+    let _ = socket.shutdown().await;
+}
+
+#[derive(Debug, PartialEq)]
+struct CallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+    error_description: Option<String>,
+}
+
+fn parse_callback(target: &str) -> Result<CallbackQuery, String> {
+    let parsed = reqwest::Url::parse(&format!("http://127.0.0.1{target}"))
+        .map_err(|_| "Google returned an invalid sign-in response.".to_string())?;
+    let mut callback = CallbackQuery {
+        code: None,
+        state: None,
+        error: None,
+        error_description: None,
     };
-    let config = api_request(Method::GET, "/config", None, None).await?;
+    for (key, value) in parsed.query_pairs() {
+        match key.as_ref() {
+            "code" => callback.code = Some(value.into_owned()),
+            "state" => callback.state = Some(value.into_owned()),
+            "error" => callback.error = Some(value.into_owned()),
+            "error_description" => callback.error_description = Some(value.into_owned()),
+            _ => {}
+        }
+    }
+    Ok(callback)
+}
+
+fn callback_error(error: &str, description: Option<&str>) -> String {
+    if error == "access_denied" {
+        return "Google sign-in was cancelled.".into();
+    }
+    match description.map(str::trim).filter(|d| !d.is_empty()) {
+        Some(description) => {
+            let short: String = description.chars().take(200).collect();
+            format!("Google sign-in failed ({error}: {short}).")
+        }
+        None => format!("Google sign-in failed ({error})."),
+    }
+}
+
+/// Cancels a pending loopback Google sign-in so the launcher never sits on
+/// "Waiting for Google" after the browser tab is closed or abandoned.
+#[tauri::command]
+pub fn cancel_google_sign_in(flow: State<'_, SignInFlow>) -> Result<(), String> {
+    flow.cancel();
+    Ok(())
+}
+
+async fn sign_in_flow(
+    app: &AppHandle,
+    sessions: &Sessions,
+    desired: Option<String>,
+    mut cancel: tokio::sync::oneshot::Receiver<()>,
+) -> Result<StoreView, String> {
+    let config = tokio::select! {
+        biased;
+        _ = &mut cancel => return Err("Google sign-in was cancelled.".into()),
+        res = api_request(Method::GET, "/config", None, None) => res?,
+    };
     let client_id = config["googleClientId"].as_str().unwrap_or("").to_string();
     if client_id.is_empty() || config["googleEnabled"].as_bool() != Some(true) {
         return Err(
@@ -438,10 +610,15 @@ pub async fn google_sign_in(
         .append_pair("access_type", "online");
     crate::open::open_web(url.as_str())?;
 
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::io::AsyncReadExt;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
-    let code = loop {
-        let (mut socket, _) = match tokio::time::timeout_at(deadline, listener.accept()).await {
+    loop {
+        let accepted = tokio::select! {
+            biased;
+            _ = &mut cancel => return Err("Google sign-in was cancelled.".into()),
+            res = tokio::time::timeout_at(deadline, listener.accept()) => res,
+        };
+        let (mut socket, _) = match accepted {
             Ok(Ok(pair)) => pair,
             Ok(Err(e)) => return Err(format!("Google sign-in listener failed: {e}")),
             Err(_) => return Err("Google sign-in timed out. Try again.".into()),
@@ -457,67 +634,156 @@ pub async fn google_sign_in(
             .lines()
             .next()
             .and_then(|line| line.split_whitespace().nth(1))
-            .unwrap_or("/");
-        let body = "<!doctype html><html><body style=\"font-family:system-ui;background:#0b0b0b;color:#eee;display:grid;place-items:center;height:100vh\"><div><h2>Sign-in complete</h2><p>You can close this tab and return to Mono Launcher.</p></div></body></html>";
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        );
-        let _ = socket.write_all(response.as_bytes()).await;
-        let _ = socket.shutdown().await;
-        if !target.starts_with("/callback") {
+            .unwrap_or("/")
+            .to_string();
+        if !(target == "/callback" || target.starts_with("/callback?")) {
+            let page = auth_page(
+                "Mono sign-in",
+                "This is Mono Launcher's Google sign-in callback. Return to Mono Launcher.",
+                false,
+            );
+            respond_page(&mut socket, "404 Not Found", &page).await;
             continue;
         }
-        let parsed = reqwest::Url::parse(&format!("http://127.0.0.1{target}"))
-            .map_err(|_| "Google returned an invalid sign-in response.".to_string())?;
-        let mut got_code = None;
-        let mut got_state = None;
-        let mut got_error = None;
-        for (key, value) in parsed.query_pairs() {
-            match key.as_ref() {
-                "code" => got_code = Some(value.into_owned()),
-                "state" => got_state = Some(value.into_owned()),
-                "error" => got_error = Some(value.into_owned()),
-                _ => {}
-            }
-        }
-        if let Some(error) = got_error {
-            return Err(format!("Google sign-in was cancelled or failed ({error})."));
-        }
-        if got_state.as_deref() != Some(state.as_str()) {
-            return Err("Google sign-in returned an unexpected state. Try again.".into());
-        }
-        match got_code {
-            Some(value) if !value.is_empty() => break value,
-            _ => return Err("Google did not return an authorization code.".into()),
-        }
-    };
 
-    let exchange_body = match &desired {
-        Some(name) => json!({ "code": code, "redirectUri": redirect_uri, "username": name }),
-        None => json!({ "code": code, "redirectUri": redirect_uri }),
+        // Keep the browser tab waiting until the exchange and local save have
+        // actually succeeded, so a failure never claims "Sign-in complete".
+        let result: Result<(StoreView, String), String> = async {
+            let callback = parse_callback(&target)?;
+            if let Some(error) = callback.error.as_deref() {
+                return Err(callback_error(error, callback.error_description.as_deref()));
+            }
+            if callback.state.as_deref() != Some(state.as_str()) {
+                return Err("Google sign-in returned an unexpected state. Try again.".into());
+            }
+            let code = callback
+                .code
+                .filter(|code| !code.is_empty())
+                .ok_or("Google did not return an authorization code.")?;
+            let exchange_body = match &desired {
+                Some(name) => json!({ "code": code, "redirectUri": redirect_uri, "username": name }),
+                None => json!({ "code": code, "redirectUri": redirect_uri }),
+            };
+            let exchange = api_request(
+                Method::POST,
+                "/auth/google/exchange",
+                None,
+                Some(exchange_body),
+            );
+            let value = tokio::select! {
+                biased;
+                _ = &mut cancel => return Err("Google sign-in was cancelled.".into()),
+                res = exchange => res?,
+            };
+            let sign_in = parse_sign_in(&value)?;
+            if let Some(name) = &desired {
+                if !sign_in.account.name.eq_ignore_ascii_case(name) {
+                    return Err(format!(
+                        "That Google account signed in as {}, not {name}. Try the Google account linked to {name}.",
+                        sign_in.account.name
+                    ));
+                }
+            }
+            let mut store = load_store(app)?;
+            remember_account(&mut store, &sign_in.account);
+            save_store(app, &store)?;
+            sessions.replace_all(&sign_in.account.id, sign_in.token);
+            Ok((view(&store, sessions), sign_in.account.name))
+        }
+        .await;
+
+        return match result {
+            Ok((view, username)) => {
+                let page = auth_page(
+                    "Signed in to Mono",
+                    &format!(
+                        "You're signed in as {username}. You can close this tab and return to Mono Launcher."
+                    ),
+                    true,
+                );
+                respond_page(&mut socket, "200 OK", &page).await;
+                Ok(view)
+            }
+            Err(message) => {
+                let page = auth_page(
+                    "Sign-in didn't complete",
+                    &format!("{message} Return to Mono Launcher and try again."),
+                    false,
+                );
+                respond_page(&mut socket, "400 Bad Request", &page).await;
+                Err(message)
+            }
+        };
+    }
+}
+
+/// Signs in (or creates) an account through Google OAuth using a loopback
+/// redirect. Google's client id/secret live on the backend; the launcher never
+/// stores them. The authorization code is exchanged for a backend session and
+/// the browser tab shows success only after the launcher has saved the account.
+#[tauri::command]
+pub async fn google_sign_in(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    flow: State<'_, SignInFlow>,
+    username: Option<String>,
+) -> Result<StoreView, String> {
+    let desired = match username {
+        Some(raw) if !raw.trim().is_empty() => Some(normalize_username(&raw)?),
+        _ => None,
     };
+    let (flow_id, cancel) = flow.begin()?;
+    let result = sign_in_flow(&app, &sessions, desired, cancel).await;
+    flow.finish(flow_id);
+    result
+}
+
+/// Updates the Minecraft player name of a signed-in Mono Account. The Mono
+/// username is permanent; the backend rejects Minecraft names already used by
+/// another Mono user (including their Mono username).
+#[tauri::command]
+pub async fn update_minecraft_name(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    id: String,
+    name: String,
+) -> Result<StoreView, String> {
+    let name = normalize_username(&name)?;
+    let mut store = load_store(&app)?;
+    let account = store
+        .account_by_id(&id)
+        .cloned()
+        .ok_or("Account not found.")?;
+    if account.kind != "mono" {
+        return Err("Only Mono Accounts have an editable Minecraft name.".into());
+    }
+    let token = sessions.token(&id).ok_or_else(|| {
+        format!(
+            "Sign in to {} with Google before changing its Minecraft name.",
+            account.name
+        )
+    })?;
     let value = api_request(
         Method::POST,
-        "/auth/google/exchange",
-        None,
-        Some(exchange_body),
+        "/me/minecraft",
+        Some(&token),
+        Some(json!({ "name": name })),
     )
     .await?;
-    let sign_in = parse_sign_in(&value)?;
-    if let Some(name) = &desired {
-        if !sign_in.account.name.eq_ignore_ascii_case(name) {
-            return Err(format!(
-                "That Google account signed in as {}, not {name}. Try the Google account linked to {name}.",
-                sign_in.account.name
-            ));
-        }
+    let canonical = value["minecraftName"].as_str().unwrap_or(&name);
+    let canonical = normalize_username(canonical)?;
+    if store.accounts.iter().any(|a| {
+        a.id != id
+            && (a.minecraft_name.eq_ignore_ascii_case(&canonical)
+                || a.name.eq_ignore_ascii_case(&canonical))
+    }) {
+        return Err("That Minecraft name is already used by another Mono user.".into());
     }
-    let mut store = load_store(&app)?;
-    remember_account(&mut store, &sign_in.account);
+    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == id) {
+        acc.minecraft_name = canonical.clone();
+        acc.uuid = offline_uuid(&canonical);
+    }
     save_store(&app, &store)?;
-    sessions.replace_all(&sign_in.account.id, sign_in.token);
     Ok(view(&store, &sessions))
 }
 
@@ -573,11 +839,11 @@ fn authorize_launch(
     signed_in: &HashMap<String, String>,
     player_name: &str,
     player_uuid: &str,
-) -> Result<(), String> {
+) -> Result<Account, String> {
     if let Some(account) = store
         .accounts
         .iter()
-        .find(|a| a.uuid == player_uuid && a.name == player_name)
+        .find(|a| a.uuid == player_uuid && a.minecraft_name == player_name)
     {
         if store.active.as_deref() != Some(account.id.as_str()) {
             return Err("That account is not active anymore. Pick it again in Accounts.".into());
@@ -594,7 +860,7 @@ fn authorize_launch(
                 account.name
             ));
         }
-        return Ok(());
+        return Ok(account.clone());
     }
     if store
         .legacy
@@ -609,13 +875,14 @@ fn authorize_launch(
     Err("That account is not saved on this PC anymore. Sign in again in Accounts.".into())
 }
 
-/// Called by the launch pipeline. A game only starts when the player is a
-/// saved account that is active and has a live in-memory session.
+/// Called by the launch pipeline. A game only starts when the Minecraft
+/// player name and UUID match a saved account that is active and has a live
+/// in-memory session. Returns the verified account (for its Mono username).
 pub fn verify_launch_credentials(
     app: &AppHandle,
     player_name: &str,
     player_uuid: &str,
-) -> Result<(), String> {
+) -> Result<Account, String> {
     let store = load_store(app)?;
     let sessions = app.state::<Sessions>();
     let guard = sessions
@@ -729,6 +996,40 @@ mod tests {
         // Older Worker responses with a nested account object still parse the username.
         let old = json!({ "token": "abc", "account": { "username": "Alice" } });
         assert!(parse_sign_in(&old).is_err());
+        // Minecraft player name can differ from the permanent Mono username.
+        let split = parse_sign_in(&json!({
+            "token": "abc",
+            "username": "Alice",
+            "minecraftName": "AceBuilder"
+        }))
+        .unwrap();
+        assert_eq!(split.account.name, "Alice");
+        assert_eq!(split.account.minecraft_name, "AceBuilder");
+        assert_eq!(split.account.id, offline_uuid("Alice"));
+        assert_eq!(split.account.uuid, offline_uuid("AceBuilder"));
+    }
+
+    #[test]
+    fn launch_uses_minecraft_name_and_uuid_not_mono_username() {
+        let mut acc = hosted("Alice");
+        acc.minecraft_name = "AceBuilder".into();
+        acc.uuid = offline_uuid("AceBuilder");
+        let mut store = Store {
+            accounts: vec![acc.clone()],
+            active: Some(acc.id.clone()),
+            legacy: vec![],
+        };
+        let mut signed_in = HashMap::new();
+        signed_in.insert(acc.id.clone(), "token".to_string());
+        let verified = authorize_launch(&store, &signed_in, "AceBuilder", &acc.uuid).unwrap();
+        assert_eq!(verified.name, "Alice");
+        assert_eq!(verified.minecraft_name, "AceBuilder");
+        // The Mono username is not the Minecraft player name anymore.
+        assert!(authorize_launch(&store, &signed_in, "Alice", &offline_uuid("Alice")).is_err());
+        assert!(authorize_launch(&store, &signed_in, "acebuilder", &acc.uuid).is_err());
+
+        store.active = None;
+        assert!(authorize_launch(&store, &signed_in, "AceBuilder", &acc.uuid).is_err());
     }
 
     #[test]

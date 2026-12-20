@@ -8,9 +8,14 @@
 // sign-in. Old /register, /login and /password routes return 410 Gone.
 //
 //   GET  /config -> {googleClientId,googleEnabled}
-//   POST /auth/google/exchange {code,redirectUri,username?} -> {token,username}
+//   POST /auth/google/exchange {code,redirectUri,username?} -> {token,username,minecraftName}
 //   POST /logout (Bearer) -> {ok:true}
-//   GET  /me (Bearer) -> {username,provider,online,hosting,address}
+//   GET  /me (Bearer) -> {username,minecraftName,provider,online,hosting,address}
+//   POST /me/minecraft (Bearer) + {name} -> {ok:true,username,minecraftName}
+//
+// The Mono username is permanent and identifies you to friends. The Minecraft
+// player name is separate and editable, but cannot match another Mono user's
+// username or Minecraft name.
 //
 //   GET  /friends -> {friends:[{name,online,host}],incoming:[name],outgoing:[name]}
 //   POST /friends/add|accept|remove {name} -> {status}|{ok}
@@ -40,6 +45,7 @@ const MAX_MESSAGE_BODY_BYTES = 2600000;
 const MAX_BODY_BYTES = 16384;
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const ADDRESS_RE = /^[A-Za-z0-9.\-]{1,100}(:\d{1,5})?$/;
+const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
 let db = { users: {}, tokens: {}, inbox: {}, messages: [], nextMsgId: 1 };
 try {
@@ -64,6 +70,10 @@ for (const [k, u] of Object.entries(db.users)) {
     delete db.users[k];
     continue;
   }
+  // Existing accounts start with their Mono username as the Minecraft name.
+  if (typeof u.minecraftName !== 'string' || !NAME_RE.test(u.minecraftName)) {
+    u.minecraftName = u.name;
+  }
   u.provider = 'google';
 }
 // Drop tokens belonging to removed legacy accounts.
@@ -85,7 +95,6 @@ function save() {
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 
-const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const key = n => String(n).toLowerCase();
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 function clientIp(req) {
@@ -179,6 +188,15 @@ function deriveUsername(email) {
   return NAME_RE.test(candidate) ? candidate : 'player';
 }
 
+/** True when a username or Minecraft name belongs to another Mono user. */
+function nameClaimed(name, exceptUser) {
+  const k = key(name);
+  if (db.users[k] && db.users[k] !== exceptUser) return true;
+  return Object.values(db.users).some(
+    u => u !== exceptUser && key(u.minecraftName || u.name) === k,
+  );
+}
+
 const routes = {
   'GET /config': () => googleConfig(),
 
@@ -186,11 +204,28 @@ const routes = {
     const me = authed(req);
     return {
       username: me.name,
+      minecraftName: me.minecraftName || me.name,
       provider: 'google',
       online: true,
       hosting: Boolean(me.host),
       address: me.host || null,
     };
+  },
+
+  // Changes only the Minecraft player name. The Mono username is permanent.
+  'POST /me/minecraft': (req, b) => {
+    const me = authed(req);
+    const raw = b.name ?? b.minecraftName;
+    const name = typeof raw === 'string' ? raw.trim() : '';
+    if (!NAME_RE.test(name)) {
+      throw new HttpError(400, 'Minecraft names must be 3-16 letters, digits or underscores');
+    }
+    if (nameClaimed(name, me)) {
+      throw new HttpError(409, 'That Minecraft name is already used by another Mono user');
+    }
+    me.minecraftName = name;
+    save();
+    return { ok: true, username: me.name, minecraftName: me.minecraftName };
   },
 
   'POST /register': () => {
@@ -461,32 +496,38 @@ const routes = {
       const email = typeof info.email === 'string' ? info.email : '';
       let candidate;
       if (desired) {
-        if (db.users[key(desired)]) {
-          throw new HttpError(409, 'That Mono username is already used by another account. Sign in with the Google account linked to it, or let Mono pick a username.');
+        if (nameClaimed(desired, null)) {
+          throw new HttpError(409, 'That name is already used by another Mono user. Sign in with the Google account linked to it, or let Mono pick a username.');
         }
         candidate = desired;
       } else {
         const base = deriveUsername(email);
         candidate = base;
-        if (db.users[key(candidate)]) {
+        if (nameClaimed(candidate, null)) {
+          let found = false;
           let n = 1000 + Math.floor(Math.random() * 9000);
           for (let attempt = 0; attempt < 50; attempt++) {
             const suffix = String(n++);
             const next = `${base.slice(0, 16 - suffix.length)}${suffix}`;
-            if (NAME_RE.test(next) && !db.users[key(next)]) { candidate = next; break; }
+            if (NAME_RE.test(next) && !nameClaimed(next, null)) { candidate = next; found = true; break; }
           }
-          if (db.users[key(candidate)]) throw new HttpError(500, 'Could not allocate a username, try again');
+          if (!found) throw new HttpError(500, 'Could not allocate a username, try again');
         }
       }
       u = {
-        name: candidate, friends: [], incoming: [], outgoing: [], host: null, lastSeen: Date.now(),
-        provider: 'google', googleSub: info.sub, email,
+        name: candidate, minecraftName: candidate, friends: [], incoming: [], outgoing: [],
+        host: null, lastSeen: Date.now(), provider: 'google', googleSub: info.sub, email,
       };
       db.users[key(candidate)] = u;
     }
     u.lastSeen = Date.now();
     save();
-    return { token: newToken(key(u.name)), username: u.name, provider: 'google' };
+    return {
+      token: newToken(key(u.name)),
+      username: u.name,
+      minecraftName: u.minecraftName || u.name,
+      provider: 'google',
+    };
   },
 };
 

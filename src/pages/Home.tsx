@@ -68,7 +68,7 @@ export function Home({ c }: { c: Ctx }) {
                 <span className="tag boost-tag"><AnyIcon name="bolt" size={11} />Mono Boost · {active.viewDistance} chunks</span>
               )}
               {player ? (
-                <span className="tag"><span className="tag-dot ok-dot" />{player.name}</span>
+                <span className="tag" title={`Mono Account ${player.name}`}><span className="tag-dot ok-dot" />MC: {player.minecraftName}</span>
               ) : (
                 <span className="tag warn-tag"><span className="tag-dot" />No account</span>
               )}
@@ -108,7 +108,8 @@ export function Home({ c }: { c: Ctx }) {
       )}
 
       <div className="readiness">
-        <ReadyCard icon="user" label="Account" value={player?.name ?? "Not set"} ok={Boolean(player)} />
+        <ReadyCard icon="user" label="Mono Account" value={player?.name ?? "Not set"} ok={Boolean(player)} />
+        <ReadyCard icon="shirt" label="Minecraft player" value={player?.minecraftName ?? "Not set"} ok={Boolean(player)} />
         <ReadyCard icon="memory" label="Memory" value={active ? gb(active.ramMb) : "—"} ok={Boolean(active)} />
         <ReadyCard icon="java" label="Java runtime" value={active ? (active.javaPath ? "Custom path" : "Managed") : "—"} ok={Boolean(active)} />
         <ReadyCard icon="layers" label="Loader" value={active ? loaderName(active.loader) : "—"} ok={Boolean(active)} />
@@ -149,7 +150,7 @@ export function Home({ c }: { c: Ctx }) {
       ) : (
         <div className="start-steps">
           <Step n="01" title="Create an instance" text="Name it, pick a Minecraft version and a loader." onClick={() => c.openCreateInstance()} />
-          <Step n="02" title="Add a Mono Account" text="Continue with Google to create or restore your hosted Mono Account, then launch." onClick={() => c.navigate("Accounts")} />
+          <Step n="02" title="Add a Mono Account" text="Continue with Google to create or restore your hosted Mono Account, then launch. Add more later with + in Accounts." onClick={() => c.navigate("Accounts")} />
           <Step n="03" title="Add friends & chat" text="Send friend requests, swap text or voice notes and join each other's worlds." onClick={() => c.navigate("Friends")} />
         </div>
       )}
@@ -160,7 +161,7 @@ export function Home({ c }: { c: Ctx }) {
 }
 
 function ReadyCard({ icon, label, value, ok }: {
-  icon: "user" | "memory" | "java" | "layers"; label: string; value: string; ok: boolean;
+  icon: "user" | "shirt" | "memory" | "java" | "layers"; label: string; value: string; ok: boolean;
 }) {
   return (
     <div className={ok ? "ready-card ok" : "ready-card warn"}>

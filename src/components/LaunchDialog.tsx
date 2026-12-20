@@ -79,7 +79,6 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         c.setAccounts(store);
         const signed = store.accounts.find((a) => a.id === store.active);
         if (!signed || signed.id !== player.id) {
-          setSigningIn(false);
           setLaunchErr(
             `Google signed in as ${signed?.name ?? "another account"}. Select ${player.name} in Accounts and continue with Google again to launch it.`,
           );
@@ -87,10 +86,11 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         }
       } catch (e) {
         setLaunchErr(errorText(e));
-        setSigningIn(false);
+        await c.refreshAccounts();
         return;
+      } finally {
+        setSigningIn(false);
       }
-      setSigningIn(false);
     }
     const err = await g.launch(active, player, friend);
     if (err) {
@@ -100,6 +100,14 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
     if (friend) {
       setJoinFriend("");
       c.setPendingJoinFriend(null);
+    }
+  };
+
+  const cancelSignIn = async () => {
+    try {
+      await api.cancelGoogleSignIn();
+    } catch (e) {
+      setLaunchErr(errorText(e));
     }
   };
 
@@ -136,11 +144,16 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
           <>
             <button className="ghost" onClick={() => go("Settings")}>Instance settings</button>
             <button className="soft" onClick={onClose}>Close</button>
+            {signingIn && (
+              <button className="soft with-icon" onClick={() => void cancelSignIn()}>
+                <Icon name="x" size={14} />Cancel sign-in
+              </button>
+            )}
             {running ? (
               <button className="solid danger with-icon" onClick={() => g.stop(id)}><AnyIcon name="stop" size={14} />Stop game</button>
             ) : (
-              <button className="solid with-icon" disabled={working} onClick={doLaunch}>
-                <AnyIcon name={locked ? "user" : "play"} size={14} />
+              <button className="solid with-icon" disabled={working} onClick={() => void doLaunch()}>
+                <AnyIcon name={signingIn ? "reset" : locked ? "user" : "play"} size={14} className={signingIn ? "spin" : undefined} />
                 {signingIn ? "Waiting for Google…" : busy ? "Preparing…" : locked ? "Sign in with Google & launch" : "Launch game"}
               </button>
             )}
@@ -149,8 +162,10 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       }
     >
       <div className="summary-grid">
-        <div className="summary-cell"><span className="summary-label">Account</span><strong>{player?.name ?? "None"}</strong></div>
+        <div className="summary-cell"><span className="summary-label">Minecraft player</span><strong>{player?.minecraftName ?? "None"}</strong></div>
+        <div className="summary-cell"><span className="summary-label">Mono Account</span><strong>{player?.name ?? "None"}</strong></div>
         <div className="summary-cell"><span className="summary-label">Version</span><strong className="mono">{active?.mcVersion ?? "—"}</strong></div>
+        <div className="summary-cell"><span className="summary-label">Loader</span><strong>{active ? loaderName(active.loader) : "—"}</strong></div>
         <div className="summary-cell"><span className="summary-label">Memory</span><strong className="mono">{active ? gb(active.ramMb) : "—"}</strong></div>
         <div className="summary-cell"><span className="summary-label">Java</span><strong>{active?.javaPath ? "Custom" : "Automatic"}</strong></div>
       </div>
@@ -174,11 +189,11 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         <div className="launch-account-state">
           <span className="setting-icon"><AnyIcon name="globe" size={17} /></span>
           <div className="col">
-            <strong>{player.name} · hosted Mono Account</strong>
+            <strong>{player.minecraftName} · Minecraft player</strong>
             <span className="muted tiny">
-              {player.signedIn
+              Mono Account: {player.name} (permanent) · {player.signedIn
                 ? "Signed in on this PC for this launcher session. Friends, messages and hosted worlds are in sync."
-                : "This account is signed out. Continue with Google to verify it with the account service before launching — no password needed."}
+                : "Signed out — continue with Google to verify your Mono Account before launching. No password needed."}
             </span>
           </div>
         </div>
@@ -190,9 +205,20 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             <span className="setting-icon"><AnyIcon name="lock" size={17} /></span>
             <div className="col">
               <strong>Sign in to {player.name} with Google</strong>
-              <span className="muted tiny">Google opens in your browser. Mono links or matches this Mono username with your Google account and keeps the session only in memory for this run — nothing is stored on this PC.</span>
+              <span className="muted tiny">Google opens in your browser. Mono verifies your permanent Mono username and launches Minecraft as {player.minecraftName}. The session stays only in memory for this run — nothing is stored on this PC.</span>
             </div>
           </div>
+        </div>
+      )}
+
+      {signingIn && (
+        <div className="notice launch-waiting" role="status">
+          <span className="notice-icon"><AnyIcon name="reset" size={18} className="spin" /></span>
+          <div className="col grow">
+            <strong>Waiting for Google sign-in in your browser…</strong>
+            <p>If you closed the browser or changed your mind, cancel sign-in and Mono will reset right away.</p>
+          </div>
+          <button type="button" className="soft small" onClick={() => void cancelSignIn()}>Cancel sign-in</button>
         </div>
       )}
 
@@ -311,7 +337,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       {(!active || !player) && (
         <div className="setup-hints">
           {!active && <p><strong>No instance yet.</strong> Create one and press Play to launch Minecraft.</p>}
-          {!player && <p><strong>No account.</strong> Continue with Google in Accounts to create or restore a hosted Mono Account.</p>}
+          {!player && <p><strong>No account.</strong> Use the plus button in Accounts (or Continue with Google on first run) to create or restore a hosted Mono Account.</p>}
         </div>
       )}
     </Modal>

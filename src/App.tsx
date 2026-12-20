@@ -59,6 +59,14 @@ export default function App() {
     setInstances(await api.listInstances());
   }, []);
 
+  const refreshAccounts = useCallback(async () => {
+    try {
+      setAccounts(await api.listAccounts());
+    } catch {
+      /* Background refresh must not interrupt the current screen. */
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -83,6 +91,22 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, [toast]);
+
+  // Returning from the browser (or any other app) must reflect the account
+  // state the backend exchange actually saved, even if the sign-in promise
+  // resolved or failed while Mono was unfocused.
+  useEffect(() => {
+    const onFocus = () => { void refreshAccounts(); };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshAccounts();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refreshAccounts]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { document.documentElement.dataset.accents = accents ? "on" : "off"; }, [accents]);
@@ -214,7 +238,7 @@ export default function App() {
   }, [settings, toast]);
 
   const ctx: Ctx = useMemo(() => ({
-    instances, active, setActiveId, refresh, accounts, setAccounts,
+    instances, active, setActiveId, refresh, accounts, setAccounts, refreshAccounts,
     friends, setFriends, refreshFriends, unread, refreshUnread,
     pendingJoinFriend, setPendingJoinFriend,
     openIntro,
@@ -225,7 +249,7 @@ export default function App() {
     loading,
     game,
   }), [
-    instances, active, refresh, accounts, friends, refreshFriends, unread, refreshUnread,
+    instances, active, refresh, accounts, refreshAccounts, friends, refreshFriends, unread, refreshUnread,
     pendingJoinFriend, openIntro, theme, accents, accent, loading, createOpen, game,
   ]);
 
@@ -261,11 +285,11 @@ export default function App() {
           <div className="grow" />
 
           <div className="side-profile">
-            <div className="profile-row">
+            <div className="profile-row" title={player ? `Mono Account ${player.name} · Minecraft player ${player.minecraftName}` : undefined}>
               {player ? <PlayerAvatar /> : <PlayerAvatar placeholder="none" />}
               <span className="col profile-copy">
                 <strong>{player?.name ?? "No account"}</strong>
-                <span className="muted tiny">{active?.name ?? "No instance"}</span>
+                <span className="muted tiny">{player ? `MC: ${player.minecraftName}` : active?.name ?? "No instance"}</span>
               </span>
               <button className="quick-play" onClick={() => openLaunch()} aria-label={activeRunning ? "Open game console" : "Launch Minecraft"}
                 title={activeRunning ? "Game running — open console" : "Launch Minecraft"}>

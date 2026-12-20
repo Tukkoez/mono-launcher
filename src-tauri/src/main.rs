@@ -24,6 +24,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(accounts::Sessions::default())
+        .manage(accounts::SignInFlow::default())
         .manage(updates::Updating::default())
         .manage(launch::Running::default())
         .manage(world::ModControl::default())
@@ -46,6 +47,8 @@ fn main() {
             accounts::logout_account,
             accounts::remove_account,
             accounts::google_sign_in,
+            accounts::cancel_google_sign_in,
+            accounts::update_minecraft_name,
             friends::list_friends,
             friends::request_friend,
             friends::accept_friend,

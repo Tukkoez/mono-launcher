@@ -1068,6 +1068,7 @@ async fn launch_inner(
     instance_id: &str,
     player_name: String,
     player_uuid: String,
+    mono_username: String,
     join_friend: Option<String>,
 ) -> Result<(), String> {
     let inst = read_instance(app, instance_id)?;
@@ -1259,7 +1260,7 @@ async fn launch_inner(
                         .join(sep);
                     mod_args.push(format!("-Dfriendsmod.backend={}", crate::accounts::accounts_api()));
                     mod_args.push(format!("-Dfriendsmod.token={token}"));
-                    mod_args.push(format!("-Dfriendsmod.username={player_name}"));
+                    mod_args.push(format!("-Dfriendsmod.username={mono_username}"));
                     mod_args.push(format!("-Dfriendsmod.controlPort={control_port}"));
                     mod_args.push(format!("-Dfriendsmod.controlToken={control_token}"));
                     if let Some(friend) = &join_friend {
@@ -1362,14 +1363,23 @@ pub async fn launch_game(
     }
     // Credentials are enforced in Rust: only a saved, active hosted Mono
     // Account with a live session created by a successful Google sign-in can
-    // start a game, even if the webview is bypassed.
-    crate::accounts::verify_launch_credentials(&app, &player_name, &player_uuid)?;
+    // start a game, even if the webview is bypassed. `player_name`/`player_uuid`
+    // are the Minecraft player identity; FriendsMod uses the Mono username.
+    let account = crate::accounts::verify_launch_credentials(&app, &player_name, &player_uuid)?;
     let join_friend = match join_friend {
         Some(raw) if !raw.trim().is_empty() => Some(crate::accounts::normalize_username(&raw)?),
         _ => None,
     };
     reserve(&app, &instance_id)?;
-    let result = launch_inner(&app, &instance_id, player_name, player_uuid, join_friend).await;
+    let result = launch_inner(
+        &app,
+        &instance_id,
+        player_name,
+        player_uuid,
+        account.name.clone(),
+        join_friend,
+    )
+    .await;
     if result.is_err() {
         release(&app, &instance_id);
     }

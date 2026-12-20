@@ -12,6 +12,7 @@ export interface Ctx {
   refresh: () => Promise<void>;
   accounts: AccountStore;
   setAccounts: (a: AccountStore) => void;
+  refreshAccounts: () => Promise<void>;
   friends: FriendsView | null;
   setFriends: (f: FriendsView | null) => void;
   refreshFriends: () => Promise<void>;

@@ -37,15 +37,23 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   zero-dependency Node backend is included in the repository). There are no Mono
   passwords: Google handles sign-in through a loopback OAuth browser flow, and
   the backend verifies Google's ID token before matching or creating the account.
-  The backend stores your Google account ID and email address plus a Mono
-  username (derived from your email, or preserved when moving a legacy profile)
-  and a deterministic offline UUID — never a password. Session tokens stay only
-  in the launcher's Rust memory, so restarting the launcher or signing out
-  requires Continue with Google again. Google sign-in shows a clear "not
-  configured yet" message until Google OAuth credentials are set on the backend.
-  Accounts are offline-mode Java profiles (offline UUIDs), so servers that allow
-  offline mode work as before. Legacy v0.2 local profiles are shown read-only and
-  can be moved to a hosted account with the same username and UUID.
+  The backend stores your Google account ID and email address plus a permanent
+  Mono username (derived from your email, or preserved when moving a legacy
+  profile). Your Minecraft player name is a separate, editable identity (it
+  starts as your Mono username and is changed in Accounts); it can never match
+  another Mono user's username or Minecraft name. The backend also stores a
+  deterministic offline player UUID derived from your Minecraft name — never a
+  password. Session tokens stay only in the launcher's Rust memory, so
+  restarting the launcher or signing out requires Continue with Google again.
+  The browser callback only reports success after the account is exchanged and
+  saved; pending sign-ins can be cancelled from the launcher, which immediately
+  resets the busy/error state. Google sign-in shows a clear "not configured yet"
+  message until Google OAuth credentials are set on the backend. Mono Accounts
+  are offline-mode Java profiles (offline UUIDs), so servers that allow offline
+  mode work as before. First-run shows Continue with Google; once you have an
+  account, adding another uses the plus button in Accounts. Legacy v0.2 local
+  profiles are shown read-only and can be moved to a hosted account with the
+  same Mono username and UUID.
 - **Friends, presence and messaging.** Add friends by Mono username, accept
   requests and see who is online. Chat uses text messages and recorded voice
   notes, with unread counts, read receipts and history synced through the
@@ -212,25 +220,32 @@ system properties and live only in memory for that game run.
   D1. The canonical zero-dependency Node implementation is
   [`monolauncherfriendmod/friendsmod/backend/server.js`](monolauncherfriendmod/friendsmod/backend/server.js).
   Both implement `GET /config`, `POST /auth/google/exchange`, `POST /logout`,
-  `GET /me`, `GET /friends`, `POST /friends/add|accept|remove`,
-  `POST/GET /messages`, `POST/DELETE /host`, plus the launcher's non-destructive
-  chat history and unread/read routes. Password routes (`POST /register`,
-  `POST /login`, `POST /password`) return `410 Gone`. The launcher never calls
-  the mod's destructive `GET /messages` inbox.
+  `GET /me`, `POST /me/minecraft`, `GET /friends`,
+  `POST /friends/add|accept|remove`, `POST/GET /messages`,
+  `POST/DELETE /host`, plus the launcher's non-destructive chat history and
+  unread/read routes. Password routes (`POST /register`, `POST /login`,
+  `POST /password`) return `410 Gone`. The launcher never calls the mod's
+  destructive `GET /messages` inbox.
 - **Hosted accounts are Google-only.** The backend stores your Google account
-  ID, email address, Mono username, deterministic UUID, friends, messages and
-  host address; no password or password hash is stored. Only SHA-256 hashes of
-  session tokens are stored in the database and sessions last 30 days. Sign-in
-  tokens live only in Rust memory for the current launcher run.
+  ID, email address, permanent Mono username, separate editable Minecraft player
+  name, the player UUID derived from that Minecraft name, friends, messages and
+  host address; no password or password hash is stored. `POST /me/minecraft`
+  changes only the Minecraft name and rejects names already used by another
+  Mono user as either their Mono username or Minecraft name (case-insensitive),
+  with uniqueness also enforced in the database. Only SHA-256 hashes of session
+  tokens are stored in the database and sessions last 30 days. Sign-in tokens
+  live only in Rust memory for the current launcher run.
 - **Google sign-in** uses `GET /config` and `POST /auth/google/exchange` on the
   backend with a loopback browser OAuth flow in the launcher. It stays disabled
   with a clear message until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a
   Google Cloud Desktop app OAuth client are configured on the backend.
-- **FriendsMod in game** receives the account token, backend URL, username and a
-  random loopback control-bridge port/token through JVM properties at launch.
-  The launcher passes the account token in memory only so FriendsMod can use
-  the same account for friends, messages, `/host`, `/unhost` and `/joinf`; its
-  token is never saved to the mod's config file.
+- **FriendsMod in game** receives the account token, backend URL, permanent Mono
+  username and a random loopback control-bridge port/token through JVM
+  properties at launch. Minecraft itself launches with the account's Minecraft
+  player name and its offline UUID. The launcher passes the account token in
+  memory only so FriendsMod can use the same account for friends, messages,
+  `/host`, `/unhost` and `/joinf`; its token is never saved to the mod's config
+  file.
 - **Messages** are stored temporarily (text up to 4000 characters; voice notes
   up to 1.2 MB / 2 minutes) for up to 30 days. Unread counts and read receipts
   sync across devices. Legacy mod text messages are also queued in the mod's
@@ -313,7 +328,9 @@ LICENSE               Creative Commons Attribution 4.0 International
   for the pack's loader version.
 - **Hosted accounts are first-party offline profiles.** Microsoft/Mojang
   sign-in is not implemented, so official skins, capes, Realms and online-mode
-  servers are not available. Offline UUIDs match Java's offline UUID algorithm.
+  servers are not available. Offline UUIDs match Java's offline UUID algorithm
+  and are derived from the Minecraft player name; changing the Minecraft name
+  changes the offline UUID.
 - **Social features use Mono's backend; hosted worlds connect directly.** World
   hosting publishes the host's address to accepted friends, and Minecraft
   gameplay traffic connects directly between the two players. Mono does not

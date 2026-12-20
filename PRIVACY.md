@@ -24,7 +24,9 @@ This policy explains the limited information involved.
   launcher. FriendsMod's config file stores only the backend URL and last
   username.
 - The launcher keeps a small local record of which Mono Accounts you have used
-  on this PC (username, UUID and which account was active).
+  on this PC (permanent Mono username, separate Minecraft player name, player
+  UUID and which account was active). Changing a Minecraft name updates that
+  local record and the stored UUID.
 
 ## Hosted Mono Accounts
 
@@ -34,9 +36,11 @@ email address to create or match your Mono Account. Mono never receives your
 Google password. The backend stores:
 
 - your Google account ID and email address;
-- your Mono username (derived from the local part of your Google email, or the
-  requested username when moving a legacy profile) and player UUID (derived from
-  your username);
+- your permanent Mono username (derived from the local part of your Google
+  email, or the requested username when moving a legacy profile);
+- your Minecraft player name (separate from your Mono username, editable in
+  Accounts, and checked so it cannot match another Mono user's username or
+  Minecraft name) and the offline player UUID derived from it;
 - hashes of session tokens (raw session tokens are never stored on the server),
   plus session expiry times on the hosted Worker;
 - a short "last seen" timestamp used to show whether you are online;

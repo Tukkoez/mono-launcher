@@ -80,11 +80,12 @@ export function useGame(onError: (message: string) => void): GameSession {
     setBusy((b) => ({ ...b, [inst.id]: true }));
     setExits((x) => ({ ...x, [inst.id]: undefined }));
     setProgress((p) => ({ ...p, [inst.id]: { stage: "Starting", done: 0, total: 1 } }));
-    push(inst.id, "sys", `Launching ${inst.name} (Minecraft ${inst.mcVersion}, ${inst.loader}) as ${player.name}…`);
+    const mcName = player.minecraftName || player.name;
+    push(inst.id, "sys", `Launching ${inst.name} (Minecraft ${inst.mcVersion}, ${inst.loader}) as ${mcName} (Mono Account ${player.name})…`);
     if (joinFriend) push(inst.id, "sys", `Will join ${joinFriend}'s world once Minecraft loads.`);
     const startedAt = Date.now();
     try {
-      await api.launchGame(inst.id, player.name, player.uuid, joinFriend || null);
+      await api.launchGame(inst.id, mcName, player.uuid, joinFriend || null);
       // A very fast crash can emit game-exit before invoke resolves. Do not
       // flip the instance back to "running" in that case.
       const exited = (exitedAt.current[inst.id] ?? 0) >= startedAt;

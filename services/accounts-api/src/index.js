@@ -6,9 +6,10 @@
  *
  *   GET  /                              health text
  *   GET  /config                        -> { googleClientId, googleEnabled }
- *   POST /auth/google/exchange          { code, redirectUri, username? } -> { token, username }
+ *   POST /auth/google/exchange          { code, redirectUri, username? } -> { token, username, minecraftName }
  *   POST /logout                        Bearer -> { ok }
- *   GET  /me                            Bearer -> { username, provider, online, hosting, address }
+ *   GET  /me                            Bearer -> { username, minecraftName, provider, online, hosting, address }
+ *   POST /me/minecraft                  Bearer + { name } -> { ok, username, minecraftName }
  *
  *   GET  /friends                       Bearer -> { friends:[{name,online,host}], incoming:[name], outgoing:[name] }
  *   POST /friends/add                   Bearer + { name } -> { status: "requested"|"friends" }
@@ -32,6 +33,10 @@
  * random values and only their SHA-256 hash is stored. Text sent through
  * /messages is stored in history and queued for FriendsMod's destructive
  * GET /messages inbox (max 256 characters per inbox entry).
+ *
+ * The Mono username is permanent and identifies the account to friends. The
+ * Minecraft player name is separate and editable through POST /me/minecraft;
+ * it can never match another Mono user's username or Minecraft name.
  */
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -179,6 +184,17 @@ function validHostAddress(value) {
   return typeof value === "string" && ADDRESS_RE.test(value);
 }
 
+/** True when any account uses this lowercase name as its Mono username or
+ * Minecraft player name. */
+async function nameClaimed(env, nameLower) {
+  const row = await env.DB.prepare(
+    "SELECT id FROM accounts WHERE username_lower = ?1 OR minecraft_name_lower = ?1 LIMIT 1",
+  )
+    .bind(nameLower)
+    .first();
+  return Boolean(row);
+}
+
 async function readBody(request, limit = MAX_BODY_BYTES) {
   const text = await request.text();
   if (enc.encode(text).length > limit) return null;
@@ -258,18 +274,52 @@ async function handleLogout(env, auth) {
 
 async function handleMe(env, auth) {
   const row = await env.DB.prepare(
-    "SELECT username, auth_provider, last_seen, world FROM accounts WHERE id = ?",
+    "SELECT username, minecraft_name, auth_provider, last_seen, world FROM accounts WHERE id = ?",
   )
     .bind(auth.account.id)
     .first();
   const address = row && row.world ? row.world : null;
+  const username = row ? row.username : auth.account.username;
   return json({
-    username: row ? row.username : auth.account.username,
+    username,
+    minecraftName: row && row.minecraft_name ? row.minecraft_name : username,
     provider: "google",
     online: Boolean(row && Date.now() - (row.last_seen || 0) <= ONLINE_WINDOW_MS),
     hosting: Boolean(address),
     address,
   });
+}
+
+/** Changes only the Minecraft player name. The Mono username is immutable. */
+async function handleUpdateMinecraftName(request, env, auth) {
+  const body = await readBody(request);
+  if (!body) return fail(400, "bad_request", "Invalid request body.");
+  const name = normalizeUsername(body.name ?? body.minecraftName);
+  if (!name) {
+    return fail(400, "invalid_username", "Minecraft names must be 3-16 letters, digits or underscores.");
+  }
+  const lower = name.toLowerCase();
+  const clash = await env.DB.prepare(
+    "SELECT id FROM accounts WHERE id <> ?1 AND (username_lower = ?2 OR minecraft_name_lower = ?2) LIMIT 1",
+  )
+    .bind(auth.account.id, lower)
+    .first();
+  if (clash) {
+    return fail(409, "name_taken", "That Minecraft name is already used by another Mono user.");
+  }
+  try {
+    await env.DB.prepare(
+      "UPDATE accounts SET minecraft_name = ?, minecraft_name_lower = ?, updated_at = ? WHERE id = ?",
+    )
+      .bind(name, lower, Date.now(), auth.account.id)
+      .run();
+  } catch (e) {
+    if (String(e).includes("UNIQUE")) {
+      return fail(409, "name_taken", "That Minecraft name is already used by another Mono user.");
+    }
+    throw e;
+  }
+  return json({ ok: true, username: auth.account.username, minecraftName: name });
 }
 
 /* ---------- Friends ---------- */
@@ -679,7 +729,7 @@ async function handleGoogleExchange(request, env) {
 
   const now = Date.now();
   let account = await env.DB.prepare(
-    `SELECT id, username, username_lower, created_at, auth_provider
+    `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider
      FROM accounts WHERE google_sub = ?`,
   )
     .bind(info.sub)
@@ -696,14 +746,11 @@ async function handleGoogleExchange(request, env) {
     const email = typeof info.email === "string" ? info.email : "";
     let candidate;
     if (desired) {
-      const taken = await env.DB.prepare("SELECT id FROM accounts WHERE username_lower = ?")
-        .bind(desired.toLowerCase())
-        .first();
-      if (taken) {
+      if (await nameClaimed(env, desired.toLowerCase())) {
         return fail(
           409,
           "username_taken",
-          "That Mono username is already used by another account. Sign in with the Google account linked to it, or let Mono pick a username.",
+          "That name is already used by another Mono user. Sign in with the Google account linked to it, or let Mono pick a username.",
         );
       }
       candidate = desired;
@@ -711,10 +758,7 @@ async function handleGoogleExchange(request, env) {
       const base = deriveUsername(email);
       candidate = base;
       for (let attempt = 0; attempt < 50; attempt++) {
-        const taken = await env.DB.prepare("SELECT id FROM accounts WHERE username_lower = ?")
-          .bind(candidate.toLowerCase())
-          .first();
-        if (!taken) break;
+        if (!(await nameClaimed(env, candidate.toLowerCase()))) break;
         const suffix = String(Math.floor(Math.random() * 9000) + 1000);
         candidate = `${base.slice(0, Math.max(1, 16 - suffix.length))}${suffix}`;
       }
@@ -724,15 +768,27 @@ async function handleGoogleExchange(request, env) {
       await env.DB.prepare(
         `INSERT INTO accounts
            (id, username, username_lower, created_at, updated_at, last_seen, world,
-            google_sub, auth_provider, email)
-         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'google', ?)`,
+            google_sub, auth_provider, email, minecraft_name, minecraft_name_lower)
+         VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'google', ?, ?, ?)`,
       )
-        .bind(id, candidate, candidate.toLowerCase(), now, now, now, info.sub, email)
+        .bind(
+          id,
+          candidate,
+          candidate.toLowerCase(),
+          now,
+          now,
+          now,
+          info.sub,
+          email,
+          candidate,
+          candidate.toLowerCase(),
+        )
         .run();
       account = {
         id,
         username: candidate,
         username_lower: candidate.toLowerCase(),
+        minecraft_name: candidate,
         created_at: now,
         auth_provider: "google",
       };
@@ -741,11 +797,11 @@ async function handleGoogleExchange(request, env) {
         return fail(
           409,
           "username_taken",
-          "That Mono username is already used by another account. Sign in with the Google account linked to it, or let Mono pick a username.",
+          "That name is already used by another Mono user. Sign in with the Google account linked to it, or let Mono pick a username.",
         );
       }
       account = await env.DB.prepare(
-        `SELECT id, username, username_lower, created_at, auth_provider
+        `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider
          FROM accounts WHERE google_sub = ?`,
       )
         .bind(info.sub)
@@ -755,7 +811,11 @@ async function handleGoogleExchange(request, env) {
   }
   await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, account.id).run();
   const token = await createSession(env, account.id);
-  return json({ token, username: account.username });
+  return json({
+    token,
+    username: account.username,
+    minecraftName: account.minecraft_name || account.username,
+  });
 }
 
 async function route(request, env) {
@@ -780,6 +840,7 @@ async function route(request, env) {
   const authedRoutes = new Set([
     "POST /logout",
     "GET /me",
+    "POST /me/minecraft",
     "GET /friends",
     "POST /friends/add",
     "POST /friends/accept",
@@ -801,6 +862,8 @@ async function route(request, env) {
       return handleLogout(env, auth);
     case "GET /me":
       return handleMe(env, auth);
+    case "POST /me/minecraft":
+      return handleUpdateMinecraftName(request, env, auth);
     case "GET /friends":
       return json(await friendsPayload(env, auth.account));
     case "POST /friends/add":

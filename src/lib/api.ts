@@ -20,9 +20,13 @@ export interface Instance {
 }
 export interface Account {
   id: string;
+  /** Permanent Mono username. */
   name: string;
   kind: "mono" | "microsoft";
+  /** Minecraft player UUID, derived from the Minecraft player name. */
   uuid: string;
+  /** Editable Minecraft player name, separate from the Mono username. */
+  minecraftName: string;
   /** True when this account has a live in-memory session for this app run. */
   signedIn: boolean;
 }
@@ -130,6 +134,11 @@ export const api = {
   /** Run loopback Google OAuth. Pass a username to require that saved account. */
   googleSignIn: (username?: string) =>
     invoke<AccountStore>("google_sign_in", { username: username ?? null }),
+  /** Cancel a pending Google sign-in so the launcher stops waiting for the browser. */
+  cancelGoogleSignIn: () => invoke<void>("cancel_google_sign_in"),
+  /** Change only the Minecraft player name; the Mono username is permanent. */
+  updateMinecraftName: (id: string, name: string) =>
+    invoke<AccountStore>("update_minecraft_name", { id, name }),
 
   listFriends: () => invoke<FriendsView>("list_friends"),
   requestFriend: (username: string) => invoke<FriendsView>("request_friend", { username }),
