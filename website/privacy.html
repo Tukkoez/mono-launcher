@@ -6,6 +6,15 @@
   <title>Privacy Policy — Mono Launcher</title>
   <meta name="description" content="Mono Launcher privacy policy: no analytics, no telemetry, no data selling. Learn what passes through Mono's FriendsMod backend for accounts, friends and messages, and how direct world hosting works." />
   <meta name="theme-color" content="#060606" />
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem("mono-theme");
+        const light = window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.dataset.theme = stored || (light ? "light" : "dark");
+      } catch { /* keep the default dark theme */ }
+    })();
+  </script>
   <link rel="icon" href="assets/icon.png" type="image/png" />
   <link rel="stylesheet" href="style.css" />
   <style>
@@ -95,13 +104,11 @@
   </footer>
 
   <script>
-    const stored = localStorage.getItem("mono-theme");
-    const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
-    document.documentElement.dataset.theme = stored || (prefersLight ? "light" : "dark");
-    document.getElementById("theme-toggle").addEventListener("click", () => {
+    const themeToggle = document.getElementById("theme-toggle");
+    if (themeToggle) themeToggle.addEventListener("click", () => {
       const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
-      localStorage.setItem("mono-theme", next);
+      try { localStorage.setItem("mono-theme", next); } catch { /* storage blocked */ }
     });
   </script>
 </body>

@@ -49,19 +49,10 @@ const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux", arc
 const platform = detectPlatform();
 
 function markPlatform() {
-  $("#platform-name").textContent = PLATFORM_LABEL[platform];
+  const name = $("#platform-name");
+  if (name) name.textContent = PLATFORM_LABEL[platform];
   const card = document.querySelector(`[data-platform="${platform}"]`);
   if (card) card.classList.add("detected");
-  const link = card && card.querySelector(".platform-link");
-  if (link) {
-    link.textContent = platform === "windows"
-      ? ".msi / .exe"
-      : platform === "macos"
-        ? ".dmg"
-        : platform === "arch"
-          ? ".pkg.tar.zst"
-          : ".AppImage / .deb / .rpm";
-  }
 }
 
 /* ---------- Links ---------- */
@@ -71,10 +62,8 @@ function applyLinks() {
   const map = {
     "github-link": github,
     "source-btn": github,
-    "closing-github": github,
     "nav-download": CONFIGURED ? LATEST_URL : "#download",
     "download-btn": CONFIGURED ? LATEST_URL : "#download",
-    "closing-download": CONFIGURED ? LATEST_URL : "#download",
     "all-releases": RELEASES_URL,
     "footer-github": github,
     "footer-releases": RELEASES_URL,
@@ -90,14 +79,12 @@ function applyLinks() {
 /* ---------- Theme ---------- */
 
 function initTheme() {
-  const stored = localStorage.getItem("mono-theme");
-  const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
-  document.documentElement.dataset.theme = stored || (prefersLight ? "light" : "dark");
   const toggle = $("#theme-toggle");
+  if (!toggle) return;
   toggle.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("mono-theme", next);
+    try { localStorage.setItem("mono-theme", next); } catch { /* storage blocked */ }
   });
 }
 
@@ -105,69 +92,145 @@ function initTheme() {
 
 function initScroll() {
   const nav = $("#nav");
+  if (!nav) return;
   const onScroll = () => nav.classList.toggle("scrolled", window.scrollY > 8);
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
+}
 
-  if (!("IntersectionObserver" in window)) return;
-  const targets = $$(".section-head, .feature, .platform, .stat, .download-note");
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.add("visible");
-      observer.unobserve(entry.target);
+/* ---------- Info tooltips ---------- */
+
+function initTips() {
+  const layer = $("#tip-layer");
+  const buttons = $$(".info");
+  if (!layer || !buttons.length) return;
+
+  let active = null;
+  let pinned = false;
+
+  function place(btn) {
+    const pad = 12;
+    const gap = 10;
+    const rect = btn.getBoundingClientRect();
+    const width = layer.offsetWidth;
+    const height = layer.offsetHeight;
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(pad, Math.min(left, window.innerWidth - width - pad));
+    let top = rect.top - height - gap;
+    let below = false;
+    if (btn.dataset.tipPlacement === "below" || top < pad) {
+      top = rect.bottom + gap;
+      below = true;
     }
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
-  targets.forEach((el, i) => {
-    el.classList.add("reveal");
-    el.style.transitionDelay = `${Math.min(i % 6, 5) * 45}ms`;
-    observer.observe(el);
+    top = Math.max(pad, Math.min(top, window.innerHeight - height - pad));
+    layer.style.left = `${Math.round(left)}px`;
+    layer.style.top = `${Math.round(top)}px`;
+    layer.classList.toggle("below", below);
+    const arrow = Math.max(12, Math.min(width - 12, rect.left + rect.width / 2 - left));
+    layer.style.setProperty("--arrow", `${Math.round(arrow)}px`);
+  }
+
+  function show(btn, pin = false) {
+    const text = btn.dataset.tip;
+    if (!text) return;
+    if (active && active !== btn) active.setAttribute("aria-expanded", "false");
+    active = btn;
+    pinned = pin;
+    btn.setAttribute("aria-expanded", "true");
+    layer.textContent = text;
+    layer.style.left = "-9999px";
+    layer.style.top = "0px";
+    layer.classList.add("visible");
+    layer.setAttribute("aria-hidden", "false");
+    place(btn);
+  }
+
+  function hide() {
+    if (active) active.setAttribute("aria-expanded", "false");
+    active = null;
+    pinned = false;
+    layer.classList.remove("visible", "below");
+    layer.setAttribute("aria-hidden", "true");
+  }
+
+  for (const btn of buttons) {
+    btn.setAttribute("aria-controls", "tip-layer");
+    btn.addEventListener("mouseenter", () => {
+      if (active !== btn) show(btn);
+    });
+    btn.addEventListener("mouseleave", () => {
+      if (pinned) return;
+      if (document.activeElement === btn && btn.matches(":focus-visible")) return;
+      if (active === btn) hide();
+    });
+    btn.addEventListener("focus", () => {
+      if (active !== btn || pinned) show(btn);
+    });
+    btn.addEventListener("blur", () => {
+      if (active === btn) hide();
+    });
+    btn.addEventListener("click", () => {
+      if (active === btn && pinned) {
+        hide();
+        return;
+      }
+      show(btn, true);
+    });
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (active && !event.target.closest(".info")) hide();
   });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !active) return;
+    const current = active;
+    hide();
+    current.blur();
+  });
+  window.addEventListener("scroll", () => {
+    if (!active) return;
+    const focused = document.activeElement === active && active.matches(":focus-visible");
+    if (!pinned && !focused) {
+      hide();
+      return;
+    }
+    const rect = active.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight) {
+      hide();
+      return;
+    }
+    place(active);
+  }, { passive: true });
+  window.addEventListener("resize", hide);
 }
 
 /* ---------- Releases ---------- */
 
-const escapeHtml = (value) => value.replace(/[&<>"']/g, (c) => ({
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[c]));
 
-function plainNotes(body) {
-  if (!body) return "No notes for this release.";
-  const text = body
-    .replace(/\r/g, "")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/^#{1,6}\s*/gm, "")
-    .replace(/\*\*|__|`/g, "")
-    .replace(/^\s*[-*]\s+/gm, "· ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  return text.length > 900 ? `${text.slice(0, 900).trimEnd()}…` : text;
+function formatDate(value) {
+  if (!value) return "unpublished";
+  return new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function renderReleases(releases) {
   const list = $("#releases");
+  if (!list) return;
   if (!releases.length) {
-    list.innerHTML = `<div class="release"><span class="release-version">No releases yet</span>
-      <p class="release-error">The first build is still on its way. Watch the repository to hear about it.</p></div>`;
+    list.innerHTML = `<div class="release release-error">No releases yet. <a href="${escapeHtml(RELEASES_URL)}">Watch the repository →</a></div>`;
     return;
   }
   list.innerHTML = releases.map((release) => {
-    const tag = escapeHtml(release.tag_name || "release");
     const name = escapeHtml(release.name || release.tag_name || "Release");
-    const date = release.published_at
-      ? new Date(release.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
-      : "unpublished";
-    const notes = escapeHtml(plainNotes(release.body));
-    return `<article class="release">
-      <div class="release-head">
-        <span class="release-version">${name}</span>
-        <span class="release-date">${date}</span>
-        <a class="release-tag" href="${escapeHtml(release.html_url || RELEASES_URL)}">${tag} →</a>
-      </div>
-      <p>${notes}</p>
-    </article>`;
+    const date = escapeHtml(formatDate(release.published_at));
+    const href = escapeHtml(release.html_url || RELEASES_URL);
+    return `<a class="release" href="${href}">
+      <span class="release-version">${name}</span>
+      <span class="release-date">${date}</span>
+      <span class="release-arrow" aria-hidden="true">→</span>
+    </a>`;
   }).join("");
 }
 
@@ -181,23 +244,23 @@ function wireAssets(release) {
     const link = card && card.querySelector(".platform-link");
     if (link) {
       link.href = asset.browser_download_url;
-      link.textContent = asset.name.length > 34 ? `${asset.name.slice(0, 31)}…` : asset.name;
+      link.title = asset.name;
+      link.setAttribute("aria-label", `Download for ${PLATFORM_LABEL[name] || name}`);
     }
     if (name === platform) {
-      for (const id of ["download-btn", "closing-download", "nav-download"]) {
-        const link = document.getElementById(id);
-        if (link) link.href = asset.browser_download_url;
+      for (const id of ["download-btn", "nav-download"]) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.href = asset.browser_download_url;
+          el.title = asset.name;
+        }
       }
     }
   }
 }
 
 async function initReleases() {
-  if (!CONFIGURED) {
-    const pill = $("#version-pill");
-    if (pill) pill.textContent = "0.3.0";
-    return;
-  }
+  if (!CONFIGURED) return;
   try {
     const response = await fetch(API_URL, { headers: { Accept: "application/vnd.github+json" } });
     if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
@@ -205,22 +268,17 @@ async function initReleases() {
     const latest = releases.find((r) => !r.prerelease) || releases[0];
     if (latest) {
       const version = (latest.tag_name || "").replace(/^v/i, "");
-      if (version) $("#version-pill").textContent = version;
-      if (latest.published_at) {
-        $("#release-date").textContent = `updated ${new Date(latest.published_at).toLocaleDateString(undefined, {
-          year: "numeric", month: "short", day: "numeric",
-        })}`;
-      }
+      const pill = $("#version-pill");
+      if (pill && version) pill.textContent = version;
+      const date = $("#release-date");
+      if (date && latest.published_at) date.textContent = formatDate(latest.published_at);
       wireAssets(latest);
     }
     renderReleases(releases);
   } catch (error) {
     const list = $("#releases");
     if (list) {
-      list.innerHTML = `<div class="release">
-        <span class="release-version">Changelog unavailable</span>
-        <p class="release-error">GitHub could not be reached right now. Open the releases page for the full history.</p>
-      </div>`;
+      list.innerHTML = `<div class="release release-error">Changelog unavailable. <a href="${escapeHtml(RELEASES_URL)}">Open releases →</a></div>`;
     }
     console.warn("Mono: could not load releases", error);
   }
@@ -232,4 +290,5 @@ markPlatform();
 applyLinks();
 initTheme();
 initScroll();
+initTips();
 initReleases();
