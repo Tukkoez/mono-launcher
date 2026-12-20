@@ -6,7 +6,7 @@
  */
 const FALLBACK_REPO = "Tukkoez/mono-launcher";
 const ASSET_EXT = {
-  windows: [".msi", ".exe"],
+  windows: [".exe", ".msi"],
   macos: [".dmg"],
   linux: [".AppImage", ".deb", ".rpm"],
   arch: [".pkg.tar.zst"],
@@ -238,7 +238,11 @@ function wireAssets(release) {
   if (!release || !Array.isArray(release.assets)) return;
   const assets = release.assets;
   for (const [name, extensions] of Object.entries(ASSET_EXT)) {
-    const asset = assets.find((a) => extensions.some((ext) => a.name.endsWith(ext)));
+    let asset = null;
+    for (const extension of extensions) {
+      asset = assets.find((a) => a.name.endsWith(extension));
+      if (asset) break;
+    }
     if (!asset) continue;
     const card = document.querySelector(`[data-platform="${name}"]`);
     const link = card && card.querySelector(".platform-link");
