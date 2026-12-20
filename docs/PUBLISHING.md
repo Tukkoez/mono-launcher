@@ -47,6 +47,7 @@ export const LINKS = {
   github: "https://github.com/Tukkoez/mono-launcher",
   releases: "https://github.com/Tukkoez/mono-launcher/releases",
   privacy: "https://tukkoez.github.io/mono-launcher/privacy.html",
+  terms: "https://tukkoez.github.io/mono-launcher/terms.html",
   license: "https://github.com/Tukkoez/mono-launcher/blob/main/LICENSE",
 };
 ```
@@ -60,7 +61,7 @@ backend, build with `MONO_ACCOUNTS_API=https://your-backend`.
 2. Under **Build and deployment → Source**, choose **GitHub Actions**.
 3. Push a change under `website/`, or run **Actions → Website → Run workflow**.
 4. The site appears at `https://tukkoez.github.io/mono-launcher/` (verify
-   `/privacy.html` and the Privacy / CC BY 4.0 footer links).
+   `/privacy.html`, `/terms.html` and the Privacy / Terms / CC BY 4.0 footer links).
 
 The workflow uploads the `website/` folder as-is. There is no build step, so the
 page is fast and has no dependency supply chain. Preview it locally with:

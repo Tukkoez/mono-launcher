@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Terms of Service — Mono Launcher</title>
+  <meta name="description" content="Mono Launcher terms of service for the launcher, website and hosted Mono Accounts / FriendsMod backend." />
+  <meta name="theme-color" content="#060606" />
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem("mono-theme");
+        const light = window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.dataset.theme = stored || (light ? "light" : "dark");
+      } catch { /* keep the default dark theme */ }
+    })();
+  </script>
+  <link rel="icon" href="assets/icon.png" type="image/png" />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .legal { max-width: 840px; margin: 0 auto; padding: 56px 28px 80px; }
+    .legal h1 { font-size: clamp(34px, 6vw, 54px); margin-bottom: 12px; }
+    .legal .updated { color: var(--muted); font-size: 13px; margin-bottom: 36px; }
+    .legal h2 { font-size: 22px; margin: 34px 0 10px; }
+    .legal p, .legal li { color: var(--muted-strong); font-size: 15px; }
+    .legal p + p, .legal p + ul, .legal ul + p { margin-top: 10px; }
+    .legal ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+    .legal a { color: var(--play); text-decoration: underline; text-underline-offset: 3px; }
+    .legal .back { display: inline-flex; margin-bottom: 28px; color: var(--muted); font-size: 13px; }
+    .legal .back:hover { color: var(--fg); }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="index.html" aria-label="Mono Launcher home">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <span class="brand-word">MONO</span>
+      <span class="brand-sub">LAUNCHER</span>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="index.html#features">Features</a>
+      <a href="index.html#download">Download</a>
+      <a href="index.html#changelog">Changelog</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3v2m0 14v2M5.6 5.6 7 7m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <a class="btn btn-small btn-solid" href="index.html#download">Download</a>
+    </div>
+  </header>
+
+  <main class="legal" id="main">
+    <a class="back" href="index.html">← Back to Mono Launcher</a>
+    <h1>Terms of Service</h1>
+    <p class="updated">Effective 20 December 2026</p>
+
+    <p>These terms cover your use of Mono Launcher, the Mono Launcher website and the hosted Mono Accounts / FriendsMod backend (together, “Mono”). By downloading, installing or using Mono, you agree to these terms. If you do not agree, do not use Mono. Our <a href="privacy.html">Privacy Policy</a> explains how data is handled.</p>
+
+    <h2>What Mono is</h2>
+    <p>Mono Launcher is a free, open-source desktop Minecraft launcher. The launcher runs on your PC and manages isolated game instances, mods and direct world hosting. Hosted Mono Accounts and the FriendsMod backend provide Google-only sign-in, friends, presence, messages/voice notes and direct host address publishing. You can also run the included Node backend yourself instead of using Mono's hosted backend.</p>
+
+    <h2>Accounts and Google sign-in</h2>
+    <ul>
+      <li>Mono Accounts use Google sign-in only. You sign in through Google in your browser, and Google handles your Google credentials under Google's own terms and privacy policy. Mono never receives your Google password.</li>
+      <li>You must have a Google account you are entitled to use and must follow Google's terms when signing in.</li>
+      <li>You are responsible for activity under your Mono Account and for keeping access to your Google account secure. Tell us through GitHub Issues if you believe someone else is using your Mono Account.</li>
+      <li>One Mono Account is matched to one Google account. Do not create accounts to impersonate others, evade a suspension or abuse the service.</li>
+    </ul>
+
+    <h2>Acceptable use</h2>
+    <p>You may use Mono for lawful personal use and for running Minecraft and mods you are entitled to use. You agree not to:</p>
+    <ul>
+      <li>use Mono or its backend to break the law, infringe others' rights or distribute malware;</li>
+      <li>harass, threaten, spam or send abusive, hateful or unwanted content through messages, voice notes, usernames or friend requests;</li>
+      <li>try to access another person's account, messages, world or computer, or bypass account/session checks;</li>
+      <li>probe, overload, disrupt or attack the hosted backend, or automate requests in a way that harms the service or other players;</li>
+      <li>upload or share content you do not have the right to share.</li>
+    </ul>
+    <p>We may suspend or remove access to the hosted backend if we reasonably believe you have violated these terms or that your use puts Mono, other players or third-party services at risk.</p>
+
+    <h2>Your content</h2>
+    <p>You keep ownership of the messages, voice notes and other content you send through Mono. You give Mono permission to store, transmit and process that content only as needed to provide the hosted features (for example, delivering messages to accepted friends and syncing across devices). Messages and voice notes are retained for up to 30 days as described in the <a href="privacy.html">Privacy Policy</a>. Worlds, mods and local files stay on your PC; when you host a world, friends connect directly to your PC and Mono only publishes the address you choose to share.</p>
+
+    <h2>Third-party services and mods</h2>
+    <p>Mono relies on services run by others, including Google (sign-in), Cloudflare (hosted backend), GitHub (source, releases, updates and this website) and, when you choose to create an Optimized modpack or import/export a <code>.mrpack</code>, Modrinth (mod metadata and downloads). Those services have their own terms and privacy policies, and Mono is not responsible for them. Mods, modpacks and other content you download have their own licenses and authors; respect those licenses. Minecraft is a trademark of Mojang AB; Mono is not affiliated with or endorsed by Mojang or Microsoft.</p>
+
+    <h2>Open-source license</h2>
+    <p>Mono Launcher's source code is made available under the <a href="https://github.com/Tukkoez/mono-launcher/blob/main/LICENSE">Creative Commons Attribution 4.0 International license (CC BY 4.0)</a>. That license governs your use of the source code and any rights it grants. These terms govern your use of the hosted Mono services and do not limit rights you have under the open-source license or that cannot be limited by law.</p>
+
+    <h2>Availability, changes and termination</h2>
+    <p>Mono is a beta project provided free of charge. The hosted backend is provided on an “as is” and “as available” basis, and we do not promise that it will be available, uninterrupted or error-free. We may change, limit, suspend or discontinue features or hosted services at any time, including for maintenance, security or abuse. You can stop using Mono at any time, delete local launcher data from your PC, sign out, and request deletion of a hosted Mono Account and its stored data through <a href="https://github.com/Tukkoez/mono-launcher/issues">GitHub Issues</a>; we will verify ownership through the linked Google account before deleting it. Sections that by their nature should survive termination (including disclaimers and limitation of liability) survive.</p>
+
+    <h2>Disclaimers and limitation of liability</h2>
+    <p>To the maximum extent permitted by applicable law, Mono is provided “as is” and “as available”, without warranties of any kind, whether express or implied, including warranties of merchantability, fitness for a particular purpose, title and non-infringement. You are responsible for backing up your worlds, mods, saves and other data. Mono is not responsible for lost or corrupted worlds, mods, files, accounts or progress, or for the actions of other players, mod authors or third-party services.</p>
+    <p>To the maximum extent permitted by applicable law, Tukkoez and Mono's contributors will not be liable for any indirect, incidental, special, consequential or punitive damages, or for any loss of data, profits, goodwill or availability, arising out of or related to your use of or inability to use Mono, even if advised of the possibility of such damages. Nothing in these terms limits liability that cannot be limited under applicable law.</p>
+
+    <h2>Changes and contact</h2>
+    <p>We may update these terms as Mono changes. When we do, we will update this page and its effective date; material changes will be clearly reflected here. Continued use of Mono after an update means you accept the updated terms. Questions about these terms can be raised on <a href="https://github.com/Tukkoez/mono-launcher/issues">GitHub Issues</a>.</p>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-brand"><span class="brand-dot" aria-hidden="true"></span><strong>MONO</strong><span>LAUNCHER</span></div>
+    <p class="muted">© 2026 Tukkoez · Licensed under CC BY 4.0</p>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="index.html">Home</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://github.com/Tukkoez/mono-launcher">GitHub</a>
+    </nav>
+  </footer>
+
+  <script>
+    const themeToggle = document.getElementById("theme-toggle");
+    if (themeToggle) themeToggle.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("mono-theme", next); } catch { /* storage blocked */ }
+    });
+  </script>
+</body>
+</html>

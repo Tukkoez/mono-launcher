@@ -296,6 +296,7 @@ services/accounts-api/  Cloudflare Worker + D1 FriendsMod-compatible backend
 website/              static landing page (GitHub Pages)
 docs/PUBLISHING.md    release + website checklist
 PRIVACY.md            privacy policy (also website/privacy.html)
+website/terms.html    terms of service for the launcher, website and hosted backend
 LICENSE               Creative Commons Attribution 4.0 International
 ```
 
