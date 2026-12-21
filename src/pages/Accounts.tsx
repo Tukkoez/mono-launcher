@@ -1,15 +1,67 @@
-import { useState, type FormEvent } from "react";
-import { api, type Account, type LegacyAccount } from "../lib/api";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { api, type Account, type LegacyAccount, type SkinView } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 import { errorText, shortUuid } from "../lib/format";
 import { USERNAME_RE } from "../lib/mono";
 import { ConfirmModal, Modal } from "../components/Modal";
 import { AnyIcon } from "../components/icons-extra";
-import { PlayerAvatar } from "../components/PlayerAvatar";
+import { PlayerAvatar, SkinPreview } from "../components/PlayerAvatar";
+import { AccountAvatar } from "../components/SkinnedAvatar";
 import { useToast } from "../components/Toasts";
-import { EmptyState, Icon, PageHeader } from "../components/ui";
+import { EmptyState, Icon, PageHeader, Segmented } from "../components/ui";
 
 const isCancelled = (message: string) => /cancelled/i.test(message);
+const MAX_SKIN_BYTES = 128 * 1024;
+
+function fileToBase64(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read that file."));
+    reader.onload = () => {
+      const value = typeof reader.result === "string" ? reader.result : "";
+      const comma = value.indexOf(",");
+      if (comma < 0) reject(new Error("Could not read that file."));
+      else resolve(value.slice(comma + 1));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function readSkinFile(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    if (file.size > MAX_SKIN_BYTES) {
+      reject(new Error("Skins must be a 64x64 PNG image up to 128 KB."));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      if (img.naturalWidth !== 64 || img.naturalHeight !== 64) {
+        reject(new Error("Skins must be 64x64 pixels. Choose a standard Minecraft skin PNG."));
+        return;
+      }
+      fileToBase64(file).then(resolve, reject);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("That file isn't a valid PNG image."));
+    };
+    img.src = url;
+  });
+}
+
+interface SkinDraft {
+  accountId: string;
+  data: string | null;
+  originalData: string | null;
+  model: string;
+  originalModel: string;
+  loading: boolean;
+  error: string;
+  view: "front" | "back";
+  busy: boolean;
+}
 
 export function Accounts({ c }: { c: Ctx }) {
   const toast = useToast();
@@ -26,15 +78,18 @@ export function Accounts({ c }: { c: Ctx }) {
   const [mcName, setMcName] = useState("");
   const [mcErr, setMcErr] = useState("");
   const [mcBusy, setMcBusy] = useState(false);
+  const [skinDraft, setSkinDraft] = useState<SkinDraft | null>(null);
+  const [skinRemoving, setSkinRemoving] = useState(false);
+  const skinFileRef = useRef<HTMLInputElement>(null);
 
   const accounts = c.accounts.accounts;
   const hasAccounts = accounts.length > 0;
   const activeAccount = accounts.find((a) => a.id === c.accounts.active);
-  // Keep modals on the latest saved copy of an account after background refreshes.
   const liveSignInTarget = signInTarget
     ? accounts.find((a) => a.id === signInTarget.id) ?? signInTarget
     : null;
   const liveMcTarget = mcTarget ? accounts.find((a) => a.id === mcTarget.id) ?? mcTarget : null;
+  const liveSkinTarget = skinDraft ? accounts.find((a) => a.id === skinDraft.accountId) ?? null : null;
 
   const cancelPendingGoogle = async () => {
     try {
@@ -61,8 +116,6 @@ export function Accounts({ c }: { c: Ctx }) {
     } catch (e) {
       const message = errorText(e);
       setAddErr(message);
-      // Reflect whatever the backend actually saved, even after a failed or
-      // cancelled browser sign-in, so the launcher never stays stuck.
       await c.refreshAccounts();
       if (!isCancelled(message)) toast(message, "error");
     } finally {
@@ -202,6 +255,92 @@ export function Accounts({ c }: { c: Ctx }) {
     }
   };
 
+  const openSkinEditor = async (account: Account) => {
+    setSkinDraft({
+      accountId: account.id,
+      data: null,
+      originalData: null,
+      model: account.skinModel || "classic",
+      originalModel: account.skinModel || "classic",
+      loading: account.hasSkin && account.kind === "mono",
+      error: "",
+      view: "front",
+      busy: false,
+    });
+    if (!account.hasSkin || account.kind !== "mono") return;
+    try {
+      const skin: SkinView | null = await api.getAccountSkin(account.id);
+      setSkinDraft((draft) => {
+        if (!draft || draft.accountId !== account.id) return draft;
+        return {
+          ...draft,
+          data: skin?.data ?? null,
+          originalData: skin?.data ?? null,
+          model: skin?.model ?? draft.model,
+          originalModel: skin?.model ?? draft.originalModel,
+          loading: false,
+        };
+      });
+    } catch (e) {
+      setSkinDraft((draft) => (draft && draft.accountId === account.id ? {
+        ...draft,
+        loading: false,
+        error: errorText(e),
+      } : draft));
+    }
+  };
+
+  const pickSkinFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !skinDraft) return;
+    try {
+      const data = await readSkinFile(file);
+      setSkinDraft((draft) => (draft ? { ...draft, data, error: "" } : draft));
+    } catch (err) {
+      setSkinDraft((draft) => (draft ? { ...draft, error: errorText(err) } : draft));
+    }
+  };
+
+  const saveSkin = async () => {
+    if (!skinDraft || !liveSkinTarget || skinDraft.busy) return;
+    const target = liveSkinTarget;
+    if (!target.signedIn) {
+      setSkinDraft((d) => (d ? { ...d, error: `Sign in to ${target.name} with Google before changing its skin.` } : d));
+      return;
+    }
+    if (!skinDraft.data) return;
+    setSkinDraft((d) => (d ? { ...d, busy: true, error: "" } : d));
+    try {
+      const store = await api.setAccountSkin(target.id, skinDraft.data, skinDraft.model);
+      c.setAccounts(store);
+      toast(`Skin saved for ${target.name}`, "success");
+      setSkinDraft(null);
+    } catch (err) {
+      const message = errorText(err);
+      setSkinDraft((d) => (d ? { ...d, busy: false, error: message } : d));
+      await c.refreshAccounts();
+    }
+  };
+
+  const removeSkin = async () => {
+    if (!liveSkinTarget || skinRemoving) return;
+    const target = liveSkinTarget;
+    setSkinRemoving(true);
+    try {
+      const store = await api.removeAccountSkin(target.id);
+      c.setAccounts(store);
+      toast(`Removed the custom skin for ${target.name}`, "success");
+      setSkinDraft(null);
+    } catch (err) {
+      const message = errorText(err);
+      setSkinDraft((d) => (d ? { ...d, error: message } : d));
+      await c.refreshAccounts();
+    } finally {
+      setSkinRemoving(false);
+    }
+  };
+
   const signInTitle = !liveSignInTarget
     ? ""
     : liveSignInTarget.id === c.accounts.active
@@ -209,14 +348,17 @@ export function Accounts({ c }: { c: Ctx }) {
       : `Switch to ${liveSignInTarget.name}`;
   const signInSub = !liveSignInTarget
     ? ""
-    : "Mono Accounts use Google sign-in only. Continue with Google using the Google account for this Mono username.";
+    : "Mono Accounts use Google sign-in only. Continue with the Google account for this Mono username.";
 
+  const skinDirty = Boolean(
+    skinDraft && (skinDraft.data !== skinDraft.originalData || skinDraft.model !== skinDraft.originalModel),
+  );
   return (
     <section>
       <PageHeader
-        kicker="Profiles"
+        kicker="Identity"
         title="Accounts"
-        sub="A Mono Account is your hosted identity: a permanent Mono username for friends and a separate, editable Minecraft player name for in-game play."
+        sub="One permanent Mono username, one editable Minecraft player name and your own skin."
         actions={
           <div className="accounts-head-actions">
             <span className="tag">{accounts.length} {accounts.length === 1 ? "account" : "accounts"}</span>
@@ -258,13 +400,14 @@ export function Accounts({ c }: { c: Ctx }) {
       )}
 
       {!hasAccounts && (
-        <div className="accounts-layout">
+        <div className="account-welcome">
           <form className="panel account-add" onSubmit={(e) => { e.preventDefault(); void addAccount(); }}>
             <div className="panel-head">
               <div>
-                <h2>Continue with Google</h2>
+                <p className="kicker">Google sign-in only</p>
+                <h2>Create or restore your Mono Account</h2>
                 <p className="muted small-text">
-                  No Mono password to create or remember. Your first Google sign-in creates your Mono Account; later sign-ins restore your permanent Mono username, Minecraft player name, friends and messages.
+                  First sign-in creates your permanent Mono username and Minecraft player profile. Later sign-ins restore them on any PC.
                 </p>
               </div>
               <span className="tag tinted"><span className="tag-dot" />Hosted</span>
@@ -273,17 +416,13 @@ export function Accounts({ c }: { c: Ctx }) {
             <div className="account-preview">
               <PlayerAvatar size="large" />
               <div className="col">
-                <span className="tiny muted">How it works</span>
-                <strong>Google → Mono Account + Minecraft player</strong>
+                <span className="tiny muted">What you get</span>
+                <strong>Mono username · Minecraft name · Skin · Friends</strong>
                 <span className="tiny muted">
-                  Google opens in your browser, then Mono saves one permanent Mono username and a separate Minecraft name you can edit in Accounts.
+                  No Mono password to invent or remember. Google confirms who you are; Mono never sees your Google password.
                 </span>
               </div>
             </div>
-
-            <p className="muted tiny account-safety-note">
-              <AnyIcon name="shield" size={12} /> Mono never sees your Google password. Google confirms who you are, then the backend links your Google account ID to one Mono username and player profile. Mono usernames are fixed and cannot be renamed later.
-            </p>
 
             <button
               type="submit"
@@ -294,41 +433,24 @@ export function Accounts({ c }: { c: Ctx }) {
               {addBusy ? "Waiting for Google sign-in…" : "Continue with Google"}
             </button>
             {addBusy && (
-              <button
-                type="button"
-                className="ghost wide"
-                onClick={() => void cancelPendingGoogle()}
-              >
+              <button type="button" className="ghost wide" onClick={() => void cancelPendingGoogle()}>
                 Cancel sign-in
               </button>
             )}
             {addErr && <p className="error" role="alert">{addErr}</p>}
             <p className="muted tiny account-google-note">
-              Google opens in your browser and returns to Mono on this PC. Your Google account ID and email address are used to create or match your Mono Account. Session tokens stay in memory and are never written to disk, so continue with Google again after closing Mono.
+              Session tokens stay in memory only. Your Mono username is derived from your Google email and is permanent; your Minecraft player name starts the same and can be changed later.
             </p>
           </form>
 
-          <div className="panel ms-panel">
-            <div className="panel-head">
-              <div>
-                <h2>Why hosted Mono Accounts?</h2>
-                <p className="muted small-text">One Google sign-in for every PC and every Minecraft setup.</p>
-              </div>
-              <span className="ms-mark">M</span>
-            </div>
-            <ul className="ms-features">
-              <li><AnyIcon name="user" size={14} />Google-only sign-in</li>
-              <li><AnyIcon name="lock" size={14} />Permanent Mono username</li>
-              <li><AnyIcon name="edit" size={14} />Editable Minecraft name</li>
-              <li><AnyIcon name="globe" size={14} />Sign in anywhere</li>
-              <li><AnyIcon name="users" size={14} />Friends &amp; messages sync</li>
-              <li><AnyIcon name="globe" size={14} />Friend world hosting</li>
-              <li><AnyIcon name="shield" size={14} />Bundled FriendsMod + MonoOptimise</li>
-              <li><AnyIcon name="shield" size={14} />No passwords to remember</li>
+          <div className="panel account-benefits">
+            <h2>Everything in one profile</h2>
+            <ul className="benefit-list">
+              <li><span className="setting-icon"><AnyIcon name="user" size={15} /></span><div><strong>Permanent Mono username</strong><span className="muted tiny">Friends add you by this name; it never changes.</span></div></li>
+              <li><span className="setting-icon"><Icon name="edit" size={15} /></span><div><strong>Editable Minecraft name</strong><span className="muted tiny">Launch with any free 3–16 character player name.</span></div></li>
+              <li><span className="setting-icon"><Icon name="shirt" size={15} /></span><div><strong>Custom Minecraft skin</strong><span className="muted tiny">Upload a 64x64 PNG; friends see it in-game and in Mono.</span></div></li>
+              <li><span className="setting-icon"><AnyIcon name="users" size={15} /></span><div><strong>Friends, chat &amp; hosting</strong><span className="muted tiny">Synced messages, voice notes and friend world hosting.</span></div></li>
             </ul>
-            <p className="muted tiny ms-foot">
-              Mono Accounts work without a Microsoft login, including on cracked/offline Minecraft. Your Mono username is derived from your Google email (3–16 letters, digits or underscores) and can never be changed; your Minecraft player name starts the same and can be changed in Accounts. Minecraft names cannot collide with another Mono user's username or Minecraft name.
-            </p>
           </div>
         </div>
       )}
@@ -339,7 +461,7 @@ export function Accounts({ c }: { c: Ctx }) {
           <div className="col legacy-copy">
             <strong>Local profiles are retired — move them to hosted Mono Accounts</strong>
             <p>
-              v0.3 replaces local profiles with hosted Mono Accounts. Your old local profiles are listed here for reference and can no longer launch the game. Moving one continues with Google and asks the account service for the same permanent Mono username; its Minecraft player name can be changed later in Accounts.
+              Old local profiles can no longer launch the game. Moving one continues with Google and keeps the same permanent Mono username; you can change its Minecraft player name later.
             </p>
             {legacyErr && <p className="error" role="alert">{legacyErr}</p>}
             <ul className="legacy-list">
@@ -371,20 +493,7 @@ export function Accounts({ c }: { c: Ctx }) {
         </div>
       )}
 
-      <div className="section-head accounts-head">
-        <div>
-          <h2>Your accounts</h2>
-          <p className="muted small-text">
-            Mono usernames are permanent and identify you to friends. Each account also has a separate Minecraft player name, editable while signed in and unique across other Mono users' usernames and Minecraft names. Only a signed-in Mono Account can launch the game.
-          </p>
-        </div>
-      </div>
-
-      {!hasAccounts ? (
-        <EmptyState icon="user" title="No Mono Accounts yet">
-          Continue with Google above to create or restore a hosted Mono Account and sync friends, messages and hosted worlds.
-        </EmptyState>
-      ) : (
+      {hasAccounts && (
         <ul className="account-rows">
           {accounts.map((a) => {
             const on = a.id === c.accounts.active;
@@ -398,31 +507,38 @@ export function Accounts({ c }: { c: Ctx }) {
                   aria-pressed={on}
                   title={signedIn && on ? undefined : "Continue with Google to sign in to this account"}
                 >
-                  <PlayerAvatar />
+                  <AccountAvatar account={a} size="large" />
                   <span className="col account-copy">
                     <span className="account-name">
                       <strong title="Permanent Mono username">{a.name}</strong>
                       {on && <span className="tag inv">Active</span>}
-                      <span className="tag">{a.kind === "mono" ? "Mono Account" : "Microsoft"}</span>
                       {signedIn ? (
-                        <span className="tag lock-tag signed-tag"><AnyIcon name="check" size={11} />Signed in</span>
+                        <span className="tag signed-tag"><AnyIcon name="check" size={11} />Signed in</span>
                       ) : (
                         <span className="tag lock-tag"><AnyIcon name="lock" size={11} />Signed out</span>
                       )}
                     </span>
                     <span className="account-minecraft">
-                      <span className="muted tiny">Minecraft player</span>
+                      <span className="muted tiny">Minecraft</span>
                       <strong>{mcNameFor}</strong>
                       {a.kind === "mono" && (
-                        <span className="tag fixed-tag" title="Mono usernames cannot be changed">
-                          <AnyIcon name="lock" size={10} />Username fixed
-                        </span>
+                        <span className="muted tiny account-fixed"><AnyIcon name="lock" size={10} />Mono username is permanent</span>
                       )}
                     </span>
                     <span className="uuid" title={a.uuid}>{shortUuid(a.uuid)}</span>
                   </span>
                 </button>
                 <div className="account-actions">
+                  {a.kind === "mono" && (
+                    <button
+                      className="icon-btn"
+                      onClick={() => openSkinEditor(a)}
+                      aria-label={`Change skin for ${a.name}`}
+                      title="Change skin"
+                    >
+                      <Icon name="shirt" size={16} />
+                    </button>
+                  )}
                   {a.kind === "mono" && (
                     <button
                       className="icon-btn"
@@ -457,7 +573,8 @@ export function Accounts({ c }: { c: Ctx }) {
 
       {activeAccount && (
         <p className="muted tiny accounts-foot">
-          Active account: <strong>{activeAccount.name}</strong> (Mono username, permanent) · Minecraft player <strong>{activeAccount.minecraftName}</strong>{activeAccount.signedIn ? " · signed in on this PC" : " · signed out — continue with Google when you launch or select it"}.
+          Launching as <strong>{activeAccount.minecraftName}</strong> · Mono Account <strong>{activeAccount.name}</strong>
+          {activeAccount.signedIn ? " · signed in on this PC" : " · signed out — continue with Google when you launch or select it"}.
         </p>
       )}
 
@@ -513,7 +630,7 @@ export function Accounts({ c }: { c: Ctx }) {
               </div>
             </div>
             <p className="muted small-text">
-              Google opens in your browser. Mono keeps the resulting session only in memory for this run — there is no password, and nothing is stored on this PC. Use the Google account linked to <strong>{liveSignInTarget.name}</strong>, or the one you want to link if this is an older saved profile.
+              Google opens in your browser. Mono keeps the session only in memory for this run. Use the Google account linked to <strong>{liveSignInTarget.name}</strong>.
             </p>
             {signInErr && <p className="error" role="alert">{signInErr}</p>}
           </div>
@@ -565,10 +682,134 @@ export function Accounts({ c }: { c: Ctx }) {
               />
             </label>
             <p className="muted tiny">
-              This is the player name Minecraft launches with. It is separate from your Mono username and cannot match another Mono user's username or Minecraft name. Changing it also changes your offline player UUID, so existing world data tied to the old UUID may not follow automatically.
+              This is the player name Minecraft launches with. It cannot match another Mono user's username or Minecraft name. Changing it also changes your offline player UUID, so existing world data tied to the old UUID may not follow automatically.
             </p>
             {mcErr && <p className="error" role="alert">{mcErr}</p>}
           </form>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(skinDraft)}
+        onClose={() => { if (skinDraft && !skinDraft.busy && !skinRemoving) setSkinDraft(null); }}
+        title="Minecraft skin"
+        sub={liveSkinTarget ? `${liveSkinTarget.name} · ${liveSkinTarget.minecraftName}` : ""}
+        size="md"
+        footer={
+          liveSkinTarget ? (
+            <>
+              {liveSkinTarget.hasSkin && (
+                <button
+                  type="button"
+                  className="ghost danger-hover"
+                  onClick={() => void removeSkin()}
+                  disabled={Boolean(skinDraft?.busy) || skinRemoving || !liveSkinTarget.signedIn}
+                >
+                  {skinRemoving ? "Removing…" : "Remove skin"}
+                </button>
+              )}
+              <span className="grow" />
+              <button className="ghost" onClick={() => setSkinDraft(null)} disabled={Boolean(skinDraft?.busy) || skinRemoving}>
+                Cancel
+              </button>
+              {!liveSkinTarget.signedIn ? (
+                <button
+                  type="button"
+                  className="solid with-icon"
+                  onClick={() => {
+                    setSkinDraft(null);
+                    openSignIn(liveSkinTarget);
+                  }}
+                >
+                  <AnyIcon name="user" size={15} />Sign in with Google
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="solid with-icon"
+                  onClick={() => void saveSkin()}
+                  disabled={Boolean(skinDraft?.busy) || skinDraft?.loading || !skinDraft?.data || !skinDirty}
+                >
+                  <Icon name={skinDraft?.busy ? "reset" : "check"} size={15} className={skinDraft?.busy ? "spin" : undefined} />
+                  {skinDraft?.busy ? "Saving…" : "Save skin"}
+                </button>
+              )}
+            </>
+          ) : null
+        }
+      >
+        {skinDraft && liveSkinTarget && (
+          <div className="skin-editor">
+            <div className="skin-stage">
+              <div className="skin-stage-art" aria-hidden="true" />
+              {skinDraft.loading ? (
+                <span className="muted small-text">Loading skin…</span>
+              ) : skinDraft.data ? (
+                <SkinPreview data={skinDraft.data} model={skinDraft.model} view={skinDraft.view} height={228} />
+              ) : (
+                <div className="skin-default">
+                  <PlayerAvatar size="large" />
+                  <span className="muted tiny">Default Steve skin</span>
+                </div>
+              )}
+              <div className="skin-stage-controls">
+                <Segmented
+                  label="Skin view"
+                  value={skinDraft.view}
+                  onChange={(view) => setSkinDraft((d) => (d ? { ...d, view } : d))}
+                  options={[{ value: "front", label: "Front" }, { value: "back", label: "Back" }]}
+                />
+              </div>
+            </div>
+
+            <div className="skin-controls">
+              <div className="skin-control-row">
+                <div className="col">
+                  <strong>Skin file</strong>
+                  <span className="muted tiny">Standard 64x64 PNG, up to 128 KB.</span>
+                </div>
+                <input
+                  ref={skinFileRef}
+                  type="file"
+                  accept="image/png,.png"
+                  className="sr"
+                  onChange={(e) => void pickSkinFile(e)}
+                  disabled={!liveSkinTarget.signedIn || skinDraft.busy}
+                />
+                <button
+                  type="button"
+                  className="soft with-icon"
+                  onClick={() => skinFileRef.current?.click()}
+                  disabled={!liveSkinTarget.signedIn || skinDraft.busy}
+                >
+                  <AnyIcon name="upload" size={15} />Choose PNG
+                </button>
+              </div>
+
+              <div className="skin-control-row">
+                <div className="col">
+                  <strong>Body model</strong>
+                  <span className="muted tiny">Slim uses narrower 3-pixel arms.</span>
+                </div>
+                <Segmented
+                  label="Skin model"
+                  value={skinDraft.model === "slim" ? "slim" : "classic"}
+                  onChange={(model) => setSkinDraft((d) => (d ? { ...d, model, error: "" } : d))}
+                  options={[{ value: "classic", label: "Classic" }, { value: "slim", label: "Slim" }]}
+                />
+              </div>
+
+              {!liveSkinTarget.signedIn && (
+                <p className="muted tiny">
+                  Sign in with Google to upload or change the skin for {liveSkinTarget.name}. Saved skins still launch in-game after signing in again.
+                </p>
+              )}
+              {skinDraft.error && <p className="error" role="alert">{skinDraft.error}</p>}
+              <p className="muted tiny">
+                Saved skins become visible to other Mono players in-game and on your friends list. Removing a skin returns you to the default Minecraft skin.
+              </p>
+            </div>
+          </div>
         )}
       </Modal>
     </section>

@@ -12,6 +12,19 @@ function hex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+function skinPng(width = 64, height = 64) {
+  const bytes = new Uint8Array(33);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(8, 13);
+  bytes.set([73, 72, 68, 82], 12);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
+}
+
 assert.equal(hex(md5Bytes("")), "d41d8cd98f00b204e9800998ecf8427e");
 assert.equal(hex(md5Bytes("abc")), "900150983cd24fb0d6963f7d28e17f72");
 assert.equal(hex(md5Bytes("OfflinePlayer:Notch")), "b50ad385829da141a2167e7d7539ba7f");
@@ -72,6 +85,7 @@ function makeDb() {
   const bySub = new Map();
   const byName = new Map();
   const sessions = new Map();
+  const friendships = new Map();
   const prepare = (sql) => {
     const q = sql.replace(/\s+/g, " ").trim();
     let args = [];
@@ -81,7 +95,7 @@ function makeDb() {
         return statement;
       },
       async first() {
-        if (q.startsWith("SELECT id, username, username_lower, minecraft_name, created_at, auth_provider FROM accounts WHERE google_sub = ?")) {
+        if (q.startsWith("SELECT id, username, username_lower, minecraft_name, created_at, auth_provider") && q.includes("FROM accounts WHERE google_sub = ?")) {
           return bySub.get(args[0]) || null;
         }
         if (q.startsWith("SELECT id FROM accounts WHERE username_lower = ?1 OR minecraft_name_lower = ?1 LIMIT 1")) {
@@ -114,9 +128,11 @@ function makeDb() {
             world: acc.world,
             auth_provider: acc.auth_provider,
             minecraft_name: acc.minecraft_name,
+            skin_model: acc.skin_model,
+            skin_updated_at: acc.skin_updated_at,
           };
         }
-        if (q.startsWith("SELECT username, minecraft_name, auth_provider, last_seen, world FROM accounts WHERE id = ?")) {
+        if (q.startsWith("SELECT username, minecraft_name, auth_provider, last_seen, world")) {
           const acc = accounts.get(args[0]);
           return acc
             ? {
@@ -125,10 +141,64 @@ function makeDb() {
                 auth_provider: acc.auth_provider,
                 last_seen: acc.last_seen,
                 world: acc.world,
+                skin_model: acc.skin_model,
+                skin_updated_at: acc.skin_updated_at,
+                has_skin: acc.skin_png !== null,
+              }
+            : null;
+        }
+        if (q.startsWith("SELECT id, username, username_lower, last_seen, world FROM accounts WHERE username_lower = ?")) {
+          const acc = [...accounts.values()].find((a) => a.username_lower === args[0]);
+          return acc ? { id: acc.id, username: acc.username, username_lower: acc.username_lower, last_seen: acc.last_seen, world: acc.world } : null;
+        }
+        if (q.startsWith("SELECT a, b, status, requested_by FROM friends WHERE a = ? AND b = ?")) {
+          const rel = friendships.get(`${args[0]}:${args[1]}`);
+          return rel ? { a: rel.a, b: rel.b, status: rel.status, requested_by: rel.requested_by } : null;
+        }
+        if (q.startsWith("SELECT status FROM friends WHERE a = ? AND b = ? AND status = 'accepted'")) {
+          const rel = friendships.get(`${args[0]}:${args[1]}`);
+          return rel && rel.status === "accepted" ? { status: rel.status } : null;
+        }
+        if (q.startsWith("SELECT username, minecraft_name, skin_png, skin_model, skin_updated_at FROM accounts")) {
+          const acc = [...accounts.values()].find(
+            (a) => a.username_lower === args[0] || a.minecraft_name_lower === args[0],
+          );
+          return acc
+            ? {
+                username: acc.username,
+                minecraft_name: acc.minecraft_name,
+                skin_png: acc.skin_png,
+                skin_model: acc.skin_model,
+                skin_updated_at: acc.skin_updated_at,
               }
             : null;
         }
         throw new Error(`Unhandled first() SQL: ${q}`);
+      },
+      async all() {
+        if (q.startsWith("SELECT f.status, f.requested_by, o.id, o.username, o.minecraft_name")) {
+          const meId = args[0];
+          const results = [];
+          for (const [key, rel] of friendships.entries()) {
+            if (rel.a !== meId && rel.b !== meId) continue;
+            const otherId = rel.a === meId ? rel.b : rel.a;
+            const other = accounts.get(otherId);
+            if (!other) continue;
+            results.push({
+              status: rel.status,
+              requested_by: rel.requested_by,
+              id: other.id,
+              username: other.username,
+              minecraft_name: other.minecraft_name,
+              last_seen: other.last_seen,
+              world: other.world,
+              skin_model: other.skin_model,
+              skin_updated_at: other.skin_updated_at,
+            });
+          }
+          return { results };
+        }
+        throw new Error(`Unhandled all() SQL: ${q}`);
       },
       async run() {
         if (q.startsWith("INSERT INTO accounts")) {
@@ -151,6 +221,9 @@ function makeDb() {
             email,
             world: null,
             auth_provider: "google",
+            skin_png: null,
+            skin_model: "classic",
+            skin_updated_at: 0,
           };
           accounts.set(id, acc);
           byName.set(username_lower, acc);
@@ -169,6 +242,51 @@ function makeDb() {
             acc.updated_at = updated_at;
           }
           return { success: true, meta: { changes: acc ? 1 : 0 } };
+        }
+        if (q.startsWith("UPDATE accounts SET skin_png = ?, skin_model = ?, skin_updated_at = ?, updated_at = ? WHERE id = ?")) {
+          const [skin_png, skin_model, skin_updated_at, updated_at, id] = args;
+          const acc = accounts.get(id);
+          if (acc) {
+            acc.skin_png = skin_png;
+            acc.skin_model = skin_model;
+            acc.skin_updated_at = skin_updated_at;
+            acc.updated_at = updated_at;
+          }
+          return { success: true, meta: { changes: acc ? 1 : 0 } };
+        }
+        if (q.startsWith("UPDATE accounts SET skin_png = NULL, skin_model = 'classic', skin_updated_at = 0, updated_at = ? WHERE id = ?")) {
+          const [updated_at, id] = args;
+          const acc = accounts.get(id);
+          if (acc) {
+            acc.skin_png = null;
+            acc.skin_model = "classic";
+            acc.skin_updated_at = 0;
+            acc.updated_at = updated_at;
+          }
+          return { success: true, meta: { changes: acc ? 1 : 0 } };
+        }
+        if (q.startsWith("UPDATE accounts SET world = ?, last_seen = ? WHERE id = ?")) {
+          const [world, last_seen, id] = args;
+          const acc = accounts.get(id);
+          if (acc) {
+            acc.world = world;
+            acc.last_seen = last_seen;
+          }
+          return { success: true };
+        }
+        if (q.startsWith("INSERT INTO friends (a, b, status, requested_by, created_at) VALUES (?, ?, 'pending', ?, ?)")) {
+          const [a, b, requested_by, created_at] = args;
+          friendships.set(`${a}:${b}`, { a, b, status: "pending", requested_by, created_at });
+          return { success: true };
+        }
+        if (q.startsWith("UPDATE friends SET status = 'accepted', accepted_at = ? WHERE a = ? AND b = ?")) {
+          const rel = friendships.get(`${args[1]}:${args[2]}`);
+          if (rel) rel.status = "accepted";
+          return { success: true };
+        }
+        if (q.startsWith("DELETE FROM friends WHERE a = ? AND b = ?")) {
+          friendships.delete(`${args[0]}:${args[1]}`);
+          return { success: true };
         }
         if (q.startsWith("UPDATE accounts SET last_seen = ? WHERE id = ?")) {
           const acc = accounts.get(args[1]);
@@ -189,7 +307,7 @@ function makeDb() {
     };
     return statement;
   };
-  return { prepare, accounts, byName, sessions };
+  return { prepare, accounts, byName, sessions, friendships };
 }
 
 const CLIENT_ID = "test-client-id.apps.googleusercontent.com";
@@ -266,6 +384,8 @@ r = await exchange({ code: "alice" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "alice");
 assert.equal(r.data.minecraftName, "alice");
+assert.equal(r.data.skinModel, "classic");
+assert.equal(r.data.skinUpdatedAt, 0);
 assert.ok(r.data.token);
 const aliceToken = r.data.token;
 
@@ -280,6 +400,9 @@ assert.equal(me.minecraftName, "alice");
 assert.equal(me.provider, "google");
 assert.equal(me.online, true);
 assert.equal(me.hosting, false);
+assert.equal(me.skinModel, "classic");
+assert.equal(me.skinUpdatedAt, 0);
+assert.equal(me.hasSkin, false);
 
 // Existing Google account matches by sub; a mismatched requested username is rejected.
 r = await exchange({ code: "alice" });
@@ -381,6 +504,131 @@ assert.equal(r.data.minecraftName, "CarolMC");
 r = await exchange({ code: "dave", username: "SkyMiner" });
 assert.equal(r.status, 409);
 assert.equal(r.data.code, "username_taken");
+
+// Skins: 64x64 PNG base64 up to 128 KB, public lookup by Mono or Minecraft name.
+const jsonRequest = async (path, token, method = "POST", body) => {
+  const response = await worker.fetch(
+    new Request(`https://backend.test${path}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+    env,
+  );
+  return { status: response.status, data: await response.json() };
+};
+r = await jsonRequest("/me/skin", null, "POST", { data: skinPng() });
+assert.equal(r.status, 401);
+for (const bad of [
+  {},
+  { data: "not base64 at all!" },
+  { data: "AAAA" },
+  { data: skinPng(32, 64), model: "classic" },
+  { data: skinPng(64, 64), model: "cape" },
+  { data: "A".repeat(180_000), model: "classic" },
+]) {
+  r = await jsonRequest("/me/skin", bobToken, "POST", bad);
+  assert.equal(r.status, 400, `expected 400 for ${JSON.stringify(bad).slice(0, 48)}`);
+}
+
+const bobSkin = skinPng();
+r = await jsonRequest("/me/skin", bobToken, "POST", { data: bobSkin, model: "slim" });
+assert.equal(r.status, 200);
+assert.equal(r.data.ok, true);
+assert.equal(r.data.username, "custom_bob");
+assert.equal(r.data.minecraftName, "SkyMiner");
+assert.equal(r.data.skinModel, "slim");
+assert.ok(Number.isInteger(r.data.skinUpdatedAt) && r.data.skinUpdatedAt > 0);
+const bobSkinAt = r.data.skinUpdatedAt;
+
+r = await worker.fetch(
+  new Request("https://backend.test/me", { headers: { authorization: `Bearer ${bobToken}` } }),
+  env,
+);
+bobMe = await r.json();
+assert.equal(bobMe.skinModel, "slim");
+assert.equal(bobMe.skinUpdatedAt, bobSkinAt);
+assert.equal(bobMe.hasSkin, true);
+
+for (const who of ["custom_bob", "SkyMiner", "skyminer.png"]) {
+  r = await worker.fetch(new Request(`https://backend.test/skins/${encodeURIComponent(who)}`), env);
+  assert.equal(r.status, 200, `public skin lookup failed for ${who}`);
+  assert.deepEqual(await r.json(), {
+    ok: true,
+    username: "custom_bob",
+    minecraftName: "SkyMiner",
+    model: "slim",
+    updatedAt: bobSkinAt,
+    data: bobSkin,
+  });
+}
+r = await worker.fetch(new Request("https://backend.test/skins/alice"), env);
+assert.equal(r.status, 404);
+assert.equal((await r.json()).code, "skin_not_found");
+r = await worker.fetch(new Request("https://backend.test/skins/not%2Fvalid"), env);
+assert.equal(r.status, 404);
+
+r = await jsonRequest("/me/skin", aliceToken, "POST", { data: skinPng(), model: "wide" });
+assert.equal(r.status, 200);
+assert.equal(r.data.skinModel, "classic");
+assert.equal(r.data.username, "alice");
+assert.equal(r.data.minecraftName, "Alice");
+
+// Friends payload includes Minecraft name and skin metadata.
+r = await jsonRequest("/friends/add", aliceToken, "POST", { name: "custom_bob" });
+assert.equal(r.status, 200);
+assert.equal(r.data.status, "requested");
+r = await jsonRequest("/friends/accept", bobToken, "POST", { name: "alice" });
+assert.equal(r.status, 200);
+assert.equal(r.data.status, "friends");
+r = await worker.fetch(
+  new Request("https://backend.test/friends", { headers: { authorization: `Bearer ${aliceToken}` } }),
+  env,
+);
+assert.equal(r.status, 200);
+const aliceFriends = await r.json();
+assert.equal(aliceFriends.friends.length, 1);
+assert.equal(aliceFriends.friends[0].name, "custom_bob");
+assert.equal(aliceFriends.friends[0].minecraftName, "SkyMiner");
+assert.equal(aliceFriends.friends[0].skinModel, "slim");
+assert.equal(aliceFriends.friends[0].skinUpdatedAt, bobSkinAt);
+assert.equal(aliceFriends.friends[0].online, true);
+assert.equal(aliceFriends.friends[0].host, null);
+
+// Signing in again returns the current skin metadata.
+r = await exchange({ code: "bob" });
+assert.equal(r.status, 200);
+assert.equal(r.data.skinModel, "slim");
+assert.equal(r.data.skinUpdatedAt, bobSkinAt);
+
+// Removing a skin clears it everywhere.
+r = await jsonRequest("/me/skin", bobToken, "DELETE");
+assert.equal(r.status, 200);
+assert.equal(r.data.ok, true);
+assert.equal(r.data.username, "custom_bob");
+assert.equal(r.data.minecraftName, "SkyMiner");
+assert.equal(r.data.skinModel, "classic");
+assert.equal(r.data.skinUpdatedAt, 0);
+r = await worker.fetch(new Request("https://backend.test/skins/SkyMiner"), env);
+assert.equal(r.status, 404);
+r = await worker.fetch(
+  new Request("https://backend.test/me", { headers: { authorization: `Bearer ${bobToken}` } }),
+  env,
+);
+bobMe = await r.json();
+assert.equal(bobMe.hasSkin, false);
+assert.equal(bobMe.skinModel, "classic");
+assert.equal(bobMe.skinUpdatedAt, 0);
+r = await worker.fetch(
+  new Request("https://backend.test/friends", { headers: { authorization: `Bearer ${aliceToken}` } }),
+  env,
+);
+const afterRemove = await r.json();
+assert.equal(afterRemove.friends[0].skinModel, "classic");
+assert.equal(afterRemove.friends[0].skinUpdatedAt, 0);
 
 // Ensure our fake D1 really stored the shared session hash and account rows.
 const tokenHash = createHash("sha256").update(aliceToken).digest("hex");

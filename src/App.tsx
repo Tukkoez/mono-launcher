@@ -6,7 +6,7 @@ import { useGame } from "./lib/game";
 import { markInstanceUsed } from "./lib/recent";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { IntroModal } from "./components/IntroModal";
-import { PlayerAvatar } from "./components/PlayerAvatar";
+import { AccountAvatar } from "./components/SkinnedAvatar";
 import { TitleBar } from "./components/TitleBar";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -52,6 +52,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [optimizedOpen, setOptimizedOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const game = useGame(useCallback((m: string) => toast(m, "error"), [toast]));
 
@@ -245,12 +246,13 @@ export default function App() {
     theme, setTheme, accents, setAccents, accent, setAccent,
     openLaunch,
     createOpen, setCreateOpen, openCreateInstance,
+    optimizedOpen, setOptimizedOpen,
     navigate: setTab,
     loading,
     game,
   }), [
     instances, active, refresh, accounts, refreshAccounts, friends, refreshFriends, unread, refreshUnread,
-    pendingJoinFriend, openIntro, theme, accents, accent, loading, createOpen, game,
+    pendingJoinFriend, openIntro, theme, accents, accent, loading, createOpen, optimizedOpen, game,
   ]);
 
   return (
@@ -286,7 +288,7 @@ export default function App() {
 
           <div className="side-profile">
             <div className="profile-row" title={player ? `Mono Account ${player.name} · Minecraft player ${player.minecraftName}` : undefined}>
-              {player ? <PlayerAvatar /> : <PlayerAvatar placeholder="none" />}
+              <AccountAvatar account={player} />
               <span className="col profile-copy">
                 <strong>{player?.name ?? "No account"}</strong>
                 <span className="muted tiny">{player ? `MC: ${player.minecraftName}` : active?.name ?? "No instance"}</span>
@@ -321,7 +323,7 @@ export default function App() {
 
         <LaunchDialog c={ctx} open={launchOpen} onClose={() => setLaunchOpen(false)} />
       </div>
-      <IntroModal open={introOpen} onClose={closeIntro} />
+      <IntroModal open={introOpen} onClose={closeIntro} c={ctx} />
       <ResizeHandles />
     </div>
   );

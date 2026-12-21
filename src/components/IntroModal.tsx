@@ -1,143 +1,403 @@
 import { useEffect, useState } from "react";
+import { api } from "../lib/api";
+import type { Ctx } from "../lib/ctx";
+import { errorText } from "../lib/format";
+import { loaderName } from "../lib/palette";
 import { Modal } from "./Modal";
-import { AnyIcon, type ExtraIconName } from "./icons-extra";
-import { Icon, type IconName } from "./ui";
+import { AnyIcon } from "./icons-extra";
+import { AccountAvatar } from "./SkinnedAvatar";
+import { useToast } from "./Toasts";
+import { Icon } from "./ui";
 
-interface Slide {
-  icon: IconName | ExtraIconName;
-  kicker: string;
-  title: string;
-  body: string;
-  points: string[];
-}
+const STEPS = ["Welcome", "Enjoy your stay", "Mono Account", "Mono Launcher"];
 
-const SLIDES: Slide[] = [
+const FEATURES = [
   {
-    icon: "sparkles",
-    kicker: "Welcome · v0.3.0 Beta",
-    title: "Mono just left Alpha behind",
-    body: "Mono Launcher is now in Beta: hosted Mono Accounts with Google sign-in, synced friends with text and voice messaging, direct friend world hosting through FriendsMod, MonoOptimise for quicker frames and signed automatic updates.",
-    points: [
-      "Everything stays monochrome, tiny and instance-isolated",
-      "Cracked/offline Minecraft works — no Microsoft login required",
-      "Existing worlds, instances and settings stay untouched",
-    ],
+    id: "play",
+    icon: "box" as const,
+    label: "Your worlds",
+    title: "Clean, isolated instances",
+    body: "Every instance keeps its own mods, resource packs, worlds, Java and memory — nothing leaks between versions.",
+    points: ["Vanilla, Fabric, Quilt, Forge & NeoForge", "Offline / cracked Minecraft supported", "Import .zip backups & .mrpack packs"],
   },
   {
-    icon: "lock",
-    kicker: "Mono Accounts",
-    title: "One Google sign-in, anywhere",
-    body: "Mono Accounts live on the hosted FriendsMod account service and use Google sign-in only. First sign-in creates your account; later sign-ins restore it on any PC, along with your identity, friends, messages and hosted worlds.",
-    points: [
-      "No Mono passwords — Google handles sign-in and Mono never sees your Google password",
-      "Your Mono username comes from your Google email (3–16 letters, digits or underscores) and is permanent",
-      "Your Minecraft player name is separate and editable in Accounts; it can never match another Mono user's username or Minecraft name",
-      "Mono never saves session tokens on disk — continue with Google again after closing the launcher",
-      "Old local profiles can move to a hosted account with the same Mono username and UUID",
-    ],
+    id: "friends",
+    icon: "users" as const,
+    label: "Together",
+    title: "Friends built in",
+    body: "Sign in once with Google and your friends, messages, voice notes and hosted worlds follow you to every PC.",
+    points: ["Text & recorded voice notes in the launcher", "One click to host or join a friend's world", "Custom skins visible in-game and in Mono"],
   },
   {
-    icon: "users",
-    kicker: "Friends, chat & voice",
-    title: "Stay in sync, on every PC",
-    body: "Add friends by Mono username, accept requests and see who's online or hosting. Chat with text messages or recorded voice notes right in Mono. Inside Minecraft, FriendsMod has no screen — use /friend, /dm and /joinf in chat.",
-    points: [
-      "Friends, presence, unread counts and history sync through your hosted account",
-      "Voice notes are recorded in the launcher and stay in sync alongside text",
-      "Only accepted friends can message you, see your host address or join your world",
-    ],
-  },
-  {
-    icon: "globe",
-    kicker: "Bundled mods & Optimized modpack",
-    title: "Two bundled mods. Plus a tuned modpack.",
-    body: "Mono ships FriendsMod and MonoOptimise for Minecraft 1.21.1 on Vanilla, Fabric and Quilt. FriendsMod adds accounts, friends, messages and world hosting; MonoOptimise applies Mono Boost's high-distance FPS preset. For more FPS, Instances → Optimized modpack builds a Fabric 1.21.1 pack with curated performance mods downloaded from Modrinth and SHA-1 verified.",
-    points: [
-      "FriendsMod opens your loaded singleplayer world to LAN and publishes your host address so friends can join by name",
-      "Hosted worlds connect directly from your friend's PC to your host address — if they can't connect, forward Minecraft's TCP port on your router",
-      "Optimized modpack adds Sodium, Sodium Extra, Lithium, Ferrite Core, ImmediatelyFast, Entity Culling and more, keeping 16 chunk render distance by default",
-      "MonoOptimise's preset runs with /mono boost and undoes with /mono restore; nothing is downloaded until you press Create in the modpack dialog",
-    ],
-  },
-  {
-    icon: "bolt",
-    kicker: "Updates, privacy & credit",
-    title: "Faster play, safer updates",
-    body: "Mono checks for new signed releases and verifies updates before installing them in place. Mono takes no player data; account, friend, message and hosting requests pass through Mono's FriendsMod backend servers, hosted worlds connect directly to the host address, and Modrinth is contacted only when you choose to create or import/export a modpack.",
-    points: [
-      "Self-update works for AppImage, .deb, .rpm, Windows installer and macOS app bundles",
-      "Arch/CachyOS pacman packages and unsupported formats open the release page instead",
-      "Privacy policy and CC BY 4.0 license (credit to Tukkoez) are linked in Settings",
-      "Reopen this tour any time from Settings → About",
-    ],
+    id: "speed",
+    icon: "bolt" as const,
+    label: "Performance",
+    title: "Faster without the fuss",
+    body: "MonoOptimise applies a tuned high-distance preset with one click, and the Optimized modpack adds curated performance mods.",
+    points: ["Sodium, Lithium, Ferrite Core & more", "Tuned G1GC flags and render distance presets", "Every mod download is SHA-1 verified"],
   },
 ];
 
-export function IntroModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+const isCancelled = (message: string) => /cancelled/i.test(message);
+
+export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () => void; c: Ctx }) {
+  const toast = useToast();
   const [step, setStep] = useState(0);
+  const [feature, setFeature] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [added, setAdded] = useState(false);
 
   useEffect(() => {
-    if (open) setStep(0);
+    if (open) {
+      setStep(0);
+      setFeature(0);
+      setBusy(false);
+      setErr("");
+      setAdded(false);
+    }
   }, [open]);
 
-  const slide = SLIDES[step];
-  const last = step === SLIDES.length - 1;
+  useEffect(() => { setErr(""); }, [step]);
+
+  const accounts = c.accounts.accounts;
+  const active = accounts.find((a) => a.id === c.accounts.active) ?? accounts[0];
+  const mcName = active?.minecraftName || active?.name;
+  const signedIn = Boolean(active?.signedIn);
+  const totalSteps = STEPS.length;
+  const last = step === totalSteps - 1;
+  const activeFeature = FEATURES[feature];
+
+  const signIn = async (asAccount = false) => {
+    if (busy) return;
+    setErr("");
+    setBusy(true);
+    try {
+      const store = asAccount && active ? await api.googleSignIn(active.name) : await api.googleSignIn();
+      c.setAccounts(store);
+      const who = store.accounts.find((a) => a.id === store.active);
+      setAdded(!active || who?.id !== active.id);
+      toast(who ? `Signed in as ${who.name}` : "Signed in with Google", "success");
+    } catch (e) {
+      const message = errorText(e);
+      setErr(message);
+      await c.refreshAccounts();
+      if (!isCancelled(message)) toast(message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelSignIn = async () => {
+    try {
+      await api.cancelGoogleSignIn();
+    } catch (e) {
+      toast(errorText(e), "error");
+    }
+  };
+
+  const continueFromAccount = () => {
+    if (!signedIn) return;
+    setStep(3);
+  };
+
+  const finish = (go?: "Instances") => {
+    onClose();
+    if (go) c.navigate(go);
+  };
+
+  const startCreating = () => {
+    finish("Instances");
+    c.openCreateInstance();
+  };
+
+  const title =
+    step === 0 ? "Welcome to Mono Launcher" :
+    step === 1 ? "Enjoy your stay" :
+    step === 2 ? "Make Mono yours" :
+    "You're ready to play";
+
+  const sub =
+    step === 0 ? "A small, monochrome launcher for Minecraft — v0.3 Beta" :
+    step === 1 ? "Three things Mono does well." :
+    step === 2 ? "One Google sign-in creates your permanent Mono Account and opens everything." :
+    "Everything is set. Jump straight in.";
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={slide.title}
-      sub={slide.kicker}
+      title={title}
+      sub={sub}
       size="lg"
       footer={
         <>
-          <button type="button" className="ghost" onClick={onClose}>
-            {last ? "Close" : "Skip intro"}
+          <button type="button" className="ghost intro-skip" onClick={onClose}>
+            Skip intro
           </button>
           <span className="grow" />
-          {step > 0 && (
-            <button type="button" className="soft" onClick={() => setStep((s) => Math.max(0, s - 1))}>
+          {step > 0 && !last && (
+            <button type="button" className="soft" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={busy}>
               Back
             </button>
           )}
-          {last ? (
-            <button type="button" className="solid with-icon" onClick={onClose}>
-              <Icon name="check" size={16} />Start using Mono
+          {step === 0 && (
+            <button type="button" className="solid with-icon" onClick={() => setStep(1)}>
+              Show me around<Icon name="arrowRight" size={15} />
             </button>
-          ) : (
-            <button type="button" className="solid with-icon" onClick={() => setStep((s) => Math.min(SLIDES.length - 1, s + 1))}>
-              Next<Icon name="arrowRight" size={15} />
+          )}
+          {step === 1 && (
+            <button type="button" className="solid with-icon" onClick={() => setStep(2)}>
+              Next: Mono Account<Icon name="arrowRight" size={15} />
+            </button>
+          )}
+          {step === 2 && (
+            signedIn ? (
+              <button type="button" className="solid with-icon" onClick={continueFromAccount}>
+                Continue<Icon name="arrowRight" size={15} />
+              </button>
+            ) : busy ? (
+              <button type="button" className="soft" onClick={() => void cancelSignIn()}>
+                Cancel sign-in
+              </button>
+            ) : (
+              <button type="button" className="solid with-icon" onClick={() => void signIn(Boolean(active))}>
+                <AnyIcon name="user" size={15} />{active ? `Continue with Google as ${active.name}` : "Continue with Google"}
+              </button>
+            )
+          )}
+          {last && (
+            <button type="button" className="solid with-icon" onClick={() => finish()}>
+              <Icon name="check" size={16} />Enter Mono Launcher
             </button>
           )}
         </>
       }
     >
-      <div className="intro-slide">
-        <div className="intro-art" aria-hidden="true">
-          <span className="intro-icon-ring"><AnyIcon name={slide.icon} size={34} /></span>
-          <span className="intro-orbit o1" />
-          <span className="intro-orbit o2" />
-          <span className="intro-orbit o3" />
-        </div>
-        <p className="intro-body">{slide.body}</p>
-        <ul className="intro-points">
-          {slide.points.map((point) => (
-            <li key={point}><Icon name="check" size={15} /><span>{point}</span></li>
+      <div className="intro-shell">
+        <ol className="intro-rail" aria-label="Introduction progress">
+          {STEPS.map((label, i) => (
+            <li key={label}>
+              <button
+                type="button"
+                className={i === step ? "intro-rail-step on" : i < step ? "intro-rail-step done" : "intro-rail-step"}
+                onClick={() => {
+                  if (!busy && (i <= step || (i === 3 && signedIn))) setStep(i);
+                }}
+                disabled={busy || (i > step && !(i === 3 && signedIn))}
+                aria-current={i === step ? "step" : undefined}
+              >
+                <span className="intro-rail-num">{i < step ? <Icon name="check" size={12} /> : i + 1}</span>
+                <span>{label}</span>
+              </button>
+            </li>
           ))}
-        </ul>
-      </div>
-      <div className="intro-dots" role="tablist" aria-label="Introduction steps">
-        {SLIDES.map((s, i) => (
-          <button
-            key={s.kicker}
-            type="button"
-            className={i === step ? "intro-dot on" : "intro-dot"}
-            aria-label={`Step ${i + 1}: ${s.kicker}`}
-            aria-current={i === step ? "step" : undefined}
-            onClick={() => setStep(i)}
-          />
-        ))}
+        </ol>
+
+        <div className="intro-stage">
+          {step === 0 && (
+            <div className="intro-welcome">
+              <div className="intro-hero-art" aria-hidden="true">
+                <span className="intro-pixel p1" />
+                <span className="intro-pixel p2" />
+                <span className="intro-pixel p3" />
+                <span className="intro-pixel p4" />
+                <span className="intro-ring r1" />
+                <span className="intro-ring r2" />
+                <span className="intro-ring r3" />
+                <span className="intro-logo">M<span /></span>
+              </div>
+              <div className="intro-welcome-copy">
+                <span className="tag tinted"><span className="tag-dot" />v0.3.0 Beta</span>
+                <h3>Mono just left Alpha behind.</h3>
+                <p>
+                  Hosted Mono Accounts, friends with chat and voice, direct world hosting, MonoOptimise and a curated
+                  performance modpack — wrapped in a launcher that stays out of your way.
+                </p>
+                <div className="intro-pill-row">
+                  {["Google sign-in", "Custom skins", "FriendsMod", "MonoOptimise", "Signed updates"].map((item) => (
+                    <span key={item} className="intro-pill"><Icon name="check" size={12} />{item}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 1 && (
+            <div className="intro-features">
+              <div className="intro-feature-tabs" role="tablist" aria-label="Mono features">
+                {FEATURES.map((f, i) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={feature === i}
+                    className={feature === i ? "intro-feature-tab on" : "intro-feature-tab"}
+                    onClick={() => setFeature(i)}
+                  >
+                    <span className="intro-feature-icon"><AnyIcon name={f.icon} size={19} /></span>
+                    <span className="col">
+                      <strong>{f.label}</strong>
+                      <span className="muted tiny">{f.title}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="intro-feature-panel" role="tabpanel">
+                <div className="intro-feature-copy">
+                  <span className="kicker">{activeFeature.label}</span>
+                  <h3>{activeFeature.title}</h3>
+                  <p>{activeFeature.body}</p>
+                  <ul className="intro-check-list">
+                    {activeFeature.points.map((point) => (
+                      <li key={point}><Icon name="check" size={14} /><span>{point}</span></li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="intro-feature-visual" aria-hidden="true">
+                  {activeFeature.id === "play" && (
+                    <div className="intro-mock mock-instance">
+                      <span className="mock-badge">MC 1.21.1</span>
+                      <span className="mock-tile">MO</span>
+                      <strong>Mono Optimized</strong>
+                      <span className="mock-sub">Fabric · 4 GB · 16 chunks</span>
+                      <span className="mock-play"><Icon name="play" size={13} />Play</span>
+                    </div>
+                  )}
+                  {activeFeature.id === "friends" && (
+                    <div className="intro-mock mock-chat">
+                      <div className="mock-bubble them">hey, hosting my world!</div>
+                      <div className="mock-bubble mine">joining now</div>
+                      <div className="mock-bubble them voice"><AnyIcon name="mic" size={13} /><span className="mock-wave" /></div>
+                      <div className="mock-host"><AnyIcon name="globe" size={12} />Hosting · 1 online</div>
+                    </div>
+                  )}
+                  {activeFeature.id === "speed" && (
+                    <div className="intro-mock mock-fps">
+                      <div className="mock-fps-head"><span>FPS</span><strong>240</strong></div>
+                      <div className="mock-fps-bars">
+                        {[38, 52, 45, 68, 74, 61, 86, 92, 80, 96].map((h, i) => <span key={i} style={{ height: `${h}%` }} />)}
+                      </div>
+                      <div className="mock-fps-tags"><span>Sodium</span><span>Lithium</span><span>G1GC</span></div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="intro-account">
+              {signedIn && active ? (
+                <div className="intro-account-card ready">
+                  <AccountAvatar account={active} size="large" />
+                  <div className="col grow">
+                    <span className="tag signed-tag"><AnyIcon name="check" size={11} />Signed in with Google</span>
+                    <strong>{active.name}</strong>
+                    <span className="muted tiny">Minecraft player: {mcName} · permanent Mono username</span>
+                  </div>
+                  <Icon name="check" size={20} />
+                </div>
+              ) : active ? (
+                <div className="intro-account-card">
+                  <AccountAvatar account={active} size="large" />
+                  <div className="col grow">
+                    <span className="tag lock-tag"><AnyIcon name="lock" size={11} />Signed out on this PC</span>
+                    <strong>{active.name}</strong>
+                    <span className="muted tiny">Minecraft player: {mcName} · sign in with the linked Google account to continue.</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="intro-account-card">
+                  <div className="intro-account-default"><Icon name="user" size={24} /></div>
+                  <div className="col grow">
+                    <strong>No Mono Account yet</strong>
+                    <span className="muted tiny">Your first Google sign-in creates your permanent Mono username and Minecraft profile.</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="intro-account-benefits">
+                <span><Icon name="check" size={13} />No Mono password</span>
+                <span><Icon name="check" size={13} />Friends &amp; chat</span>
+                <span><Icon name="check" size={13} />Custom skin</span>
+                <span><Icon name="check" size={13} />World hosting</span>
+              </div>
+
+              {!signedIn && (
+                <div className="intro-account-action">
+                  {busy && (
+                    <div className="notice intro-waiting" role="status">
+                      <span className="notice-icon"><AnyIcon name="reset" size={18} className="spin" /></span>
+                      <div className="col grow">
+                        <strong>Waiting for Google in your browser…</strong>
+                        <p>Finish signing in, or cancel to choose another time.</p>
+                      </div>
+                      <button type="button" className="soft small" onClick={() => void cancelSignIn()}>Cancel</button>
+                    </div>
+                  )}
+                  {err && <p className="error" role="alert">{err}</p>}
+                  <p className="muted tiny">
+                    Google opens in your browser. Mono never sees your Google password and keeps your session in memory only —
+                    nothing is saved on this PC.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {last && (
+            <div className="intro-finish">
+              <div className="intro-finish-card">
+                {active ? <AccountAvatar account={active} size="large" /> : <div className="intro-account-default"><Icon name="user" size={22} /></div>}
+                <div className="col grow">
+                  <span className="tiny muted">Launching as</span>
+                  <strong>{mcName ?? "Add an account in Accounts"}</strong>
+                  <span className="muted tiny">{active ? `Mono Account ${active.name}` : "No account yet — you can add one any time"}</span>
+                </div>
+                {active && <span className="tag signed-tag"><span className="tag-dot ok-dot" />Ready</span>}
+              </div>
+              <div className="intro-finish-grid">
+                <div className="intro-finish-item">
+                  <span className="setting-icon"><Icon name="box" size={17} /></span>
+                  <div><strong>{c.instances.length} {c.instances.length === 1 ? "instance" : "instances"}</strong><span className="muted tiny">{c.active ? `${c.active.name} · ${loaderName(c.active.loader)} ${c.active.mcVersion}` : "Create one to start playing"}</span></div>
+                </div>
+                <div className="intro-finish-item">
+                  <span className="setting-icon"><AnyIcon name="shield" size={17} /></span>
+                  <div><strong>Bundled mods</strong><span className="muted tiny">FriendsMod and MonoOptimise load on 1.21.1</span></div>
+                </div>
+              </div>
+              <div className="intro-finish-actions">
+                {c.instances.length === 0 ? (
+                  <button type="button" className="solid with-icon" onClick={startCreating}>
+                    <Icon name="plus" size={16} />Create my first instance
+                  </button>
+                ) : (
+                  <button type="button" className="soft with-icon" onClick={() => finish("Instances")}>
+                    <Icon name="box" size={16} />Browse instances
+                  </button>
+                )}
+                <button type="button" className="ghost" onClick={c.openIntro}>Replay any time from Settings</button>
+              </div>
+              {added && <p className="muted tiny">Your new Mono Account is saved on this PC. Sign in with Google again after restarting Mono.</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="intro-dots" role="tablist" aria-label="Introduction steps">
+          {STEPS.map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              className={i === step ? "intro-dot on" : "intro-dot"}
+              aria-label={`Step ${i + 1}: ${label}`}
+              aria-current={i === step ? "step" : undefined}
+              disabled={busy || (i > step && !(i === 3 && signedIn))}
+              onClick={() => setStep(i)}
+            />
+          ))}
+        </div>
       </div>
     </Modal>
   );

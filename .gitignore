@@ -13,3 +13,5 @@ services/accounts-api/node_modules
 monolauncherfriendmod/*/build
 monolauncherfriendmod/*/.gradle
 monolauncherfriendmod/friendsmod/backend/data.json
+screenshots/
+Screenshot.png

@@ -15,11 +15,17 @@ use tauri::{AppHandle, State};
 pub struct Friend {
     pub name: String,
     #[serde(default)]
+    pub minecraft_name: String,
+    #[serde(default)]
     pub online: bool,
     #[serde(default)]
     pub hosting: bool,
     #[serde(default)]
     pub host: Option<String>,
+    #[serde(default)]
+    pub skin_model: String,
+    #[serde(default)]
+    pub skin_updated_at: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -34,12 +40,19 @@ pub struct FriendsView {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ApiFriend {
     name: String,
+    #[serde(default)]
+    minecraft_name: String,
     #[serde(default)]
     online: bool,
     #[serde(default)]
     host: Option<String>,
+    #[serde(default)]
+    skin_model: String,
+    #[serde(default)]
+    skin_updated_at: u64,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +75,17 @@ fn parse_view(value: Value) -> Result<FriendsView, String> {
             .map(|f| {
                 let host = if f.online { f.host.filter(|h| !h.is_empty()) } else { None };
                 Friend {
+                    minecraft_name: if f.minecraft_name.is_empty() {
+                        f.name.clone()
+                    } else {
+                        f.minecraft_name
+                    },
+                    skin_model: if f.skin_model.eq_ignore_ascii_case("slim") {
+                        "slim".into()
+                    } else {
+                        "classic".into()
+                    },
+                    skin_updated_at: f.skin_updated_at,
                     name: f.name,
                     online: f.online,
                     hosting: f.online && host.is_some(),
@@ -278,8 +302,8 @@ mod tests {
     fn parses_canonical_friendsmod_payload() {
         let view = parse_view(json!({
             "friends": [
-                { "name": "Bob", "online": true, "host": "bob.example.com:25565" },
-                { "name": "Cara", "online": false, "host": null },
+                { "name": "Bob", "minecraftName": "Bobby", "online": true, "host": "bob.example.com:25565", "skinModel": "slim", "skinUpdatedAt": 99 },
+                { "name": "Cara", "minecraftName": "Cara", "online": false, "host": null, "skinModel": "classic", "skinUpdatedAt": 0 },
                 { "name": "Dan", "online": true, "host": null }
             ],
             "incoming": ["Eve"],
@@ -287,7 +311,12 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(view.friends[0].name, "Bob");
+        assert_eq!(view.friends[0].minecraft_name, "Bobby");
+        assert_eq!(view.friends[0].skin_model, "slim");
+        assert_eq!(view.friends[0].skin_updated_at, 99);
         assert!(view.friends[0].online);
+        assert_eq!(view.friends[2].minecraft_name, "Dan");
+        assert_eq!(view.friends[2].skin_model, "classic");
         assert!(view.friends[0].hosting);
         assert_eq!(view.friends[0].host.as_deref(), Some("bob.example.com:25565"));
         assert!(!view.friends[1].hosting);

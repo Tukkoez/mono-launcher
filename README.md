@@ -17,7 +17,9 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   `<data>/instances/<id>/.minecraft` folder with its own mods, configs, worlds,
   resource packs, shaders, Java path, JVM args and RAM limit. Duplicate, import
   or export a Mono `.zip` backup or Modrinth `.mrpack`, or delete one without
-  touching the others.
+  touching the others. Open the resource pack, mods, worlds, config or instance
+  folder straight from Instances or Settings — missing folders are created for
+  you.
 - **A real launch pipeline.** Java discovery or managed runtime install, loader
   setup for Vanilla, Fabric, Quilt, Forge and NeoForge, native extraction, asset
   indexing, classpath construction, live logs, stop/cancel and clean
@@ -45,21 +47,25 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   deterministic offline player UUID derived from your Minecraft name — never a
   password. Session tokens stay only in the launcher's Rust memory, so
   restarting the launcher or signing out requires Continue with Google again.
-  The browser callback only reports success after the account is exchanged and
-  saved; pending sign-ins can be cancelled from the launcher, which immediately
-  resets the busy/error state. Google sign-in shows a clear "not configured yet"
-  message until Google OAuth credentials are set on the backend. Mono Accounts
-  are offline-mode Java profiles (offline UUIDs), so servers that allow offline
-  mode work as before. First-run shows Continue with Google; once you have an
-  account, adding another uses the plus button in Accounts. Legacy v0.2 local
-  profiles are shown read-only and can be moved to a hosted account with the
-  same Mono username and UUID.
+  The backend also stores an optional custom Minecraft skin: a 64x64 PNG (up to
+  128 KB) with a `classic` or `slim` model. Skins are cached locally for preview
+  and launch, injected into FriendsMod in-game, and served publicly from
+  `GET /skins/<name>` so friends can see them too. The browser callback only
+  reports success after the account is exchanged and saved; pending sign-ins can
+  be cancelled from the launcher, which immediately resets the busy/error state.
+  Google sign-in shows a clear "not configured yet" message until Google OAuth
+  credentials are set on the backend. Mono Accounts are offline-mode Java
+  profiles (offline UUIDs), so servers that allow offline mode work as before.
+  First-run shows Continue with Google; once you have an account, adding another
+  uses the plus button in Accounts. Legacy v0.2 local profiles are shown
+  read-only and can be moved to a hosted account with the same Mono username
+  and UUID.
 - **Friends, presence and messaging.** Add friends by Mono username, accept
-  requests and see who is online. Chat uses text messages and recorded voice
-  notes, with unread counts, read receipts and history synced through the
-  backend. Messages are retained for up to 30 days. The same account/session is
-  passed to FriendsMod in memory at launch, so friends and direct messages also
-  work in-game with commands.
+  requests and see who is online, what Minecraft name they use and their skin
+  avatar. Chat uses text messages and recorded voice notes, with unread counts,
+  read receipts and history synced through the backend. Messages are retained
+  for up to 30 days. The same account/session is passed to FriendsMod in memory
+  at launch, so friends and direct messages also work in-game with commands.
 - **Direct friend world hosting.** From the Friends page (or in-game `/host`),
   open a loaded singleplayer world to LAN and publish its direct host address
   (`IP:port`) to your accepted friends. Friends join by username from their
@@ -201,6 +207,7 @@ Inside the root:
 ```
 accounts.json          metadata for hosted Mono Accounts used on this PC
 accounts.legacy-backup.json  archived v0.2 local profiles, if any
+skins/<account-id>.png cached custom skin for preview and launch
 settings.json          global launcher settings and welcome state
 instances/<id>/        per-instance metadata and .minecraft
 shared/                Minecraft versions, libraries, assets, runtimes
@@ -220,16 +227,20 @@ system properties and live only in memory for that game run.
   D1. The canonical zero-dependency Node implementation is
   [`monolauncherfriendmod/friendsmod/backend/server.js`](monolauncherfriendmod/friendsmod/backend/server.js).
   Both implement `GET /config`, `POST /auth/google/exchange`, `POST /logout`,
-  `GET /me`, `POST /me/minecraft`, `GET /friends`,
-  `POST /friends/add|accept|remove`, `POST/GET /messages`,
+  `GET /me`, `POST /me/minecraft`, `POST/DELETE /me/skin`, `GET /skins/:name`,
+  `GET /friends`, `POST /friends/add|accept|remove`, `POST/GET /messages`,
   `POST/DELETE /host`, plus the launcher's non-destructive chat history and
   unread/read routes. Password routes (`POST /register`, `POST /login`,
   `POST /password`) return `410 Gone`. The launcher never calls the mod's
   destructive `GET /messages` inbox.
 - **Hosted accounts are Google-only.** The backend stores your Google account
   ID, email address, permanent Mono username, separate editable Minecraft player
-  name, the player UUID derived from that Minecraft name, friends, messages and
-  host address; no password or password hash is stored. `POST /me/minecraft`
+  name, the player UUID derived from that Minecraft name, optional custom skin
+  PNG/model, friends, messages and host address; no password or password hash is
+  stored. A saved skin is publicly readable from `GET /skins/:name` (Mono
+  username or Minecraft name) so other Mono players and FriendsMod can display it
+  in game. `POST /me/skin` accepts only a base64 64x64 PNG up to 128 KB and a
+  `classic` or `slim` model; `DELETE /me/skin` removes it. `POST /me/minecraft`
   changes only the Minecraft name and rejects names already used by another
   Mono user as either their Mono username or Minecraft name (case-insensitive),
   with uniqueness also enforced in the database. Only SHA-256 hashes of session
@@ -242,10 +253,13 @@ system properties and live only in memory for that game run.
 - **FriendsMod in game** receives the account token, backend URL, permanent Mono
   username and a random loopback control-bridge port/token through JVM
   properties at launch. Minecraft itself launches with the account's Minecraft
-  player name and its offline UUID. The launcher passes the account token in
-  memory only so FriendsMod can use the same account for friends, messages,
-  `/host`, `/unhost` and `/joinf`; its token is never saved to the mod's config
-  file.
+  player name and its offline UUID. When a custom skin is cached, the launcher
+  also passes `-Dfriendsmod.minecraftName`, `-Dfriendsmod.skin` (local PNG path)
+  and `-Dfriendsmod.skinModel`; FriendsMod renders it for the local player and
+  fetches other players' skins from `GET /skins/:name`. The launcher passes the
+  account token in memory only so FriendsMod can use the same account for
+  friends, messages, `/host`, `/unhost` and `/joinf`; its token is never saved to
+  the mod's config file.
 - **Messages** are stored temporarily (text up to 4000 characters; voice notes
   up to 1.2 MB / 2 minutes) for up to 30 days. Unread counts and read receipts
   sync across devices. Legacy mod text messages are also queued in the mod's

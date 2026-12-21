@@ -6,6 +6,7 @@ import { supportsBundledMods, USERNAME_RE } from "../lib/mono";
 import { ConfirmModal } from "../components/Modal";
 import { AnyIcon } from "../components/icons-extra";
 import { PlayerAvatar } from "../components/PlayerAvatar";
+import { FriendAvatarView } from "../components/SkinnedAvatar";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader } from "../components/ui";
 
@@ -102,7 +103,7 @@ function VoicePlayer({ body }: { body: string }) {
 function FriendAvatar({ friend }: { friend: Friend }) {
   return (
     <span className="friend-avatar">
-      <PlayerAvatar />
+      <FriendAvatarView friend={friend} />
       <span className={friend.online ? "presence-dot on" : "presence-dot"} aria-hidden="true" />
     </span>
   );
@@ -338,8 +339,8 @@ function ChatPanel({
         <div className="col friend-copy">
           <strong>{friend.name}</strong>
           <span className="muted tiny">
-            {friend.online ? "Online on Mono" : "Offline"}
-            {hosting ? ` · hosting at ${friend.host}` : ""}
+            MC: {friend.minecraftName || friend.name} · {friend.online ? "online" : "offline"}
+            {hosting ? ` · hosting` : ""}
           </span>
         </div>
         {hosting && (
@@ -491,9 +492,7 @@ function FriendRow({
             </span>
           ) : (
             <span className="muted tiny">
-              {friend.online
-                ? "Online on Mono · not hosting a world right now"
-                : "Offline · their host address appears here when they host"}
+              MC: {friend.minecraftName || friend.name} · {friend.online ? "online" : "offline"}
             </span>
           )}
         </span>
@@ -779,7 +778,7 @@ export function Friends({ c }: { c: Ctx }) {
       <PageHeader
         kicker="Friends"
         title="Play together"
-        sub={`Synced as ${player?.name}. Friends, chat, voice notes and hosted worlds stay in sync across every PC signed in to your Mono Account.`}
+        sub={`Signed in as ${player?.name}. Chat, voice notes and worlds sync across your PCs.`}
         actions={
           <button
             className="soft with-icon"
@@ -795,18 +794,15 @@ export function Friends({ c }: { c: Ctx }) {
         <span className="friend-stat"><span className="presence-dot on" />{onlineCount} online</span>
         <span className="friend-stat"><AnyIcon name="globe" size={13} />{hostingCount} hosting</span>
         <span className="friend-stat"><AnyIcon name="mic" size={13} />{unreadTotal} unread</span>
-        <span className="friend-stat muted">Auto-syncs every 25s</span>
       </div>
 
       <div className="friends-layout">
         <div className="panel friend-share-panel">
           <div className="panel-head">
             <div>
-              <h2>Host your world</h2>
+              <h2>Host &amp; join worlds</h2>
               <p className="muted small-text">
-                FriendsMod opens your loaded singleplayer world to LAN and publishes your host address through the
-                FriendsMod backend. Friends join by your username from their Friends page. Hosting needs no extra
-                mods or downloads.
+                Open a loaded singleplayer world to friends, or join theirs by username — no extra mods needed.
               </p>
             </div>
             <span className="tag host-tag"><AnyIcon name="globe" size={12} />Your PC hosts</span>
@@ -832,9 +828,7 @@ export function Friends({ c }: { c: Ctx }) {
                 </button>
               </div>
               <p className="muted tiny">
-                Friends see this address in their Friends list while you're online and hosting. Hosted worlds connect
-                directly from your friend's PC to your address — if they can't connect, forward Minecraft's TCP port on
-                your router. It clears when you stop hosting or close Minecraft.
+                Friends connect directly to your PC while you host. If they can't connect, forward Minecraft's TCP port (25565) on your router.
               </p>
             </div>
           ) : (
@@ -865,12 +859,12 @@ export function Friends({ c }: { c: Ctx }) {
                   )}
                   {modSupported && !activeRunning && (
                     <p className="muted tiny">
-                      Launch {active.name}, load a singleplayer world, then come back and press <strong>Host loaded world</strong> — or run <kbd>/host</kbd> in Minecraft chat.
+                      Launch {active.name}, load a singleplayer world, then press <strong>Host loaded world</strong> — or run <kbd>/host</kbd> in-game.
                     </p>
                   )}
                   {modSupported && activeRunning && (
                     <p className="muted tiny">
-                      Minecraft is running. Load a singleplayer world first, then press <strong>Host loaded world</strong> (or run <kbd>/host</kbd> in-game). Waiting for a world to open will show an error here.
+                      Load a singleplayer world, then press <strong>Host loaded world</strong> or run <kbd>/host</kbd> in-game.
                     </p>
                   )}
                   {modSupported && activeRunning && world && !world.loggedIn && (
@@ -964,7 +958,7 @@ export function Friends({ c }: { c: Ctx }) {
           <div className="section-head">
             <div>
               <h2>Friend requests <span className="tag inv">{incoming.length}</span></h2>
-              <p className="muted small-text">Accept to add them to your friends list, or decline to remove the request.</p>
+              <p className="muted small-text">Accept to add them, or decline to remove the request.</p>
             </div>
           </div>
           <ul className="friend-request-list">
@@ -992,7 +986,7 @@ export function Friends({ c }: { c: Ctx }) {
       <div className="section-head friends-head">
         <div>
           <h2>Your friends</h2>
-          <p className="muted small-text">Online status updates automatically while Mono is open. Select a friend to chat or send a voice note; their host address and a Join button appear here while they host.</p>
+          <p className="muted small-text">Select a friend to chat or send a voice note. Join buttons appear while they host a world.</p>
         </div>
       </div>
 

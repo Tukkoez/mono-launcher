@@ -1063,12 +1063,25 @@ fn spawn_reader<R: AsyncRead + Unpin + Send + 'static>(app: AppHandle, id: Strin
     });
 }
 
+fn skin_jvm_args(skin_path: Option<&Path>, skin_model: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    if let Some(path) = skin_path {
+        args.push(format!("-Dfriendsmod.skin={}", path.to_string_lossy()));
+        let model = if skin_model.eq_ignore_ascii_case("slim") { "slim" } else { "classic" };
+        args.push(format!("-Dfriendsmod.skinModel={model}"));
+    }
+    args
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn launch_inner(
     app: &AppHandle,
     instance_id: &str,
     player_name: String,
     player_uuid: String,
     mono_username: String,
+    skin_model: String,
+    skin_path: Option<PathBuf>,
     join_friend: Option<String>,
 ) -> Result<(), String> {
     let inst = read_instance(app, instance_id)?;
@@ -1261,6 +1274,8 @@ async fn launch_inner(
                     mod_args.push(format!("-Dfriendsmod.backend={}", crate::accounts::accounts_api()));
                     mod_args.push(format!("-Dfriendsmod.token={token}"));
                     mod_args.push(format!("-Dfriendsmod.username={mono_username}"));
+                    mod_args.push(format!("-Dfriendsmod.minecraftName={player_name}"));
+                    mod_args.extend(skin_jvm_args(skin_path.as_deref(), &skin_model));
                     mod_args.push(format!("-Dfriendsmod.controlPort={control_port}"));
                     mod_args.push(format!("-Dfriendsmod.controlToken={control_token}"));
                     if let Some(friend) = &join_friend {
@@ -1371,12 +1386,15 @@ pub async fn launch_game(
         _ => None,
     };
     reserve(&app, &instance_id)?;
+    let skin_path = crate::accounts::account_skin_path_if_exists(&app, &account.id);
     let result = launch_inner(
         &app,
         &instance_id,
         player_name,
         player_uuid,
         account.name.clone(),
+        account.skin_model.clone(),
+        skin_path,
         join_friend,
     )
     .await;
@@ -1412,7 +1430,8 @@ pub fn running_instances(state: State<'_, Running>) -> Result<Vec<String>, Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{safe_id, split_args};
+    use super::{safe_id, skin_jvm_args, split_args};
+    use std::path::Path;
 
     #[test]
     fn splits_quoted_arguments() {
@@ -1424,6 +1443,18 @@ mod tests {
     fn keeps_windows_backslashes() {
         assert_eq!(split_args(r#"-Djava.home="C:\Program Files\Java""#), vec![r"-Djava.home=C:\Program Files\Java"]);
         assert_eq!(split_args(r"-Dfoo=C:\games\mc"), vec![r"-Dfoo=C:\games\mc"]);
+    }
+
+    #[test]
+    fn injects_custom_skin_properties() {
+        assert!(skin_jvm_args(None, "slim").is_empty());
+        let args = skin_jvm_args(Some(Path::new("/tmp/skins/abc.png")), "slim");
+        assert_eq!(args, vec![
+            "-Dfriendsmod.skin=/tmp/skins/abc.png".to_string(),
+            "-Dfriendsmod.skinModel=slim".to_string(),
+        ]);
+        let args = skin_jvm_args(Some(Path::new("/tmp/skins/abc.png")), "weird");
+        assert_eq!(args[1], "-Dfriendsmod.skinModel=classic");
     }
 
     #[test]

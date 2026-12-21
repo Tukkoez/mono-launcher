@@ -10,6 +10,7 @@
 //! `accounts.json` only remembers which accounts were signed in on this PC and
 //! which one was active. After restarting the launcher you continue with Google
 //! again to sign in to an account.
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use crate::{fsutil, net, paths::root};
 use md5::{Digest, Md5};
 use reqwest::Method;
@@ -18,6 +19,7 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     fs,
+    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Mutex,
@@ -32,6 +34,7 @@ pub const DEFAULT_ACCOUNTS_API: &str = "https://mono-accounts-api.skin-api.worke
 
 const MIN_USERNAME: usize = 3;
 const MAX_USERNAME: usize = 16;
+const MAX_SKIN_PNG_BYTES: usize = 128 * 1024;
 
 pub fn accounts_api() -> &'static str {
     match option_env!("MONO_ACCOUNTS_API") {
@@ -121,6 +124,16 @@ pub struct Account {
     /// Minecraft player name. Separate from the fixed Mono username.
     #[serde(default)]
     pub minecraft_name: String,
+    /// `classic` or `slim`, copied from the account service for cached skins.
+    #[serde(default = "default_skin_model")]
+    pub skin_model: String,
+    /// Timestamp of the last skin change (0 = default skin).
+    #[serde(default)]
+    pub skin_updated_at: u64,
+}
+
+fn default_skin_model() -> String {
+    "classic".into()
 }
 
 /// A retired v0.2 local profile. Kept only so the UI can offer to move it to a
@@ -151,6 +164,10 @@ struct RawAccount {
     uuid: String,
     #[serde(default)]
     minecraft_name: Option<String>,
+    #[serde(default)]
+    skin_model: Option<String>,
+    #[serde(default)]
+    skin_updated_at: Option<u64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -190,6 +207,8 @@ impl Store {
                         kind: acc.kind,
                         uuid,
                         minecraft_name,
+                        skin_model: normalize_skin_model(acc.skin_model.as_deref()),
+                        skin_updated_at: acc.skin_updated_at.unwrap_or(0),
                     });
                 }
                 "microsoft" => {
@@ -200,6 +219,8 @@ impl Store {
                         kind: acc.kind,
                         uuid: acc.uuid,
                         minecraft_name,
+                        skin_model: normalize_skin_model(acc.skin_model.as_deref()),
+                        skin_updated_at: acc.skin_updated_at.unwrap_or(0),
                     });
                 }
                 // v0.2 local profile ("offline") or any retired kind.
@@ -257,6 +278,11 @@ pub struct AccountView {
     pub minecraft_name: String,
     /// True when this account has an in-memory session for this app run.
     pub signed_in: bool,
+    /// `classic` or `slim`.
+    pub skin_model: String,
+    pub skin_updated_at: u64,
+    /// True when a skin PNG is cached locally for preview and launch injection.
+    pub has_skin: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -304,7 +330,7 @@ pub fn migrate_legacy_profiles(app: &AppHandle) {
     }
 }
 
-fn view(store: &Store, sessions: &Sessions) -> StoreView {
+fn view(app: &AppHandle, store: &Store, sessions: &Sessions) -> StoreView {
     StoreView {
         accounts: store
             .accounts
@@ -316,6 +342,9 @@ fn view(store: &Store, sessions: &Sessions) -> StoreView {
                 uuid: a.uuid.clone(),
                 minecraft_name: a.minecraft_name.clone(),
                 signed_in: sessions.token(&a.id).is_some(),
+                skin_model: normalize_skin_model(Some(&a.skin_model)),
+                skin_updated_at: a.skin_updated_at,
+                has_skin: account_has_skin(app, &a.id),
             })
             .collect(),
         active: store.active.clone(),
@@ -350,7 +379,128 @@ pub(crate) fn account_from_name(name: &str) -> Account {
         kind: "mono".into(),
         uuid,
         minecraft_name: name.to_string(),
+        skin_model: default_skin_model(),
+        skin_updated_at: 0,
     }
+}
+
+fn normalize_skin_model(value: Option<&str>) -> String {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("slim") => "slim".into(),
+        _ => "classic".into(),
+    }
+}
+
+/// Validates a user-selected skin model. `wide` is accepted as an alias for classic.
+fn parse_skin_model_input(value: &str) -> Result<String, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" | "classic" | "wide" => Ok("classic".into()),
+        "slim" => Ok("slim".into()),
+        _ => Err("Skin model must be classic or slim.".into()),
+    }
+}
+
+/// Accepts only a base64-encoded 64x64 PNG up to 128 KB, returning the raw bytes.
+pub fn valid_skin_png(value: &str) -> Result<Vec<u8>, String> {
+    const ERR: &str = "Skins must be a 64x64 PNG image up to 128 KB.";
+    let data = value.trim();
+    if data.is_empty() || data.len() > MAX_SKIN_PNG_BYTES.div_ceil(3) * 4 + 4 {
+        return Err(ERR.into());
+    }
+    let bytes = BASE64.decode(data).map_err(|_| ERR.to_string())?;
+    if bytes.len() < 24 || bytes.len() > MAX_SKIN_PNG_BYTES {
+        return Err(ERR.into());
+    }
+    if bytes[..8] != [137, 80, 78, 71, 13, 10, 26, 10] || &bytes[12..16] != b"IHDR" {
+        return Err(ERR.into());
+    }
+    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    if width != 64 || height != 64 {
+        return Err(ERR.into());
+    }
+    Ok(bytes)
+}
+
+fn skin_cache_path(app: &AppHandle, account_id: &str) -> Result<PathBuf, String> {
+    if account_id.is_empty()
+        || account_id.len() > 64
+        || !account_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err("Account not found.".into());
+    }
+    Ok(root(app)?.join("skins").join(format!("{account_id}.png")))
+}
+
+/// Path to the cached skin PNG for an account, if one exists. Used at launch.
+pub fn account_skin_path_if_exists(app: &AppHandle, account_id: &str) -> Option<PathBuf> {
+    let path = skin_cache_path(app, account_id).ok()?;
+    path.is_file().then_some(path)
+}
+
+fn account_has_skin(app: &AppHandle, account_id: &str) -> bool {
+    account_skin_path_if_exists(app, account_id).is_some()
+}
+
+fn remove_cached_skin(app: &AppHandle, account_id: &str) {
+    if let Ok(path) = skin_cache_path(app, account_id) {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => {}
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct PublicSkin {
+    data: String,
+    #[allow(dead_code)]
+    model: String,
+    #[allow(dead_code)]
+    updated_at: u64,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SkinView {
+    pub data: String,
+    pub model: String,
+    pub updated_at: u64,
+}
+
+async fn fetch_public_skin(name: &str) -> Result<Option<PublicSkin>, String> {
+    let name = normalize_username(name)?;
+    let url = api_url(&format!("/skins/{name}"));
+    let response = net::client()
+        .get(&url)
+        .timeout(Duration::from_secs(20))
+        .header("accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach the FriendsMod backend. Check your internet connection. ({e})"))?;
+    let status = response.status();
+    if status.as_u16() == 404 {
+        return Ok(None);
+    }
+    let text = response.text().await.unwrap_or_default();
+    let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if !status.is_success() {
+        return Err(parsed["error"]
+            .as_str()
+            .unwrap_or("Could not load that skin.")
+            .to_string());
+    }
+    let data = parsed["data"]
+        .as_str()
+        .filter(|d| !d.is_empty())
+        .ok_or("The backend returned an invalid skin.")?
+        .to_string();
+    Ok(Some(PublicSkin {
+        data,
+        model: normalize_skin_model(parsed["model"].as_str()),
+        updated_at: parsed["updatedAt"].as_u64().unwrap_or(0),
+    }))
 }
 
 pub fn valid_username(name: &str) -> bool {
@@ -421,6 +571,19 @@ struct ApiSignIn {
     account: Account,
 }
 
+fn parse_skin_meta(value: &Value) -> (String, u64) {
+    let model = normalize_skin_model(
+        value["skinModel"]
+            .as_str()
+            .or_else(|| value["skin_model"].as_str()),
+    );
+    let updated = value["skinUpdatedAt"]
+        .as_u64()
+        .or_else(|| value["skin_updated_at"].as_u64())
+        .unwrap_or(0);
+    (model, updated)
+}
+
 fn parse_sign_in(value: &Value) -> Result<ApiSignIn, String> {
     let token = value["token"]
         .as_str()
@@ -439,6 +602,9 @@ fn parse_sign_in(value: &Value) -> Result<ApiSignIn, String> {
     let mut account = account_from_name(&name);
     account.uuid = offline_uuid(&minecraft_name);
     account.minecraft_name = minecraft_name;
+    let (skin_model, skin_updated_at) = parse_skin_meta(value);
+    account.skin_model = skin_model;
+    account.skin_updated_at = skin_updated_at;
     Ok(ApiSignIn {
         token: token.to_string(),
         account,
@@ -464,7 +630,7 @@ fn remember_account(store: &mut Store, account: &Account) {
 #[tauri::command]
 pub fn list_accounts(app: AppHandle, sessions: State<'_, Sessions>) -> Result<StoreView, String> {
     let store = load_store(&app)?;
-    Ok(view(&store, &sessions))
+    Ok(view(&app, &store, &sessions))
 }
 
 #[tauri::command]
@@ -479,7 +645,7 @@ pub async fn logout_account(
         // is gone and the next launch needs Google sign-in again.
         let _ = api_request(Method::POST, "/logout", Some(&token), None).await;
     }
-    Ok(view(&store, &sessions))
+    Ok(view(&app, &store, &sessions))
 }
 
 fn escape_html(value: &str) -> String {
@@ -684,11 +850,12 @@ async fn sign_in_flow(
                     ));
                 }
             }
+            sync_skin_cache(app, &sign_in.account).await;
             let mut store = load_store(app)?;
             remember_account(&mut store, &sign_in.account);
             save_store(app, &store)?;
             sessions.replace_all(&sign_in.account.id, sign_in.token);
-            Ok((view(&store, sessions), sign_in.account.name))
+            Ok((view(app, &store, sessions), sign_in.account.name))
         }
         .await;
 
@@ -784,7 +951,7 @@ pub async fn update_minecraft_name(
         acc.uuid = offline_uuid(&canonical);
     }
     save_store(&app, &store)?;
-    Ok(view(&store, &sessions))
+    Ok(view(&app, &store, &sessions))
 }
 
 #[tauri::command]
@@ -801,11 +968,153 @@ pub async fn remove_account(
         let _ = api_request(Method::POST, "/logout", Some(&token), None).await;
     }
     store.accounts.retain(|a| a.id != id);
+    remove_cached_skin(&app, &id);
     if store.active.as_deref() == Some(id.as_str()) {
         store.active = store.accounts.first().map(|a| a.id.clone());
     }
     save_store(&app, &store)?;
-    Ok(view(&store, &sessions))
+    Ok(view(&app, &store, &sessions))
+}
+
+/// Downloads the public skin PNG into the local cache after sign-in. Failures
+/// never block sign-in; the skin can still be changed again in Accounts.
+async fn sync_skin_cache(app: &AppHandle, account: &Account) {
+    if account.kind != "mono" {
+        return;
+    }
+    let Ok(path) = skin_cache_path(app, &account.id) else {
+        return;
+    };
+    if account.skin_updated_at == 0 {
+        let _ = fs::remove_file(path);
+        return;
+    }
+    match fetch_public_skin(&account.minecraft_name).await {
+        Ok(Some(skin)) => {
+            if let Ok(bytes) = valid_skin_png(&skin.data) {
+                let _ = fsutil::write_atomic(&path, &bytes);
+            }
+        }
+        Ok(None) => {
+            let _ = fs::remove_file(path);
+        }
+        Err(_) => {}
+    }
+}
+
+/// Returns the cached 64x64 skin PNG for local preview/editing, if present.
+#[tauri::command]
+pub fn get_account_skin(app: AppHandle, id: String) -> Result<Option<SkinView>, String> {
+    let store = load_store(&app)?;
+    let account = store.account_by_id(&id).ok_or("Account not found.")?;
+    let path = skin_cache_path(&app, &id)?;
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Could not read the cached skin: {e}")),
+    };
+    if bytes.len() > MAX_SKIN_PNG_BYTES {
+        return Ok(None);
+    }
+    Ok(Some(SkinView {
+        data: BASE64.encode(bytes),
+        model: normalize_skin_model(Some(&account.skin_model)),
+        updated_at: account.skin_updated_at,
+    }))
+}
+
+/// Fetches a player's public skin from the account service (used for friend previews).
+#[tauri::command]
+pub async fn get_public_skin(name: String) -> Result<Option<SkinView>, String> {
+    match fetch_public_skin(&name).await? {
+        Some(skin) => Ok(Some(SkinView {
+            data: skin.data,
+            model: skin.model,
+            updated_at: skin.updated_at,
+        })),
+        None => Ok(None),
+    }
+}
+
+/// Uploads a new 64x64 PNG skin to the account service and caches it locally.
+#[tauri::command]
+pub async fn set_account_skin(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    id: String,
+    data: String,
+    model: String,
+) -> Result<StoreView, String> {
+    let model = parse_skin_model_input(&model)?;
+    let data = data.trim().to_string();
+    let bytes = valid_skin_png(&data)?;
+    let mut store = load_store(&app)?;
+    let account = store
+        .account_by_id(&id)
+        .cloned()
+        .ok_or("Account not found.")?;
+    if account.kind != "mono" {
+        return Err("Only Mono Accounts can use custom skins.".into());
+    }
+    let token = sessions.token(&id).ok_or_else(|| {
+        format!(
+            "Sign in to {} with Google before changing its skin.",
+            account.name
+        )
+    })?;
+    let value = api_request(
+        Method::POST,
+        "/me/skin",
+        Some(&token),
+        Some(json!({ "data": data, "model": model })),
+    )
+    .await?;
+    let (canonical_model, updated_at) = parse_skin_meta(&value);
+    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == id) {
+        acc.skin_model = canonical_model;
+        acc.skin_updated_at = updated_at;
+    }
+    let path = skin_cache_path(&app, &id)?;
+    fsutil::write_atomic(&path, &bytes)?;
+    save_store(&app, &store)?;
+    Ok(view(&app, &store, &sessions))
+}
+
+/// Removes the custom skin on the account service and deletes the local cache.
+#[tauri::command]
+pub async fn remove_account_skin(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    id: String,
+) -> Result<StoreView, String> {
+    let mut store = load_store(&app)?;
+    let account = store
+        .account_by_id(&id)
+        .cloned()
+        .ok_or("Account not found.")?;
+    if account.kind != "mono" {
+        return Err("Only Mono Accounts can use custom skins.".into());
+    }
+    let token = sessions.token(&id).ok_or_else(|| {
+        format!(
+            "Sign in to {} with Google before changing its skin.",
+            account.name
+        )
+    })?;
+    api_request(
+        Method::DELETE,
+        "/me/skin",
+        Some(&token),
+        None,
+    )
+    .await?;
+    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == id) {
+        acc.skin_model = default_skin_model();
+        acc.skin_updated_at = 0;
+    }
+    remove_cached_skin(&app, &id);
+    save_store(&app, &store)?;
+    Ok(view(&app, &store, &sessions))
 }
 
 /// Active account + in-memory bearer token. Used by friend sync/hosting/launch.
@@ -901,9 +1210,11 @@ pub fn clear_sessions(sessions: &Sessions) {
 #[cfg(test)]
 mod tests {
     use super::{
-        account_from_name, authorize_launch, normalize_username, offline_uuid, parse_sign_in,
-        remember_account, Account, LegacyAccount, Sessions, Store,
+        account_from_name, authorize_launch, normalize_skin_model, normalize_username,
+        offline_uuid, parse_skin_model_input, parse_sign_in, remember_account, valid_skin_png,
+        Account, LegacyAccount, Sessions, Store,
     };
+    use base64::Engine as _;
     use serde_json::json;
     use std::collections::HashMap;
 
@@ -950,7 +1261,7 @@ mod tests {
     fn parses_accounts_and_keeps_only_valid_active() {
         let text = r#"{
             "accounts": [
-                {"id":"a1","name":"Alice","kind":"mono","uuid":"11111111-1111-3111-8111-111111111111"},
+                {"id":"a1","name":"Alice","kind":"mono","uuid":"11111111-1111-3111-8111-111111111111","skin_model":"slim","skin_updated_at":42},
                 {"id":"old","name":"Bob","kind":"offline","uuid":"22222222-2222-3222-8222-222222222222"}
             ],
             "active": "old"
@@ -958,9 +1269,14 @@ mod tests {
         let store = Store::from_json(text).unwrap();
         assert_eq!(store.accounts.len(), 1);
         assert_eq!(store.accounts[0].name, "Alice");
+        assert_eq!(store.accounts[0].skin_model, "slim");
+        assert_eq!(store.accounts[0].skin_updated_at, 42);
         assert_eq!(store.active.as_deref(), Some("a1"));
         assert_eq!(store.legacy.len(), 1);
         assert_eq!(store.legacy[0].name, "Bob");
+        let round_trip = Store::from_json(&store.to_json().unwrap()).unwrap();
+        assert_eq!(round_trip.accounts[0].skin_model, "slim");
+        assert_eq!(round_trip.accounts[0].skin_updated_at, 42);
     }
 
     #[test]
@@ -1007,6 +1323,43 @@ mod tests {
         assert_eq!(split.account.minecraft_name, "AceBuilder");
         assert_eq!(split.account.id, offline_uuid("Alice"));
         assert_eq!(split.account.uuid, offline_uuid("AceBuilder"));
+        // Skin metadata is persisted locally with the account.
+        let skinned = parse_sign_in(&json!({
+            "token": "abc",
+            "username": "Alice",
+            "minecraftName": "AceBuilder",
+            "skinModel": "slim",
+            "skinUpdatedAt": 1700000000000u64
+        }))
+        .unwrap();
+        assert_eq!(skinned.account.skin_model, "slim");
+        assert_eq!(skinned.account.skin_updated_at, 1_700_000_000_000);
+        assert_eq!(normalize_skin_model(Some("SLIM")), "slim");
+        assert_eq!(normalize_skin_model(Some("wide")), "classic");
+        assert_eq!(normalize_skin_model(None), "classic");
+        assert_eq!(parse_skin_model_input("wide").unwrap(), "classic");
+        assert_eq!(parse_skin_model_input("slim").unwrap(), "slim");
+        assert!(parse_skin_model_input("cape").is_err());
+    }
+
+    #[test]
+    fn validates_skin_png_uploads() {
+        let png = |w: u32, h: u32| {
+            let mut bytes = vec![0u8; 33];
+            bytes[..8].copy_from_slice(&[137, 80, 78, 71, 13, 10, 26, 10]);
+            bytes[12..16].copy_from_slice(b"IHDR");
+            bytes[16..20].copy_from_slice(&w.to_be_bytes());
+            bytes[20..24].copy_from_slice(&h.to_be_bytes());
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        };
+        assert!(valid_skin_png(&png(64, 64)).is_ok());
+        assert!(valid_skin_png(&png(32, 64)).is_err());
+        assert!(valid_skin_png("not base64!").is_err());
+        assert!(valid_skin_png("").is_err());
+        let not_png = base64::engine::general_purpose::STANDARD.encode(vec![0u8; 40]);
+        assert!(valid_skin_png(&not_png).is_err());
+        let huge = base64::engine::general_purpose::STANDARD.encode(vec![0u8; 128 * 1024 + 1]);
+        assert!(valid_skin_png(&huge).is_err());
     }
 
     #[test]

@@ -113,6 +113,16 @@ async function startBackend(googlePort, initialData) {
   return { child, base, dir, output: () => output };
 }
 
+function skinPng(width = 64, height = 64) {
+  const bytes = Buffer.alloc(33);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(bytes);
+  bytes.writeUInt32BE(13, 8);
+  bytes.write("IHDR", 12, "latin1");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes.toString("base64");
+}
+
 async function call(base, method, route, token, body) {
   const headers = {};
   if (token) headers.authorization = `Bearer ${token}`;
@@ -213,6 +223,9 @@ try {
   assert.equal(r.data.online, true);
   assert.equal(r.data.hosting, false);
   assert.equal(r.data.address, null);
+  assert.equal(r.data.skinModel, "classic");
+  assert.equal(r.data.skinUpdatedAt, 0);
+  assert.equal(r.data.hasSkin, false);
 
   // Minecraft player names are separate from immutable Mono usernames and may
   // not collide with another Mono user's username or Minecraft name.
@@ -266,7 +279,14 @@ try {
   r = await call(base, "POST", "/friends/add", bob.token, { name: "alice" });
   assert.deepEqual(r.data, { status: "friends" });
   friends = await call(base, "GET", "/friends", aliceLatest.token);
-  assert.deepEqual(friends.data.friends, [{ name: "custom_bob", online: true, host: null }]);
+  assert.deepEqual(friends.data.friends, [{
+    name: "custom_bob",
+    minecraftName: "SkyMiner",
+    online: true,
+    host: null,
+    skinModel: "classic",
+    skinUpdatedAt: 0,
+  }]);
 
   // Host publishing + online presence.
   r = await call(base, "POST", "/host", bob.token, { address: "bob.example.com:25565" });
@@ -336,6 +356,92 @@ try {
   assert.deepEqual(r.data, { ok: true });
   r = await call(base, "GET", "/messages/unread", bob.token);
   assert.deepEqual(r.data, { counts: {}, total: 0 });
+
+  // Custom skins are 64x64 PNGs up to 128 KB, public by Minecraft/Mono name.
+  r = await call(base, "POST", "/me/skin", null, { data: skinPng(), model: "slim" });
+  assert.equal(r.status, 401);
+  for (const bad of [
+    {},
+    { data: "not base64!" },
+    { data: skinPng(32, 64) },
+    { data: skinPng(64, 64), model: "cape" },
+    { data: Buffer.alloc(128 * 1024 + 1).toString("base64"), model: "classic" },
+  ]) {
+    r = await call(base, "POST", "/me/skin", bob.token, bad);
+    assert.equal(r.status, 400, `expected 400 for ${JSON.stringify(bad).slice(0, 60)}`);
+  }
+  const bobSkin = skinPng();
+  r = await call(base, "POST", "/me/skin", bob.token, { data: bobSkin, model: "slim" });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.username, "custom_bob");
+  assert.equal(r.data.minecraftName, "SkyMiner");
+  assert.equal(r.data.skinModel, "slim");
+  assert.ok(Number.isInteger(r.data.skinUpdatedAt) && r.data.skinUpdatedAt > 0);
+  const bobSkinAt = r.data.skinUpdatedAt;
+
+  r = await call(base, "GET", "/me", bob.token);
+  assert.equal(r.data.skinModel, "slim");
+  assert.equal(r.data.skinUpdatedAt, bobSkinAt);
+  assert.equal(r.data.hasSkin, true);
+
+  for (const who of ["custom_bob", "SkyMiner", "skyminer.png"]) {
+    r = await call(base, "GET", `/skins/${encodeURIComponent(who)}`);
+    assert.equal(r.status, 200, `public skin lookup failed for ${who}`);
+    assert.deepEqual(r.data, {
+      ok: true,
+      username: "custom_bob",
+      minecraftName: "SkyMiner",
+      model: "slim",
+      updatedAt: bobSkinAt,
+      data: bobSkin,
+    });
+  }
+  r = await call(base, "GET", "/skins/alice");
+  assert.equal(r.status, 404);
+  r = await call(base, "GET", "/skins/not%2Fvalid");
+  assert.equal(r.status, 404);
+
+  r = await call(base, "POST", "/me/skin", aliceLatest.token, { data: skinPng(), model: "wide" });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.skinModel, "classic");
+  assert.equal(r.data.username, "alice");
+  assert.equal(r.data.minecraftName, "alice");
+  r = await call(base, "GET", "/skins/alice");
+  assert.equal(r.status, 200);
+  assert.equal(r.data.model, "classic");
+  assert.equal(r.data.data, skinPng());
+
+  friends = await call(base, "GET", "/friends", aliceLatest.token);
+  assert.equal(friends.data.friends.length, 1);
+  assert.equal(friends.data.friends[0].name, "custom_bob");
+  assert.equal(friends.data.friends[0].skinModel, "slim");
+  assert.equal(friends.data.friends[0].skinUpdatedAt, bobSkinAt);
+
+  r = await call(base, "POST", "/auth/google/exchange", null, { code: "bob", redirectUri });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.username, "custom_bob");
+  assert.equal(r.data.minecraftName, "SkyMiner");
+  assert.equal(r.data.skinModel, "slim");
+  assert.equal(r.data.skinUpdatedAt, bobSkinAt);
+  const bobLatest = r.data.token;
+
+  r = await call(base, "DELETE", "/me/skin", bobLatest);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.username, "custom_bob");
+  assert.equal(r.data.minecraftName, "SkyMiner");
+  assert.equal(r.data.skinModel, "classic");
+  assert.equal(r.data.skinUpdatedAt, 0);
+  r = await call(base, "GET", "/skins/SkyMiner");
+  assert.equal(r.status, 404);
+  r = await call(base, "GET", "/me", bobLatest);
+  assert.equal(r.data.hasSkin, false);
+  assert.equal(r.data.skinModel, "classic");
+  assert.equal(r.data.skinUpdatedAt, 0);
+  friends = await call(base, "GET", "/friends", aliceLatest.token);
+  assert.equal(friends.data.friends[0].skinModel, "classic");
+  assert.equal(friends.data.friends[0].skinUpdatedAt, 0);
 
   // Logout invalidates that session.
   r = await call(base, "POST", "/logout", aliceLatest.token);

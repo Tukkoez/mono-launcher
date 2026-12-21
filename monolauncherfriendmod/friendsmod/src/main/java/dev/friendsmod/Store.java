@@ -25,6 +25,10 @@ public final class Store {
         public transient int controlPort;
         public transient String controlToken;
         public transient String autoJoin;
+        /** In-memory skin settings injected by Mono Launcher. */
+        public transient String skinPath;
+        public transient String skinModel = "classic";
+        public transient String minecraftName;
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -56,6 +60,15 @@ public final class Store {
         if (value != null && !value.isBlank()) data.controlToken = value.trim();
         value = System.getProperty("friendsmod.autoJoin");
         if (value != null && !value.isBlank()) data.autoJoin = value.trim();
+        value = System.getProperty("friendsmod.skin");
+        if (value != null && !value.isBlank()) data.skinPath = value.trim();
+        value = System.getProperty("friendsmod.skinModel");
+        if (value != null && !value.isBlank()) {
+            data.skinModel = "slim".equalsIgnoreCase(value.trim()) ? "slim" : "classic";
+        }
+        value = System.getProperty("friendsmod.minecraftName");
+        if (value != null && !value.isBlank()) data.minecraftName = value.trim();
+        if (data.minecraftName == null || data.minecraftName.isBlank()) data.minecraftName = data.username;
     }
 
     public static void save() {

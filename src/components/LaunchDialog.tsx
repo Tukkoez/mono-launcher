@@ -7,6 +7,7 @@ import { loaderName } from "../lib/palette";
 import { supportsBundledMods, USERNAME_RE } from "../lib/mono";
 import { Modal } from "./Modal";
 import { AnyIcon } from "./icons-extra";
+import { AccountAvatar } from "./SkinnedAvatar";
 import { Icon } from "./ui";
 
 const gb = (mb: number) => `${+(mb / 1024).toFixed(1)} GB`;
@@ -187,15 +188,18 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
 
       {active && player && (
         <div className="launch-account-state">
-          <span className="setting-icon"><AnyIcon name="globe" size={17} /></span>
-          <div className="col">
-            <strong>{player.minecraftName} · Minecraft player</strong>
+          <AccountAvatar account={player} />
+          <div className="col grow">
+            <strong>{player.minecraftName} <span className="muted tiny">· Minecraft player</span></strong>
             <span className="muted tiny">
-              Mono Account: {player.name} (permanent) · {player.signedIn
-                ? "Signed in on this PC for this launcher session. Friends, messages and hosted worlds are in sync."
-                : "Signed out — continue with Google to verify your Mono Account before launching. No password needed."}
+              Mono Account <strong>{player.name}</strong> (permanent) · {player.signedIn ? "signed in for this session" : "signed out — Google sign-in needed before launch"}
             </span>
           </div>
+          {player.signedIn ? (
+            <span className="tag signed-tag"><AnyIcon name="check" size={11} />Ready</span>
+          ) : (
+            <span className="tag lock-tag"><AnyIcon name="lock" size={11} />Signed out</span>
+          )}
         </div>
       )}
 
@@ -204,8 +208,8 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
           <div className="launch-signin-head">
             <span className="setting-icon"><AnyIcon name="lock" size={17} /></span>
             <div className="col">
-              <strong>Sign in to {player.name} with Google</strong>
-              <span className="muted tiny">Google opens in your browser. Mono verifies your permanent Mono username and launches Minecraft as {player.minecraftName}. The session stays only in memory for this run — nothing is stored on this PC.</span>
+              <strong>Sign in to {player.name} with Google to launch</strong>
+              <span className="muted tiny">Opens in your browser. Mono verifies your Mono username and launches as {player.minecraftName}. Nothing is stored on this PC after you close Mono.</span>
             </div>
           </div>
         </div>
@@ -226,16 +230,13 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
 
       {active && modSupported && (
         <div className="notice host-note">
-          <span className="notice-icon"><AnyIcon name="globe" size={18} /></span>
+          <span className="notice-icon"><AnyIcon name="shield" size={18} /></span>
           <div>
-            <strong>FriendsMod and MonoOptimise load with this instance</strong>
+            <strong>FriendsMod + MonoOptimise included</strong>
             <p>
-              FriendsMod connects to the account service with your signed-in session and has no in-game screen. Use{" "}
-              <kbd>/friend list</kbd>, <kbd>/dm &lt;name&gt; &lt;message&gt;</kbd>, <kbd>/host</kbd> and{" "}
-              <kbd>/joinf &lt;name&gt;</kbd> in Minecraft chat — or open{" "}
-              <button type="button" className="link-btn" onClick={() => go("Friends")}>Friends</button>{" "}
-              here for chat history, voice notes and world hosting. MonoOptimise adds <kbd>/mono boost</kbd> and{" "}
-              <kbd>/mono restore</kbd>.
+              In-game chat commands: <kbd>/friend list</kbd> <kbd>/dm &lt;name&gt;</kbd> <kbd>/host</kbd> <kbd>/joinf &lt;name&gt;</kbd>{" "}
+              <kbd>/mono boost</kbd>. Or manage friends, voice notes and hosting in{" "}
+              <button type="button" className="link-btn" onClick={() => go("Friends")}>Friends</button>.
             </p>
           </div>
         </div>
@@ -247,9 +248,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
           <div>
             <strong>Bundled mods need Minecraft 1.21.1 on Vanilla, Fabric or Quilt</strong>
             <p>
-              This instance ({loaderName(active.loader)} {active.mcVersion}) starts normally without FriendsMod and
-              MonoOptimise. Hosted accounts and launcher messaging still work; in-game friends, chat, world hosting
-              and Mono Boost presets stay disabled.
+              {loaderName(active.loader)} {active.mcVersion} starts normally without FriendsMod/MonoOptimise. Launcher accounts, friends and messaging still work.
             </p>
           </div>
         </div>
@@ -292,7 +291,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
             {Array.from({ length: SEGMENTS }, (_, i) => <span key={i} className={i < filled ? "on" : ""} />)}
           </div>
           {!running && !busy && exit === undefined && (
-            <p className="muted small-text">The first launch downloads the game, libraries and assets, and a Java runtime if you don't have one. Later launches start fast.</p>
+            <p className="muted small-text">First launch downloads the game, libraries, assets and Java if needed. Later launches are fast.</p>
           )}
         </div>
       )}

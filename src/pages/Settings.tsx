@@ -6,6 +6,7 @@ import { errorText, gb } from "../lib/format";
 import { LINKS } from "../lib/links";
 import { loaderName } from "../lib/palette";
 import { AnyIcon } from "../components/icons-extra";
+import { InstanceFoldersModal } from "../components/InstanceFoldersModal";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader, Select, Toggle } from "../components/ui";
 
@@ -31,6 +32,8 @@ export function Settings({ c }: { c: Ctx }) {
   const [updateErr, setUpdateErr] = useState<string | null>(null);
   const [boosting, setBoosting] = useState(false);
   const [boostResult, setBoostResult] = useState<BoostResult | null>(null);
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const [folderBusy, setFolderBusy] = useState<string | null>(null);
 
   useEffect(() => {
     let dead = false;
@@ -99,6 +102,19 @@ export function Settings({ c }: { c: Ctx }) {
     }
   };
 
+  const openFolder = async (folder: string) => {
+    if (!active || folderBusy) return;
+    setFolderBusy(folder);
+    try {
+      await api.openInstanceFolder(active.id, folder);
+      toast(`Opened ${folder === "root" ? "instance folder" : `${folder} folder`}`, "success");
+    } catch (e) {
+      toast(errorText(e), "error");
+    } finally {
+      setFolderBusy(null);
+    }
+  };
+
   const edit = (patch: Partial<Instance>) => {
     setDraft((d) => (d ? { ...d, ...patch } : d));
   };
@@ -158,7 +174,7 @@ export function Settings({ c }: { c: Ctx }) {
 
   return (
     <section>
-      <PageHeader kicker="Preferences" title="Settings" sub="Tune the launcher's look and give each instance exactly the runtime it needs." />
+      <PageHeader kicker="Preferences" title="Settings" sub="Appearance, updates and the active instance's performance and files." />
 
       <div className="settings-grid">
         <div className="panel">
@@ -394,6 +410,33 @@ export function Settings({ c }: { c: Ctx }) {
             </div>
 
             <div className="setting-section">
+              <div className="section-label">
+                <span className="setting-icon"><Icon name="folder" size={18} /></span>
+                <div>
+                  <h3>Instance folders</h3>
+                  <p className="muted small-text">Open {active.name}'s folders directly in your file manager — missing ones are created first.</p>
+                </div>
+              </div>
+              <div className="folder-quick-row">
+                <button type="button" className="soft with-icon" onClick={() => void openFolder("resourcepacks")} disabled={Boolean(folderBusy)}>
+                  <AnyIcon name={folderBusy === "resourcepacks" ? "reset" : "layers"} size={15} className={folderBusy === "resourcepacks" ? "spin" : undefined} />
+                  Open resource pack folder
+                </button>
+                <button type="button" className="soft with-icon" onClick={() => void openFolder("mods")} disabled={Boolean(folderBusy)}>
+                  <AnyIcon name={folderBusy === "mods" ? "reset" : "puzzle"} size={15} className={folderBusy === "mods" ? "spin" : undefined} />
+                  Mods folder
+                </button>
+                <button type="button" className="soft with-icon" onClick={() => void openFolder("saves")} disabled={Boolean(folderBusy)}>
+                  <AnyIcon name={folderBusy === "saves" ? "reset" : "globe"} size={15} className={folderBusy === "saves" ? "spin" : undefined} />
+                  Worlds folder
+                </button>
+                <button type="button" className="ghost with-icon" onClick={() => setFoldersOpen(true)}>
+                  All folders<Icon name="arrowRight" size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="setting-section boost-section">
               <div className="setting-row boost-row">
                 <span className="setting-icon"><AnyIcon name="bolt" size={18} /></span>
                 <div className="col setting-copy">
@@ -403,12 +446,9 @@ export function Settings({ c }: { c: Ctx }) {
                     {draft.performanceProfile && <span className="tag boost-tag"><span className="tag-dot ok-dot" />Active</span>}
                   </strong>
                   <p className="muted small-text">
-                    One click applies Mono's tuned G1GC JVM flags and enables the bundled MonoOptimise mod's
-                    high-distance FPS preset at your chosen render and simulation distances for Minecraft 1.21.1 on
-                    Vanilla, Fabric or Quilt. Existing mods stay untouched and Mono Boost itself downloads nothing.
-                    For a full modded setup, create an Optimized modpack from Instances, which downloads performance
-                    mods such as Sodium and Lithium from Modrinth with SHA-1 verification. Other versions still get
-                    the tuned JVM flags.
+                    One click applies tuned G1GC JVM flags and the bundled MonoOptimise high-distance preset for
+                    Minecraft 1.21.1 on Vanilla, Fabric or Quilt. Existing mods stay untouched. For Sodium, Lithium
+                    and more, build an Optimized modpack from Instances.
                   </p>
                 </div>
                 <button
@@ -420,6 +460,33 @@ export function Settings({ c }: { c: Ctx }) {
                   <AnyIcon name={boosting ? "reset" : "bolt"} size={15} className={boosting ? "spin" : undefined} />
                   {boosting ? "Optimizing…" : draft.performanceProfile ? "Refresh boost" : "Boost this instance"}
                 </button>
+              </div>
+              <div className="boost-highlights">
+                <div><AnyIcon name="bolt" size={15} /><span><strong>High-distance preset</strong><em>MonoOptimise keeps visuals sharp while trimming hidden-entity and particle work.</em></span></div>
+                <div><AnyIcon name="memory" size={15} /><span><strong>Tuned G1GC flags</strong><em>Shorter pauses and steadier frame times without changing your mods.</em></span></div>
+                <div><AnyIcon name="shield" size={15} /><span><strong>Zero downloads</strong><em>Bundled MonoOptimise applies instantly on supported 1.21.1 instances.</em></span></div>
+              </div>
+              <div className="opt-presets" role="group" aria-label="Performance distance presets">
+                {[
+                  { id: "balanced", label: "Balanced", detail: "16 render · 12 sim", view: 16, sim: 12 },
+                  { id: "fps", label: "High FPS", detail: "12 render · 8 sim", view: 12, sim: 8 },
+                  { id: "far", label: "Far view", detail: "24 render · 12 sim", view: 24, sim: 12 },
+                ].map((preset) => {
+                  const on = draft.viewDistance === preset.view && draft.simulationDistance === preset.sim;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={on ? "opt-preset on" : "opt-preset"}
+                      aria-pressed={on}
+                      disabled={saving || boosting}
+                      onClick={() => edit({ viewDistance: preset.view, simulationDistance: preset.sim })}
+                    >
+                      <strong>{preset.label}</strong>
+                      <span className="muted tiny">{preset.detail}</span>
+                    </button>
+                  );
+                })}
               </div>
               <div className="two">
                 <label className="field">Render distance (chunks)
@@ -480,6 +547,12 @@ export function Settings({ c }: { c: Ctx }) {
           </EmptyState>
         )}
       </div>
+
+      <InstanceFoldersModal
+        instance={active ?? null}
+        open={foldersOpen}
+        onClose={() => setFoldersOpen(false)}
+      />
     </section>
   );
 }

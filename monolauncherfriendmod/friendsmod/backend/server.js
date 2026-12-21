@@ -10,14 +10,17 @@
 //   GET  /config -> {googleClientId,googleEnabled}
 //   POST /auth/google/exchange {code,redirectUri,username?} -> {token,username,minecraftName}
 //   POST /logout (Bearer) -> {ok:true}
-//   GET  /me (Bearer) -> {username,minecraftName,provider,online,hosting,address}
+//   GET  /me (Bearer) -> {username,minecraftName,provider,online,hosting,address,skinModel,skinUpdatedAt,hasSkin}
 //   POST /me/minecraft (Bearer) + {name} -> {ok:true,username,minecraftName}
+//   POST /me/skin (Bearer) + {data,model} -> {ok:true,username,minecraftName,skinModel,skinUpdatedAt}
+//   DELETE /me/skin (Bearer) -> {ok:true,username,minecraftName,skinModel,skinUpdatedAt}
+//   GET  /skins/:name -> {ok:true,username,minecraftName,model,updatedAt,data}
 //
 // The Mono username is permanent and identifies you to friends. The Minecraft
 // player name is separate and editable, but cannot match another Mono user's
 // username or Minecraft name.
 //
-//   GET  /friends -> {friends:[{name,online,host}],incoming:[name],outgoing:[name]}
+//   GET  /friends -> {friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt}],incoming:[name],outgoing:[name]}
 //   POST /friends/add|accept|remove {name} -> {status}|{ok}
 //   POST /messages {to,text} -> {ok:true,message}   (delivers text to the mod inbox)
 //   GET  /messages -> {messages:[{id,from,text,ts}]}  (destructive mod inbox)
@@ -43,6 +46,8 @@ const MAX_VOICE_BYTES = 1200000;
 const MAX_VOICE_MS = 120000;
 const MAX_MESSAGE_BODY_BYTES = 2600000;
 const MAX_BODY_BYTES = 16384;
+const MAX_SKIN_BODY_BYTES = 400 * 1024;
+const MAX_SKIN_PNG_BYTES = 128 * 1024;
 const MESSAGE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const ADDRESS_RE = /^[A-Za-z0-9.\-]{1,100}(:\d{1,5})?$/;
 const NAME_RE = /^[A-Za-z0-9_]{3,16}$/;
@@ -74,6 +79,13 @@ for (const [k, u] of Object.entries(db.users)) {
   if (typeof u.minecraftName !== 'string' || !NAME_RE.test(u.minecraftName)) {
     u.minecraftName = u.name;
   }
+  if (u.skinModel !== 'slim' && u.skinModel !== 'classic') u.skinModel = 'classic';
+  if (typeof u.skinPng !== 'string' || !validSkinPng(u.skinPng)) {
+    u.skinPng = null;
+    u.skinModel = 'classic';
+    u.skinUpdatedAt = 0;
+  }
+  if (!Number.isFinite(u.skinUpdatedAt) || u.skinUpdatedAt < 0) u.skinUpdatedAt = 0;
   u.provider = 'google';
 }
 // Drop tokens belonging to removed legacy accounts.
@@ -197,6 +209,43 @@ function nameClaimed(name, exceptUser) {
   );
 }
 
+function skinModel(value) {
+  return value === 'slim' ? 'slim' : 'classic';
+}
+
+function skinPayload(u) {
+  return {
+    skinModel: skinModel(u.skinModel),
+    skinUpdatedAt: Math.max(0, Math.floor(Number(u.skinUpdatedAt) || 0)),
+  };
+}
+
+/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
+function validSkinPng(value) {
+  if (typeof value !== 'string') return null;
+  const data = value.trim();
+  if (!data || data.length > Math.ceil(MAX_SKIN_PNG_BYTES / 3) * 4 + 4) return null;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 !== 0) return null;
+  let bytes;
+  try {
+    bytes = Buffer.from(data, 'base64');
+  } catch {
+    return null;
+  }
+  if (bytes.length < 24 || bytes.length > MAX_SKIN_PNG_BYTES) return null;
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (let i = 0; i < signature.length; i++) if (bytes[i] !== signature[i]) return null;
+  if (bytes.subarray(12, 16).toString('latin1') !== 'IHDR') return null;
+  return bytes.readUInt32BE(16) === 64 && bytes.readUInt32BE(20) === 64 ? data : null;
+}
+
+function publicUserSkin(name) {
+  const k = key(name);
+  return Object.values(db.users).find(
+    u => key(u.name) === k || key(u.minecraftName || u.name) === k,
+  ) || null;
+}
+
 const routes = {
   'GET /config': () => googleConfig(),
 
@@ -209,6 +258,8 @@ const routes = {
       online: true,
       hosting: Boolean(me.host),
       address: me.host || null,
+      ...skinPayload(me),
+      hasSkin: typeof me.skinPng === 'string' && me.skinPng.length > 0,
     };
   },
 
@@ -226,6 +277,42 @@ const routes = {
     me.minecraftName = name;
     save();
     return { ok: true, username: me.name, minecraftName: me.minecraftName };
+  },
+
+  'POST /me/skin': (req, b) => {
+    const me = authed(req);
+    const data = validSkinPng(b.data ?? b.png);
+    if (!data) {
+      throw new HttpError(400, 'Skins must be a 64x64 PNG image up to 128 KB.');
+    }
+    const rawModel = b.model === undefined ? 'classic' : String(b.model).toLowerCase();
+    if (rawModel !== 'classic' && rawModel !== 'wide' && rawModel !== 'slim') {
+      throw new HttpError(400, 'Skin model must be classic or slim.');
+    }
+    me.skinPng = data;
+    me.skinModel = skinModel(rawModel);
+    me.skinUpdatedAt = Date.now();
+    save();
+    return {
+      ok: true,
+      username: me.name,
+      minecraftName: me.minecraftName || me.name,
+      ...skinPayload(me),
+    };
+  },
+
+  'DELETE /me/skin': (req) => {
+    const me = authed(req);
+    me.skinPng = null;
+    me.skinModel = 'classic';
+    me.skinUpdatedAt = 0;
+    save();
+    return {
+      ok: true,
+      username: me.name,
+      minecraftName: me.minecraftName || me.name,
+      ...skinPayload(me),
+    };
   },
 
   'POST /register': () => {
@@ -255,7 +342,13 @@ const routes = {
     return {
       friends: me.friends.map(k => db.users[k]).filter(Boolean).map(f => {
         const on = isOnline(f);
-        return { name: f.name, online: on, host: on ? f.host : null };
+        return {
+          name: f.name,
+          minecraftName: f.minecraftName || f.name,
+          online: on,
+          host: on ? f.host : null,
+          ...skinPayload(f),
+        };
       }),
       incoming: me.incoming.map(userName),
       outgoing: me.outgoing.map(userName),
@@ -517,6 +610,7 @@ const routes = {
       u = {
         name: candidate, minecraftName: candidate, friends: [], incoming: [], outgoing: [],
         host: null, lastSeen: Date.now(), provider: 'google', googleSub: info.sub, email,
+        skinPng: null, skinModel: 'classic', skinUpdatedAt: 0,
       };
       db.users[key(candidate)] = u;
     }
@@ -527,6 +621,7 @@ const routes = {
       username: u.name,
       minecraftName: u.minecraftName || u.name,
       provider: 'google',
+      ...skinPayload(u),
     };
   },
 };
@@ -579,9 +674,29 @@ const server = http.createServer(async (req, res) => {
       res.end('FriendsMod backend is running.\n');
       return;
     }
+    if (req.method === 'GET' && pathname.startsWith('/skins/')) {
+      let name = '';
+      try {
+        name = decodeURIComponent(pathname.slice('/skins/'.length)).replace(/\.png$/i, '');
+      } catch { /* invalid encoding falls through to 404 */ }
+      if (!NAME_RE.test(name)) throw new HttpError(404, 'No custom skin is set for that player.');
+      const u = publicUserSkin(name);
+      if (!u || !u.skinPng) throw new HttpError(404, 'No custom skin is set for that player.');
+      send(200, {
+        ok: true,
+        username: u.name,
+        minecraftName: u.minecraftName || u.name,
+        model: skinModel(u.skinModel),
+        updatedAt: Math.max(0, Math.floor(Number(u.skinUpdatedAt) || 0)),
+        data: u.skinPng,
+      });
+      return;
+    }
     const route = routes[req.method + ' ' + pathname];
     if (!route) throw new HttpError(404, 'Not found');
-    const limit = req.method === 'POST' && pathname === '/messages' ? MAX_MESSAGE_BODY_BYTES : MAX_BODY_BYTES;
+    const limit = req.method === 'POST' && pathname === '/messages'
+      ? MAX_MESSAGE_BODY_BYTES
+      : req.method === 'POST' && pathname === '/me/skin' ? MAX_SKIN_BODY_BYTES : MAX_BODY_BYTES;
     const body = await readBody(req, limit);
     send(200, await route(req, body));
   } catch (e) {

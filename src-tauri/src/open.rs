@@ -1,4 +1,4 @@
-use std::process::Command;
+use std::{path::Path, process::Command};
 
 fn valid_web_url(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("http://"))
@@ -14,6 +14,55 @@ pub fn open_url(url: String) -> Result<(), String> {
         return Err("Only web links can be opened".into());
     }
     open_web(link)
+}
+
+/// Opens a folder in the system file manager without invoking a shell.
+pub(crate) fn open_path(path: &Path) -> Result<(), String> {
+    if !path.is_dir() {
+        return Err("That folder does not exist yet.".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer.exe")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open the folder: {e}"))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(path)
+            .status()
+            .map_err(|e| format!("Could not open the folder: {e}"))
+            .and_then(|status| {
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err("macOS could not open the folder".into())
+                }
+            })
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let target = path.to_string_lossy().to_string();
+        let attempts: Vec<(&str, Vec<&str>)> = vec![
+            ("xdg-open", vec![target.as_str()]),
+            ("gio", vec!["open", target.as_str()]),
+            ("kde-open5", vec![target.as_str()]),
+        ];
+        let mut last = String::from("No file manager handler was found");
+        for (program, args) in attempts {
+            match Command::new(program).args(args).status() {
+                Ok(status) if status.success() => return Ok(()),
+                Ok(_) => last = format!("{program} could not open the folder"),
+                Err(e) => last = format!("{program}: {e}"),
+            }
+        }
+        Err(format!("Could not open the folder: {last}"))
+    }
 }
 
 pub(crate) fn open_web(link: &str) -> Result<(), String> {

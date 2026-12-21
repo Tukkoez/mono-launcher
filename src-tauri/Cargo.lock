@@ -1924,6 +1924,7 @@ dependencies = [
 name = "mono-launcher"
 version = "0.3.0"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
  "futures-util",
  "hex",

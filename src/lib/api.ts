@@ -29,16 +29,25 @@ export interface Account {
   minecraftName: string;
   /** True when this account has a live in-memory session for this app run. */
   signedIn: boolean;
+  /** `classic` or `slim`. */
+  skinModel: string;
+  skinUpdatedAt: number;
+  /** True when a skin PNG is cached locally for preview and launch injection. */
+  hasSkin: boolean;
 }
+export interface SkinView { data: string; model: string; updatedAt: number }
 export interface LegacyAccount { id: string; name: string; uuid: string }
 export interface AccountStore { accounts: Account[]; active: string | null; legacy: LegacyAccount[] }
 
 /** A FriendsMod friend. `hosting` is true when they are online and publishing a host address. */
 export interface Friend {
   name: string;
+  minecraftName: string;
   online: boolean;
   hosting: boolean;
   host: string | null;
+  skinModel: string;
+  skinUpdatedAt: number;
 }
 /** Canonical FriendsMod friends payload. Incoming and outgoing are usernames. */
 export interface FriendsView { friends: Friend[]; incoming: string[]; outgoing: string[] }
@@ -139,6 +148,14 @@ export const api = {
   /** Change only the Minecraft player name; the Mono username is permanent. */
   updateMinecraftName: (id: string, name: string) =>
     invoke<AccountStore>("update_minecraft_name", { id, name }),
+  /** Cached 64x64 skin PNG for local preview. */
+  getAccountSkin: (id: string) => invoke<SkinView | null>("get_account_skin", { id }),
+  /** Fetch a public skin by Mono username or Minecraft name. */
+  getPublicSkin: (name: string) => invoke<SkinView | null>("get_public_skin", { name }),
+  /** Upload a base64 64x64 PNG skin (classic or slim). */
+  setAccountSkin: (id: string, data: string, model: string) =>
+    invoke<AccountStore>("set_account_skin", { id, data, model }),
+  removeAccountSkin: (id: string) => invoke<AccountStore>("remove_account_skin", { id }),
 
   listFriends: () => invoke<FriendsView>("list_friends"),
   requestFriend: (username: string) => invoke<FriendsView>("request_friend", { username }),
@@ -181,4 +198,7 @@ export const api = {
   importInstance: (path: string) => invoke<Instance>("import_instance", { path }),
   exportInstance: (instanceId: string, path: string, format: "zip" | "mrpack" = "zip") =>
     invoke<void>("export_instance", { instanceId, path, format }),
+  /** Open an instance folder (resourcepacks, mods, saves, …) in the file manager. */
+  openInstanceFolder: (id: string, folder: string = "root") =>
+    invoke<void>("open_instance_folder", { id, folder }),
 };

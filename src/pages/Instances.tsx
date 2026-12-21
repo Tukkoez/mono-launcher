@@ -8,6 +8,7 @@ import { LOADERS, initials, loaderName } from "../lib/palette";
 import { groupVersions, loadGameVersions, type GameVersion } from "../lib/versions";
 import { instanceUsedAt } from "../lib/recent";
 import { ConfirmModal, Modal } from "../components/Modal";
+import { InstanceFoldersModal } from "../components/InstanceFoldersModal";
 import { AnyIcon } from "../components/icons-extra";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader, Select, Toggle } from "../components/ui";
@@ -36,10 +37,13 @@ export function Instances({ c }: { c: Ctx }) {
   const [deleteTarget, setDeleteTarget] = useState<Instance | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [workingId, setWorkingId] = useState<string | null>(null);
+  const [folderTarget, setFolderTarget] = useState<Instance | null>(null);
+  const [optimizingId, setOptimizingId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [exportTarget, setExportTarget] = useState<Instance | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [optOpen, setOptOpen] = useState(false);
+  const optOpen = c.optimizedOpen;
+  const setOptOpen = c.setOptimizedOpen;
   const [optName, setOptName] = useState("Mono Optimized");
   const [optRam, setOptRam] = useState(4096);
   const [optView, setOptView] = useState(16);
@@ -143,6 +147,22 @@ export function Instances({ c }: { c: Ctx }) {
     setOptOpen(true);
   };
 
+  const wasOptOpen = useRef(false);
+  useEffect(() => {
+    if (optOpen && !wasOptOpen.current) {
+      const existing = c.instances.filter((i) => i.optimizedPack).length;
+      setOptName(existing ? `Optimized Modpack ${existing + 1}` : "Optimized Modpack");
+      setOptRam(4096);
+      setOptView(16);
+      setOptSim(12);
+      setOptErr("");
+      setTask(null);
+      setOptInfo(null);
+      setOptInfoErr("");
+    }
+    wasOptOpen.current = optOpen;
+  }, [optOpen, c.instances]);
+
   useEffect(() => {
     if (!optOpen) return;
     let alive = true;
@@ -213,6 +233,25 @@ export function Instances({ c }: { c: Ctx }) {
       toast(errorText(e), "error");
     } finally {
       setWorkingId(null);
+    }
+  };
+
+  const quickBoost = async (inst: Instance) => {
+    if (optimizingId) return;
+    setOptimizingId(inst.id);
+    try {
+      const result = await api.optimizeInstance(inst.id);
+      await c.refresh();
+      toast(
+        result.installed.length
+          ? `Mono Boost applied to “${inst.name}”`
+          : `Mono Boost tuning refreshed for “${inst.name}”`,
+        "success",
+      );
+    } catch (e) {
+      toast(errorText(e), "error");
+    } finally {
+      setOptimizingId(null);
     }
   };
 
@@ -383,6 +422,14 @@ export function Instances({ c }: { c: Ctx }) {
                 <div className="inst-foot">
                   <button className="play-chip" onClick={() => c.openLaunch(i.id)}><Icon name="play" size={12} />{live ? "Console" : "Play"}</button>
                   <span className="grow" />
+                  <button className="icon-btn" onClick={() => void quickBoost(i)} disabled={live || optimizingId !== null}
+                    aria-label={`Apply Mono Boost to ${i.name}`} title={live ? "Stop the game before boosting" : "Apply Mono Boost"}>
+                    <AnyIcon name={optimizingId === i.id ? "reset" : "bolt"} size={16} className={optimizingId === i.id ? "spin" : undefined} />
+                  </button>
+                  <button className="icon-btn" onClick={() => setFolderTarget(i)}
+                    aria-label={`Open folders for ${i.name}`} title="Open instance folders (resource packs, mods, saves…)">
+                    <Icon name="folder" size={16} />
+                  </button>
                   <button className="icon-btn" onClick={() => setExportTarget(i)} disabled={live}
                     aria-label={`Export ${i.name}`} title={live ? "Stop the game before exporting" : "Export"}>
                     <Icon name="upload" size={16} />
@@ -518,6 +565,35 @@ export function Instances({ c }: { c: Ctx }) {
             <input autoFocus value={optName} onChange={(e) => setOptName(e.target.value)} disabled={optCreating} />
           </label>
 
+          <div className="opt-presets" role="group" aria-label="Performance presets">
+            {[
+              { id: "balanced", label: "Balanced", detail: "16 render · 12 sim · 4 GB", view: 16, sim: 12, ram: 4096 },
+              { id: "fps", label: "High FPS", detail: "12 render · 8 sim · 4 GB", view: 12, sim: 8, ram: 4096 },
+              { id: "far", label: "Far view", detail: "24 render · 12 sim · 6 GB", view: 24, sim: 12, ram: 6144 },
+            ].map((preset) => {
+              const on = optView === preset.view && optSim === preset.sim && optRam === preset.ram;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={on ? "opt-preset on" : "opt-preset"}
+                  aria-pressed={on}
+                  disabled={optCreating}
+                  onClick={() => { setOptView(preset.view); setOptSim(preset.sim); setOptRam(preset.ram); }}
+                >
+                  <strong>{preset.label}</strong>
+                  <span className="muted tiny">{preset.detail}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="opt-highlights">
+            <div><AnyIcon name="bolt" size={16} /><span><strong>More FPS</strong><em>Sodium + Lithium + Entity Culling</em></span></div>
+            <div><AnyIcon name="sparkles" size={16} /><span><strong>Smoother chunks</strong><em>ImmediatelyFast + Ferrite Core</em></span></div>
+            <div><AnyIcon name="shield" size={16} /><span><strong>Verified jars</strong><em>SHA-1 checked from Modrinth</em></span></div>
+          </div>
+
           <div className="optimized-grid">
             <label className="field">Memory
               <Select value={String(optRam)} onChange={(e) => setOptRam(+e.target.value)} disabled={optCreating}>
@@ -572,14 +648,13 @@ export function Instances({ c }: { c: Ctx }) {
             </p>
           </div>
 
-          <div className="notice warn-note">
-            <span className="notice-icon"><Icon name="alert" size={18} /></span>
+          <div className="notice opt-download-note">
+            <span className="notice-icon"><AnyIcon name="shield" size={18} /></span>
             <div>
-              <strong>This modpack downloads third-party mods from Modrinth</strong>
+              <strong>Curated performance stack, verified before saving</strong>
               <p>
-                Creating it needs an internet connection. Mono applies tuned G1GC flags and MonoOptimise to the new
-                instance, keeps its render distance high ({optView} chunks), and adds the bundled FriendsMod and
-                MonoOptimise at launch. Nothing is downloaded until you press Create.
+                Needs an internet connection; nothing downloads until you press Create. Mono adds tuned G1GC flags and
+                MonoOptimise at {optView} chunk render distance, plus bundled FriendsMod at launch.
               </p>
             </div>
           </div>
@@ -598,6 +673,12 @@ export function Instances({ c }: { c: Ctx }) {
           {optErr && <p className="error" role="alert">{optErr}</p>}
         </form>
       </Modal>
+
+      <InstanceFoldersModal
+        instance={folderTarget}
+        open={Boolean(folderTarget)}
+        onClose={() => setFolderTarget(null)}
+      />
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

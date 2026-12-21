@@ -2,6 +2,6 @@
   "required": true,
   "package": "dev.friendsmod.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["MinecraftServerMixin"],
+  "client": ["MinecraftServerMixin", "AbstractClientPlayerEntityMixin"],
   "injectors": { "defaultRequire": 1 }
 }

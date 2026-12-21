@@ -31,6 +31,8 @@ export interface Ctx {
   createOpen: boolean;
   setCreateOpen: (open: boolean) => void;
   openCreateInstance: () => void;
+  optimizedOpen: boolean;
+  setOptimizedOpen: (open: boolean) => void;
   navigate: (tab: Tab) => void;
   loading: boolean;
   game: GameSession;

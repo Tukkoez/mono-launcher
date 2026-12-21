@@ -1,21 +1,52 @@
+import { useState } from "react";
+import { api } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
-import { gb } from "../lib/format";
+import { errorText, gb } from "../lib/format";
 import { initials, loaderName } from "../lib/palette";
 import { instanceUsedAt } from "../lib/recent";
 import { supportsBundledMods } from "../lib/mono";
 import { NewsFeed } from "../components/NewsFeed";
 import { AnyIcon } from "../components/icons-extra";
+import { AccountAvatar } from "../components/SkinnedAvatar";
+import { useToast } from "../components/Toasts";
 import { Icon, PageHeader } from "../components/ui";
 
 export function Home({ c }: { c: Ctx }) {
+  const toast = useToast();
+  const [boosting, setBoosting] = useState(false);
   const player = c.accounts.accounts.find((a) => a.id === c.accounts.active);
   const active = c.active;
   const ready = Boolean(active && player);
+  const activeRunning = Boolean(active && c.game.running[active.id]);
 
   const ordered = [...c.instances].sort((a, b) => {
     const activeRank = Number(b.id === active?.id) - Number(a.id === active?.id);
     return activeRank || instanceUsedAt(b.id) - instanceUsedAt(a.id) || a.name.localeCompare(b.name);
   });
+
+  const boostActive = async () => {
+    if (!active || boosting) return;
+    setBoosting(true);
+    try {
+      const result = await api.optimizeInstance(active.id);
+      await c.refresh();
+      toast(
+        result.installed.length
+          ? `Mono Boost applied to “${active.name}”`
+          : `Mono Boost tuning refreshed for “${active.name}”`,
+        "success",
+      );
+    } catch (e) {
+      toast(errorText(e), "error");
+    } finally {
+      setBoosting(false);
+    }
+  };
+
+  const openOptimized = () => {
+    c.setOptimizedOpen(true);
+    c.navigate("Instances");
+  };
 
   if (c.loading) {
     return (
@@ -34,9 +65,9 @@ export function Home({ c }: { c: Ctx }) {
   return (
     <section>
       <PageHeader
-        kicker="Dashboard"
-        title={`Welcome back${player ? `, ${player.name}` : ""}`}
-        sub="Everything is staged here. Pick an instance and jump into the game."
+        kicker="Play"
+        title={player ? `Welcome back, ${player.minecraftName || player.name}` : "Welcome to Mono"}
+        sub={ready ? "Pick up where you left off." : "Create an instance and connect your Mono Account to start playing."}
         actions={
           <button className="soft with-icon" onClick={() => c.navigate("Instances")}>
             Manage instances<Icon name="arrowRight" size={16} />
@@ -49,16 +80,16 @@ export function Home({ c }: { c: Ctx }) {
           <div className="hero-grid-art" aria-hidden="true" />
           <span className="hero-watermark" aria-hidden="true">{active.loader}</span>
           <div className="hero-copy">
-            <p className="kicker"><span className="pulse-dot" />Primary instance</p>
+            <p className="kicker"><span className="pulse-dot" />Active instance</p>
             <h2 className="hero-title">{active.name}</h2>
             <p className="hero-sub">
-              Minecraft {active.mcVersion} with {loaderName(active.loader)}
+              Minecraft {active.mcVersion} · {loaderName(active.loader)}
             </p>
             <div className="hero-tags">
               <span className="tag loader-tag" data-loader={active.loader}>
                 <span className="tag-dot" />{loaderName(active.loader)}
               </span>
-              <span className="tag">{gb(active.ramMb)}</span>
+              <span className="tag"><AnyIcon name="memory" size={11} />{gb(active.ramMb)}</span>
               {supportsBundledMods(active) && (
                 <span className="tag"><AnyIcon name="shield" size={11} />FriendsMod + MonoOptimise</span>
               )}
@@ -67,20 +98,34 @@ export function Home({ c }: { c: Ctx }) {
               ) : active.performanceProfile && (
                 <span className="tag boost-tag"><AnyIcon name="bolt" size={11} />Mono Boost · {active.viewDistance} chunks</span>
               )}
-              {player ? (
-                <span className="tag" title={`Mono Account ${player.name}`}><span className="tag-dot ok-dot" />MC: {player.minecraftName}</span>
-              ) : (
-                <span className="tag warn-tag"><span className="tag-dot" />No account</span>
-              )}
             </div>
           </div>
 
           <div className="hero-launch">
+            <button
+              type="button"
+              className="hero-account-chip"
+              onClick={() => c.navigate("Accounts")}
+              title="Manage accounts"
+            >
+              <AccountAvatar account={player} />
+              <span className="col">
+                <strong>{player ? (player.minecraftName || player.name) : "No account"}</strong>
+                <span className="muted tiny">
+                  {player ? `Mono · ${player.name}${player.signedIn ? "" : " · signed out"}` : "Add with Google"}
+                </span>
+              </span>
+              {player?.signedIn ? (
+                <span className="status-dot ok-dot" title="Signed in" />
+              ) : (
+                <AnyIcon name="lock" size={13} />
+              )}
+            </button>
             <button className="launch-cta" onClick={() => c.openLaunch()}>
-              <span className="launch-orb"><Icon name="play" size={22} /></span>
+              <span className="launch-orb"><AnyIcon name={activeRunning ? "terminal" : "play"} size={22} /></span>
               <span className="launch-copy">
-                <strong>Launch Minecraft</strong>
-                <span>Ready to play</span>
+                <strong>{activeRunning ? "Game running" : "Launch Minecraft"}</strong>
+                <span>{activeRunning ? "Open console" : ready ? "Ready to play" : "Finish setup"}</span>
               </span>
               <Icon name="arrowRight" size={18} className="launch-arrow" />
             </button>
@@ -113,6 +158,63 @@ export function Home({ c }: { c: Ctx }) {
         <ReadyCard icon="memory" label="Memory" value={active ? gb(active.ramMb) : "—"} ok={Boolean(active)} />
         <ReadyCard icon="java" label="Java runtime" value={active ? (active.javaPath ? "Custom path" : "Managed") : "—"} ok={Boolean(active)} />
         <ReadyCard icon="layers" label="Loader" value={active ? loaderName(active.loader) : "—"} ok={Boolean(active)} />
+      </div>
+
+      <div className="perf-showcase">
+        <div className="section-head">
+          <div>
+            <p className="kicker">Performance</p>
+            <h2>Faster frames, fewer clicks</h2>
+            <p className="muted small-text">Everything runs locally with the bundled mods or verified Modrinth downloads.</p>
+          </div>
+        </div>
+        <div className="perf-grid">
+          <article className="perf-card">
+            <div className="perf-card-head">
+              <span className="perf-icon"><AnyIcon name="bolt" size={19} /></span>
+              <span className="tag boost-tag"><AnyIcon name="shield" size={11} />Bundled · no downloads</span>
+            </div>
+            <h3>Mono Boost</h3>
+            <p className="muted small-text">
+              Tuned G1GC flags plus MonoOptimise's high-distance preset on 1.21.1 Vanilla, Fabric and Quilt.
+            </p>
+            <div className="perf-chips">
+              <span>Tuned G1GC</span><span>{active ? `${active.viewDistance} chunk render` : "16 chunk render"}</span><span>Instant apply</span>
+            </div>
+            <div className="perf-card-foot">
+              <button
+                type="button"
+                className="solid with-icon"
+                onClick={() => void boostActive()}
+                disabled={!active || activeRunning || boosting}
+                title={!active ? "Create an instance first" : activeRunning ? "Stop the game first" : undefined}
+              >
+                <AnyIcon name={boosting ? "reset" : "bolt"} size={15} className={boosting ? "spin" : undefined} />
+                {boosting ? "Optimizing…" : active?.performanceProfile ? "Refresh Boost" : "Boost active instance"}
+              </button>
+              {active?.performanceProfile && <span className="status-pill ok"><span className="status-dot" />Active</span>}
+            </div>
+          </article>
+
+          <article className="perf-card perf-card-accent">
+            <div className="perf-card-head">
+              <span className="perf-icon"><AnyIcon name="sparkles" size={19} /></span>
+              <span className="tag"><AnyIcon name="shield" size={11} />SHA-1 verified</span>
+            </div>
+            <h3>Optimized modpack</h3>
+            <p className="muted small-text">
+              A curated Fabric 1.21.1 stack — Sodium, Lithium, Ferrite Core, ImmediatelyFast, Entity Culling and more.
+            </p>
+            <div className="perf-chips">
+              <span>Higher FPS</span><span>Fast chunk loading</span><span>Low memory</span>
+            </div>
+            <div className="perf-card-foot">
+              <button type="button" className="solid with-icon" onClick={openOptimized}>
+                <AnyIcon name="bolt" size={15} />Build optimized pack
+              </button>
+            </div>
+          </article>
+        </div>
       </div>
 
       {c.instances.length > 0 ? (

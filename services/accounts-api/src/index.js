@@ -8,10 +8,13 @@
  *   GET  /config                        -> { googleClientId, googleEnabled }
  *   POST /auth/google/exchange          { code, redirectUri, username? } -> { token, username, minecraftName }
  *   POST /logout                        Bearer -> { ok }
- *   GET  /me                            Bearer -> { username, minecraftName, provider, online, hosting, address }
+ *   GET  /me                            Bearer -> { username, minecraftName, provider, online, hosting, address, skinModel, skinUpdatedAt, hasSkin }
  *   POST /me/minecraft                  Bearer + { name } -> { ok, username, minecraftName }
+ *   POST /me/skin                       Bearer + { data, model } -> { ok, username, minecraftName, skinModel, skinUpdatedAt }
+ *   DELETE /me/skin                     Bearer -> { ok, username, minecraftName, skinModel, skinUpdatedAt }
+ *   GET  /skins/:name                   public -> { ok, username, minecraftName, model, updatedAt, data }
  *
- *   GET  /friends                       Bearer -> { friends:[{name,online,host}], incoming:[name], outgoing:[name] }
+ *   GET  /friends                       Bearer -> { friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt}], incoming:[name], outgoing:[name] }
  *   POST /friends/add                   Bearer + { name } -> { status: "requested"|"friends" }
  *   POST /friends/accept                Bearer + { name } -> { status: "friends" }
  *   POST /friends/remove                Bearer + { name } -> { ok }
@@ -46,6 +49,8 @@ const ONLINE_WINDOW_MS = 15000;
 const TOUCH_INTERVAL_MS = 2000;
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_MESSAGE_BODY_BYTES = 2_600_000;
+const MAX_SKIN_BODY_BYTES = 400 * 1024;
+const MAX_SKIN_PNG_BYTES = 128 * 1024;
 const MAX_TEXT_CHARS = 4000;
 const MAX_LEGACY_TEXT_CHARS = 256;
 const MAX_VOICE_BYTES = 1_200_000;
@@ -243,7 +248,8 @@ async function authenticate(request, env) {
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
     `SELECT s.token_hash, s.expires_at, a.id, a.username, a.username_lower,
-            a.created_at, a.updated_at, a.last_seen, a.world, a.auth_provider
+            a.minecraft_name, a.created_at, a.updated_at, a.last_seen, a.world,
+            a.auth_provider, a.skin_model, a.skin_updated_at
      FROM sessions s JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = ?`,
   )
@@ -274,12 +280,15 @@ async function handleLogout(env, auth) {
 
 async function handleMe(env, auth) {
   const row = await env.DB.prepare(
-    "SELECT username, minecraft_name, auth_provider, last_seen, world FROM accounts WHERE id = ?",
+    `SELECT username, minecraft_name, auth_provider, last_seen, world,
+            skin_model, skin_updated_at, (skin_png IS NOT NULL) AS has_skin
+     FROM accounts WHERE id = ?`,
   )
     .bind(auth.account.id)
     .first();
   const address = row && row.world ? row.world : null;
   const username = row ? row.username : auth.account.username;
+  const skin = skinPayload(row || {});
   return json({
     username,
     minecraftName: row && row.minecraft_name ? row.minecraft_name : username,
@@ -287,7 +296,42 @@ async function handleMe(env, auth) {
     online: Boolean(row && Date.now() - (row.last_seen || 0) <= ONLINE_WINDOW_MS),
     hosting: Boolean(address),
     address,
+    ...skin,
+    hasSkin: Boolean(row && (row.has_skin || row.skin_png)),
   });
+}
+
+function skinModel(value) {
+  return value === "slim" ? "slim" : "classic";
+}
+
+function skinPayload(row) {
+  return {
+    skinModel: skinModel(row.skin_model),
+    skinUpdatedAt: Math.max(0, Math.floor(Number(row.skin_updated_at) || 0)),
+  };
+}
+
+/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
+function validSkinPng(value) {
+  if (typeof value !== "string") return null;
+  const data = value.trim();
+  if (!data || data.length > Math.ceil(MAX_SKIN_PNG_BYTES / 3) * 4 + 4) return null;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 !== 0) return null;
+  let bytes;
+  try {
+    const binary = atob(data);
+    if (binary.length < 24 || binary.length > MAX_SKIN_PNG_BYTES) return null;
+    bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  } catch {
+    return null;
+  }
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (let i = 0; i < signature.length; i++) if (bytes[i] !== signature[i]) return null;
+  if (bytes[12] !== 73 || bytes[13] !== 72 || bytes[14] !== 68 || bytes[15] !== 82) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint32(16) === 64 && view.getUint32(20) === 64 ? data : null;
 }
 
 /** Changes only the Minecraft player name. The Mono username is immutable. */
@@ -322,6 +366,81 @@ async function handleUpdateMinecraftName(request, env, auth) {
   return json({ ok: true, username: auth.account.username, minecraftName: name });
 }
 
+async function handleUpdateSkin(request, env, auth) {
+  const body = await readBody(request, MAX_SKIN_BODY_BYTES);
+  if (!body) return fail(400, "bad_request", "Invalid or oversized skin upload.");
+  const data = validSkinPng(body.data ?? body.png);
+  if (!data) {
+    return fail(400, "invalid_skin", "Skins must be a 64x64 PNG image up to 128 KB.");
+  }
+  const rawModel = body.model === undefined ? "classic" : String(body.model).toLowerCase();
+  if (rawModel !== "classic" && rawModel !== "wide" && rawModel !== "slim") {
+    return fail(400, "invalid_skin_model", "Skin model must be classic or slim.");
+  }
+  const model = skinModel(rawModel);
+  const now = Date.now();
+  await env.DB.prepare(
+    `UPDATE accounts
+     SET skin_png = ?, skin_model = ?, skin_updated_at = ?, updated_at = ?
+     WHERE id = ?`,
+  )
+    .bind(data, model, now, now, auth.account.id)
+    .run();
+  return json({
+    ok: true,
+    username: auth.account.username,
+    minecraftName: auth.account.minecraft_name || auth.account.username,
+    skinModel: model,
+    skinUpdatedAt: now,
+  });
+}
+
+async function handleRemoveSkin(env, auth) {
+  const now = Date.now();
+  await env.DB.prepare(
+    `UPDATE accounts
+     SET skin_png = NULL, skin_model = 'classic', skin_updated_at = 0, updated_at = ?
+     WHERE id = ?`,
+  )
+    .bind(now, auth.account.id)
+    .run();
+  return json({
+    ok: true,
+    username: auth.account.username,
+    minecraftName: auth.account.minecraft_name || auth.account.username,
+    skinModel: "classic",
+    skinUpdatedAt: 0,
+  });
+}
+
+async function handlePublicSkin(env, rawName) {
+  let name = "";
+  try {
+    name = decodeURIComponent(rawName).replace(/\.png$/i, "");
+  } catch {
+    return fail(404, "not_found", "No such skin.");
+  }
+  if (!USERNAME_RE.test(name)) return fail(404, "skin_not_found", "No custom skin is set for that player.");
+  const lower = name.toLowerCase();
+  const row = await env.DB.prepare(
+    `SELECT username, minecraft_name, skin_png, skin_model, skin_updated_at
+     FROM accounts
+     WHERE username_lower = ?1 OR minecraft_name_lower = ?1
+     LIMIT 1`,
+  )
+    .bind(lower)
+    .first();
+  if (!row || !row.skin_png) return fail(404, "skin_not_found", "No custom skin is set for that player.");
+  return json({
+    ok: true,
+    username: row.username,
+    minecraftName: row.minecraft_name || row.username,
+    model: skinModel(row.skin_model),
+    updatedAt: Math.max(0, Math.floor(Number(row.skin_updated_at) || 0)),
+    data: row.skin_png,
+  });
+}
+
 /* ---------- Friends ---------- */
 
 async function resolveAccount(env, name) {
@@ -351,7 +470,8 @@ async function areFriends(env, a, b) {
 
 async function friendsPayload(env, me) {
   const rows = await env.DB.prepare(
-    `SELECT f.status, f.requested_by, o.id, o.username, o.last_seen, o.world
+    `SELECT f.status, f.requested_by, o.id, o.username, o.minecraft_name,
+            o.last_seen, o.world, o.skin_model, o.skin_updated_at
      FROM friends f
      JOIN accounts o ON o.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END
      WHERE f.a = ?1 OR f.b = ?1
@@ -366,7 +486,15 @@ async function friendsPayload(env, me) {
   for (const row of rows.results || []) {
     if (row.status === "accepted") {
       const online = now - (row.last_seen || 0) <= ONLINE_WINDOW_MS;
-      friends.push({ name: row.username, online, host: online && row.world ? row.world : null });
+      const skin = skinPayload(row);
+      friends.push({
+        name: row.username,
+        minecraftName: row.minecraft_name || row.username,
+        online,
+        host: online && row.world ? row.world : null,
+        skinModel: skin.skinModel,
+        skinUpdatedAt: skin.skinUpdatedAt,
+      });
     } else if (row.requested_by === me.id) {
       outgoing.push(row.username);
     } else {
@@ -729,7 +857,8 @@ async function handleGoogleExchange(request, env) {
 
   const now = Date.now();
   let account = await env.DB.prepare(
-    `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider
+    `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider,
+            skin_model, skin_updated_at
      FROM accounts WHERE google_sub = ?`,
   )
     .bind(info.sub)
@@ -791,6 +920,8 @@ async function handleGoogleExchange(request, env) {
         minecraft_name: candidate,
         created_at: now,
         auth_provider: "google",
+        skin_model: "classic",
+        skin_updated_at: 0,
       };
     } catch (e) {
       if (desired && String(e).includes("UNIQUE")) {
@@ -801,7 +932,8 @@ async function handleGoogleExchange(request, env) {
         );
       }
       account = await env.DB.prepare(
-        `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider
+        `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider,
+                skin_model, skin_updated_at
          FROM accounts WHERE google_sub = ?`,
       )
         .bind(info.sub)
@@ -811,10 +943,13 @@ async function handleGoogleExchange(request, env) {
   }
   await env.DB.prepare("UPDATE accounts SET last_seen = ? WHERE id = ?").bind(now, account.id).run();
   const token = await createSession(env, account.id);
+  const skin = skinPayload(account);
   return json({
     token,
     username: account.username,
     minecraftName: account.minecraft_name || account.username,
+    skinModel: skin.skinModel,
+    skinUpdatedAt: skin.skinUpdatedAt,
   });
 }
 
@@ -830,6 +965,9 @@ async function route(request, env) {
     });
   }
   if (method === "GET" && path === "/config") return handleConfig(env);
+  if (method === "GET" && path.startsWith("/skins/")) {
+    return handlePublicSkin(env, path.slice("/skins/".length));
+  }
 
   const key = `${method} ${path}`;
   if (key === "POST /register" || key === "POST /login" || key === "POST /password") {
@@ -841,6 +979,8 @@ async function route(request, env) {
     "POST /logout",
     "GET /me",
     "POST /me/minecraft",
+    "POST /me/skin",
+    "DELETE /me/skin",
     "GET /friends",
     "POST /friends/add",
     "POST /friends/accept",
@@ -864,6 +1004,10 @@ async function route(request, env) {
       return handleMe(env, auth);
     case "POST /me/minecraft":
       return handleUpdateMinecraftName(request, env, auth);
+    case "POST /me/skin":
+      return handleUpdateSkin(request, env, auth);
+    case "DELETE /me/skin":
+      return handleRemoveSkin(env, auth);
     case "GET /friends":
       return json(await friendsPayload(env, auth.account));
     case "POST /friends/add":

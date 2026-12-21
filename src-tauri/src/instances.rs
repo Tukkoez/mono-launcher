@@ -1,6 +1,6 @@
 use crate::paths::{game_dir, instance_dir, root};
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path};
+use std::{fs, path::{Path, PathBuf}};
 use tauri::{AppHandle, State};
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -247,11 +247,59 @@ pub async fn delete_instance(
     .map_err(|e| e.to_string())?
 }
 
+/// Whitelisted instance folders the UI may open. Returning `None` means the
+/// instance root (`instances/<id>`); `Some("")` means the Minecraft game dir;
+/// any other value is joined below `.minecraft`.
+fn folder_rel(folder: &str) -> Result<Option<&'static str>, String> {
+    match folder.trim().to_ascii_lowercase().as_str() {
+        "" | "root" | "instance" => Ok(None),
+        "game" | ".minecraft" => Ok(Some("")),
+        "resourcepacks" => Ok(Some("resourcepacks")),
+        "mods" => Ok(Some("mods")),
+        "saves" => Ok(Some("saves")),
+        "shaderpacks" => Ok(Some("shaderpacks")),
+        "config" => Ok(Some("config")),
+        "logs" => Ok(Some("logs")),
+        "screenshots" => Ok(Some("screenshots")),
+        "datapacks" => Ok(Some("datapacks")),
+        _ => Err("Unknown instance folder.".into()),
+    }
+}
+
+fn instance_folder_path(app: &AppHandle, id: &str, folder: &str) -> Result<PathBuf, String> {
+    let rel = folder_rel(folder)?;
+    let root = instance_dir(app, id)?;
+    if !root.join("instance.json").is_file() {
+        return Err("Instance not found.".into());
+    }
+    let path = match rel {
+        None => root,
+        Some("") => game_dir(app, id)?,
+        Some(sub) => game_dir(app, id)?.join(sub),
+    };
+    fs::create_dir_all(&path).map_err(|e| format!("Could not create the folder: {e}"))?;
+    Ok(path)
+}
+
+/// Opens an instance folder (or a whitelisted subfolder such as `resourcepacks`)
+/// in the system file manager, creating it first when needed.
+#[tauri::command]
+pub async fn open_instance_folder(
+    app: AppHandle,
+    id: String,
+    folder: Option<String>,
+) -> Result<(), String> {
+    let path = instance_folder_path(&app, &id, folder.as_deref().unwrap_or("root"))?;
+    tauri::async_runtime::spawn_blocking(move || crate::open::open_path(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        default_simulation_distance, default_view_distance, valid_loader, valid_loader_version,
-        valid_mc_version, valid_name, Instance,
+        default_simulation_distance, default_view_distance, folder_rel, valid_loader,
+        valid_loader_version, valid_mc_version, valid_name, Instance,
     };
 
     #[test]
@@ -268,6 +316,21 @@ mod tests {
         assert!(valid_loader_version("20.4.237"));
         assert!(valid_loader_version(""));
         assert!(!valid_loader_version("../evil"));
+    }
+
+    #[test]
+    fn opens_only_whitelisted_instance_folders() {
+        assert_eq!(folder_rel("root").unwrap(), None);
+        assert_eq!(folder_rel("").unwrap(), None);
+        assert_eq!(folder_rel("game").unwrap(), Some(""));
+        assert_eq!(folder_rel(".minecraft").unwrap(), Some(""));
+        assert_eq!(folder_rel("resourcepacks").unwrap(), Some("resourcepacks"));
+        assert_eq!(folder_rel(" ResourcePacks ").unwrap(), Some("resourcepacks"));
+        assert_eq!(folder_rel("mods").unwrap(), Some("mods"));
+        assert_eq!(folder_rel("saves").unwrap(), Some("saves"));
+        assert!(folder_rel("../outside").is_err());
+        assert!(folder_rel("resourcepacks/../../etc").is_err());
+        assert!(folder_rel("anything-else").is_err());
     }
 
     #[test]
