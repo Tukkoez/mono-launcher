@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mono Launcher — a quiet place to play</title>
-  <meta name="description" content="A monochrome Minecraft launcher with isolated instances, Google-only Mono Accounts, friends and direct world hosting, bundled mods, an optimized Modrinth modpack and signed updates." />
-  <meta name="theme-color" content="#060606" />
+  <meta name="description" content="A monochrome Minecraft launcher with isolated instances, Google-only Mono Accounts, friends and messages, a 3D skin and cape studio, themes, bundled mods, an optimized Modrinth modpack and signed updates." />
+  <meta name="theme-color" content="#070708" />
   <script>
     (() => {
       try {
@@ -58,7 +58,7 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> Open source · v<span id="version-pill">0.3.0</span> · <span id="release-date">latest</span></p>
         <h1>A quiet place<br />to play.</h1>
-        <p class="lede">A monochrome Minecraft launcher.</p>
+        <p class="lede">A monochrome Minecraft launcher. Instances, friends, skins and mods — without the noise.</p>
         <div class="hero-actions">
           <a class="btn btn-solid btn-lg" id="download-btn" href="#download">
             <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -74,66 +74,416 @@
         </p>
       </div>
 
-      <div class="hero-visual" aria-hidden="true">
-        <div class="glow"></div>
-        <div class="app-mock">
+      <div class="hero-visual">
+        <div class="glow" aria-hidden="true"></div>
+        <div class="app-mock" id="launcher-preview" data-preview-base="dark" data-preview-style="mono" data-preview-accent="mono">
           <div class="mock-titlebar">
-            <span class="mock-dot"></span>
-            <span class="mock-title">Mono Launcher</span>
-            <span class="mock-controls"><i></i><i></i><i></i></span>
+            <span class="mock-dot" aria-hidden="true"></span>
+            <span class="mock-title">MONO LAUNCHER <span class="mock-crumb" id="pv-crumb">/ HOME</span></span>
+            <span class="mock-controls" aria-hidden="true"><i></i><i></i><i></i></span>
           </div>
           <div class="mock-body">
             <aside class="mock-side">
-              <span class="mock-brand">MONO</span>
-              <span class="mock-nav active">Home</span>
-              <span class="mock-nav">Instances</span>
-              <span class="mock-nav">Friends</span>
-              <span class="mock-nav">Accounts</span>
-              <span class="mock-nav">Settings</span>
-              <span class="mock-user"><i></i>Mono Player</span>
+              <div class="mock-brand">
+                <span class="mock-brand-mark" aria-hidden="true">M</span>
+                <span class="mock-brand-copy"><strong>MONO</strong><small>LAUNCHER</small></span>
+              </div>
+              <div class="mock-search" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="12" height="12"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                <span>Search launcher…</span>
+                <kbd>Ctrl K</kbd>
+              </div>
+              <nav class="mock-nav" role="tablist" aria-label="Launcher preview sections" aria-orientation="vertical">
+                <button type="button" class="mock-tab is-active" role="tab" id="pv-tab-home" aria-controls="pv-home" aria-selected="true" data-pv-tab="home">
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                  <span>Home</span>
+                </button>
+                <button type="button" class="mock-tab" role="tab" id="pv-tab-instances" aria-controls="pv-instances" aria-selected="false" tabindex="-1" data-pv-tab="instances">
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 0v9m8-4.5L12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                  <span>Instances</span>
+                </button>
+                <button type="button" class="mock-tab" role="tab" id="pv-tab-friends" aria-controls="pv-friends" aria-selected="false" tabindex="-1" data-pv-tab="friends">
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="9" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 20c.6-3 3-4.7 6-4.7s5.4 1.7 6 4.7M16 5.5a3 3 0 0 1 0 5.5m2 8.8c-.2-1.7-.8-3.1-1.8-4.2 2.7.1 4.5 1.7 4.8 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                  <span>Friends</span>
+                  <span class="mock-tab-badge">2</span>
+                </button>
+                <button type="button" class="mock-tab" role="tab" id="pv-tab-skin" aria-controls="pv-skin" aria-selected="false" tabindex="-1" data-pv-tab="skin">
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M9 4 5 6l-2 5 4 2 1-2v9h8v-9l1 2 4-2-2-5-4-2a4 4 0 0 1-6 0Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                  <span>Skin</span>
+                </button>
+                <button type="button" class="mock-tab" role="tab" id="pv-tab-accounts" aria-controls="pv-accounts" aria-selected="false" tabindex="-1" data-pv-tab="accounts">
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 20c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                  <span>Accounts</span>
+                </button>
+                <button type="button" class="mock-tab" role="tab" id="pv-tab-settings" aria-controls="pv-settings" aria-selected="false" tabindex="-1" data-pv-tab="settings">
+                  <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+                  <span>Settings</span>
+                </button>
+              </nav>
+              <div class="mock-side-foot">
+                <button type="button" class="mock-side-card" data-pv-goto="friends" aria-label="Open Friends preview">
+                  <span class="mock-side-label">Social <span>1 online</span></span>
+                  <span class="mock-side-friend">
+                    <span class="pv-pixel pv-pixel-sm" aria-hidden="true"></span>
+                    <span class="mock-side-friend-copy"><strong>Tofu</strong><small>Hosting a world</small></span>
+                    <i class="mock-online" aria-hidden="true"></i>
+                  </span>
+                </button>
+                <button type="button" class="mock-side-card mock-side-user" data-pv-goto="accounts" aria-label="Open Accounts preview">
+                  <span class="pv-pixel pv-pixel-sm" aria-hidden="true"></span>
+                  <span class="mock-side-friend-copy"><strong>Tukkoez</strong><small>MC: Tukkoez</small></span>
+                  <span class="mock-version">v0.3.0</span>
+                </button>
+              </div>
             </aside>
+
             <div class="mock-main">
-              <div class="mock-hello">
-                <div>
-                  <span class="mock-kicker">Active instance</span>
-                  <strong>Fabric 1.21.1</strong>
-                  <span class="mock-sub">Minecraft 1.21.1 · Fabric 0.16.5</span>
+              <section class="mock-panel is-active" id="pv-home" role="tabpanel" aria-labelledby="pv-tab-home" tabindex="0">
+                <div class="pv-page-head">
+                  <div>
+                    <span class="pv-kicker">Play</span>
+                    <h3 class="pv-title">Welcome back, Tukkoez</h3>
+                    <p class="pv-sub">Pick up where you left off.</p>
+                  </div>
+                  <button type="button" class="pv-btn pv-btn-ghost" data-pv-goto="instances">Manage instances →</button>
                 </div>
-                <span class="mock-play">PLAY</span>
-              </div>
-              <div class="mock-cards">
-                <div class="mock-card">
-                  <span class="mock-card-title">Instances</span>
-                  <span class="mock-line w70"></span>
-                  <span class="mock-line w45"></span>
-                  <span class="mock-chip">+ New</span>
+
+                <article class="pv-hero">
+                  <div class="pv-hero-copy">
+                    <span class="pv-kicker"><i class="pv-pulse" aria-hidden="true"></i>Active instance</span>
+                    <strong class="pv-hero-title" id="pv-active-name">Mono Fabric</strong>
+                    <span class="pv-hero-sub" id="pv-active-sub">Minecraft 1.21.1 · Fabric</span>
+                    <div class="pv-tags" id="pv-active-tags">
+                      <span class="pv-tag">Fabric</span>
+                      <span class="pv-tag">4 GB</span>
+                      <span class="pv-tag">FriendsMod + MonoOptimise</span>
+                      <span class="pv-tag pv-tag-accent">Optimized pack · 16 chunks</span>
+                    </div>
+                  </div>
+                  <div class="pv-launch">
+                    <button type="button" class="pv-account" data-pv-goto="accounts" aria-label="Manage account">
+                      <span class="pv-pixel pv-pixel-sm" aria-hidden="true"></span>
+                      <span class="pv-account-copy"><strong>Tukkoez</strong><small id="pv-home-account-sub">Mono · Tukkoez</small></span>
+                      <i class="mock-online" id="pv-home-account-dot" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="pv-launch-btn" id="pv-launch-btn">
+                      <span class="pv-launch-orb" id="pv-launch-orb" aria-hidden="true">▶</span>
+                      <span class="pv-launch-copy"><strong id="pv-launch-label">Launch Minecraft</strong><small id="pv-launch-sub">Ready to play</small></span>
+                      <span class="pv-launch-arrow" aria-hidden="true">→</span>
+                    </button>
+                    <span class="pv-launch-note is-ok" id="pv-launch-note"><i aria-hidden="true"></i><span id="pv-launch-note-text">Instance and account ready</span></span>
+                  </div>
+                </article>
+
+                <div class="pv-stat-grid">
+                  <div class="pv-stat" id="pv-account-stat">
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 20c.8-3.2 3.5-5 7-5s6.2 1.8 7 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    <span><small>Account</small><strong>Tukkoez</strong></span>
+                    <i class="pv-check">✓</i>
+                  </div>
+                  <div class="pv-stat">
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 4 5 6l-2 5 4 2 1-2v9h8v-9l1 2 4-2-2-5-4-2a4 4 0 0 1-6 0Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                    <span><small>Player</small><strong>Tukkoez</strong></span>
+                    <i class="pv-check">✓</i>
+                  </div>
+                  <div class="pv-stat">
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    <span><small>Memory</small><strong id="pv-stat-ram">4 GB</strong></span>
+                    <i class="pv-check">✓</i>
+                  </div>
+                  <div class="pv-stat">
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 9h11v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V9Zm11 1h2a2.5 2.5 0 0 1 0 5h-2M8 5c0 1 1 1 1 2M12 4c0 1 1 1 1 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span><small>Java</small><strong>Managed</strong></span>
+                    <i class="pv-check">✓</i>
+                  </div>
+                  <div class="pv-stat">
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                    <span><small>Loader</small><strong id="pv-stat-loader">Fabric</strong></span>
+                    <i class="pv-check">✓</i>
+                  </div>
                 </div>
-                <div class="mock-card">
-                  <span class="mock-card-title">News</span>
-                  <span class="mock-line w90"></span>
-                  <span class="mock-line w60"></span>
-                  <span class="mock-line w75"></span>
+
+                <div class="pv-perf-row">
+                  <button type="button" class="pv-perf" id="pv-boost-btn">
+                    <span class="pv-kicker">Performance</span>
+                    <strong>Mono Boost</strong>
+                    <small id="pv-boost-status">Tuned G1GC · 16 chunk render</small>
+                    <span class="pv-perf-pill" id="pv-boost-pill">Apply boost</span>
+                  </button>
+                  <button type="button" class="pv-perf" data-pv-goto="instances">
+                    <span class="pv-kicker">Modpack</span>
+                    <strong>Optimized modpack</strong>
+                    <small>Sodium · Lithium · C2ME · ThreadTweak</small>
+                    <span class="pv-perf-pill">Open Instances →</span>
+                  </button>
                 </div>
-              </div>
-              <div class="mock-row">
-                <span class="mock-avatar"></span>
-                <div class="mock-row-text">
-                  <span class="mock-line w40"></span>
-                  <span class="mock-line w65"></span>
+              </section>
+
+              <section class="mock-panel" id="pv-instances" role="tabpanel" aria-labelledby="pv-tab-instances" tabindex="0" hidden>
+                <div class="pv-page-head">
+                  <div>
+                    <span class="pv-kicker">Manage</span>
+                    <h3 class="pv-title">Instances</h3>
+                    <p class="pv-sub">Pick an instance to make it active.</p>
+                  </div>
+                  <span class="pv-count">3 instances</span>
                 </div>
-                <span class="mock-mini">OPEN</span>
-              </div>
-              <div class="mock-row dim">
-                <span class="mock-avatar square"></span>
-                <div class="mock-row-text">
-                  <span class="mock-line w55"></span>
-                  <span class="mock-line w35"></span>
+                <div class="pv-instance-list" role="listbox" aria-label="Preview instances">
+                  <button type="button" class="pv-instance is-active" role="option" aria-selected="true" data-pv-instance="fabric">
+                    <span class="pv-loader" aria-hidden="true">F</span>
+                    <span class="pv-instance-copy"><strong>Mono Fabric</strong><small>Minecraft 1.21.1 · Fabric · 4 GB</small></span>
+                    <span class="pv-pick">Active</span>
+                  </button>
+                  <button type="button" class="pv-instance" role="option" aria-selected="false" data-pv-instance="vanilla">
+                    <span class="pv-loader pv-loader-soft" aria-hidden="true">V</span>
+                    <span class="pv-instance-copy"><strong>Mono Vanilla</strong><small>Minecraft 1.21.1 · Vanilla · 2 GB</small></span>
+                    <span class="pv-pick">Use</span>
+                  </button>
+                  <button type="button" class="pv-instance" role="option" aria-selected="false" data-pv-instance="skyblock">
+                    <span class="pv-loader pv-loader-soft" aria-hidden="true">S</span>
+                    <span class="pv-instance-copy"><strong>Skyblock</strong><small>Minecraft 1.20.1 · Fabric · 3 GB</small></span>
+                    <span class="pv-pick">Use</span>
+                  </button>
                 </div>
-                <span class="mock-mini">OPEN</span>
-              </div>
+                <div class="pv-instance-detail">
+                  <div>
+                    <span class="pv-kicker">Selected</span>
+                    <strong id="pv-instance-detail-name">Mono Fabric</strong>
+                    <small id="pv-instance-detail-sub">Fabric 1.21.1 · 4 GB · FriendsMod bundled</small>
+                  </div>
+                  <button type="button" class="pv-btn pv-btn-solid" data-pv-goto="home">Open Home →</button>
+                </div>
+                <p class="pv-footnote">Launcher friends, messages and skins work on every version. In-game world hosting and joining needs Minecraft 1.21.1 Vanilla, Fabric or Quilt.</p>
+              </section>
+
+              <section class="mock-panel" id="pv-friends" role="tabpanel" aria-labelledby="pv-tab-friends" tabindex="0" hidden>
+                <div class="pv-page-head">
+                  <div>
+                    <span class="pv-kicker">Social</span>
+                    <h3 class="pv-title">Friends</h3>
+                    <p class="pv-sub">Messages, voice notes and direct worlds.</p>
+                  </div>
+                  <span class="pv-count">1 online</span>
+                </div>
+                <div class="pv-friend-list" role="tablist" aria-label="Preview friends">
+                  <button type="button" class="pv-friend is-active" role="tab" aria-selected="true" data-pv-friend="tofu">
+                    <span class="pv-pixel pv-pixel-sm" aria-hidden="true"></span>
+                    <span><strong>Tofu</strong><small>Hosting a world</small></span>
+                    <i class="mock-online" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="pv-friend" role="tab" aria-selected="false" data-pv-friend="alex">
+                    <span class="pv-pixel pv-pixel-sm pv-pixel-alt" aria-hidden="true"></span>
+                    <span><strong>Alex</strong><small>Online</small></span>
+                    <i class="mock-online" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" class="pv-friend" role="tab" aria-selected="false" data-pv-friend="steve">
+                    <span class="pv-pixel pv-pixel-sm pv-pixel-dim" aria-hidden="true"></span>
+                    <span><strong>Steve</strong><small>Offline</small></span>
+                    <i class="mock-online is-off" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <div class="pv-chat">
+                  <div class="pv-chat-head">
+                    <span class="pv-chat-who"><strong id="pv-chat-name">Tofu</strong><small id="pv-chat-status">Hosting a world · MC 1.21.1 Fabric</small></span>
+                    <button type="button" class="pv-btn pv-btn-solid pv-btn-xs" id="pv-join-btn">Join world</button>
+                  </div>
+                  <div class="pv-chat-log" id="pv-chat-log" aria-live="polite"></div>
+                  <form class="pv-chat-form" id="pv-chat-form">
+                    <input type="text" id="pv-chat-input" maxlength="160" placeholder="Message Tofu…" aria-label="Message preview friend" autocomplete="off" />
+                    <button type="submit" class="pv-btn pv-btn-solid pv-btn-xs">Send</button>
+                  </form>
+                </div>
+              </section>
+
+              <section class="mock-panel" id="pv-skin" role="tabpanel" aria-labelledby="pv-tab-skin" tabindex="0" hidden>
+                <div class="pv-page-head">
+                  <div>
+                    <span class="pv-kicker">Identity</span>
+                    <h3 class="pv-title">Skin</h3>
+                    <p class="pv-sub">Preview your look in 3D.</p>
+                  </div>
+                  <span class="pv-count" id="pv-skin-status">Signed in</span>
+                </div>
+                <div class="pv-skin-grid">
+                  <div class="pv-skin-card">
+                    <div class="pv-skin-stage" id="pv-skin-stage" tabindex="0" role="group" aria-label="3D skin preview — drag or use arrow keys to rotate, Home to reset">
+                      <span class="pv-skin-stage-note">3D preview · drag to rotate</span>
+                      <div class="pv-skin-floor" aria-hidden="true"></div>
+                      <div class="pv-model" id="pv-model" aria-hidden="true">
+                        <div class="pv-part pv-head">
+                          <span class="pv-face f-front"></span>
+                          <span class="pv-face f-back"></span>
+                          <span class="pv-face f-left"></span>
+                          <span class="pv-face f-right"></span>
+                          <span class="pv-face f-top"></span>
+                          <span class="pv-face f-bottom"></span>
+                        </div>
+                        <div class="pv-part pv-body">
+                          <span class="pv-face f-front"></span>
+                          <span class="pv-face f-back"></span>
+                          <span class="pv-face f-left"></span>
+                          <span class="pv-face f-right"></span>
+                          <span class="pv-face f-top"></span>
+                          <span class="pv-face f-bottom"></span>
+                        </div>
+                        <div class="pv-part pv-arm pv-arm-left">
+                          <span class="pv-face f-front"></span>
+                          <span class="pv-face f-back"></span>
+                          <span class="pv-face f-left"></span>
+                          <span class="pv-face f-right"></span>
+                          <span class="pv-face f-top"></span>
+                          <span class="pv-face f-bottom"></span>
+                        </div>
+                        <div class="pv-part pv-arm pv-arm-right">
+                          <span class="pv-face f-front"></span>
+                          <span class="pv-face f-back"></span>
+                          <span class="pv-face f-left"></span>
+                          <span class="pv-face f-right"></span>
+                          <span class="pv-face f-top"></span>
+                          <span class="pv-face f-bottom"></span>
+                        </div>
+                        <div class="pv-part pv-leg pv-leg-left">
+                          <span class="pv-face f-front"></span>
+                          <span class="pv-face f-back"></span>
+                          <span class="pv-face f-left"></span>
+                          <span class="pv-face f-right"></span>
+                          <span class="pv-face f-top"></span>
+                          <span class="pv-face f-bottom"></span>
+                        </div>
+                        <div class="pv-part pv-leg pv-leg-right">
+                          <span class="pv-face f-front"></span>
+                          <span class="pv-face f-back"></span>
+                          <span class="pv-face f-left"></span>
+                          <span class="pv-face f-right"></span>
+                          <span class="pv-face f-top"></span>
+                          <span class="pv-face f-bottom"></span>
+                        </div>
+                        <div class="pv-part pv-cape-part">
+                          <span class="pv-face f-front"></span>
+                          <span class="pv-face f-back"></span>
+                          <span class="pv-face f-left"></span>
+                          <span class="pv-face f-right"></span>
+                          <span class="pv-face f-top"></span>
+                          <span class="pv-face f-bottom"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="pv-skin-actions">
+                      <button type="button" class="pv-btn pv-btn-xs" data-pv-skin-view="front">Front</button>
+                      <button type="button" class="pv-btn pv-btn-xs" data-pv-skin-view="back">Back</button>
+                      <button type="button" class="pv-btn pv-btn-xs" data-pv-skin-view="reset">Reset</button>
+                      <span class="pv-muted" id="pv-skin-angle">yaw 28°</span>
+                    </div>
+                  </div>
+                  <div class="pv-skin-look">
+                    <div class="pv-field-card">
+                      <span class="pv-kicker">Body model</span>
+                      <div class="pv-segmented" role="group" aria-label="Body model">
+                        <button type="button" class="is-active" data-pv-skin-model="classic" aria-pressed="true">Classic</button>
+                        <button type="button" data-pv-skin-model="slim" aria-pressed="false">Slim</button>
+                      </div>
+                      <small>Classic or 3-pixel slim arms.</small>
+                    </div>
+                    <button type="button" class="pv-toggle is-on" id="pv-cape-toggle" aria-pressed="true">
+                      <span><strong>Cape</strong><small>Midnight Mirror · 64×32</small></span>
+                      <i aria-hidden="true"></i>
+                    </button>
+                    <div class="pv-field-card">
+                      <span class="pv-kicker">Skin file</span>
+                      <strong>64×64 PNG · 128 KB max</strong>
+                      <small>Synced to Mono Accounts and FriendsMod. Cached locally when signed out.</small>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="mock-panel" id="pv-accounts" role="tabpanel" aria-labelledby="pv-tab-accounts" tabindex="0" hidden>
+                <div class="pv-page-head">
+                  <div>
+                    <span class="pv-kicker">Account</span>
+                    <h3 class="pv-title">Accounts</h3>
+                    <p class="pv-sub">Google-only Mono Account.</p>
+                  </div>
+                  <span class="pv-count" id="pv-account-status">Signed in</span>
+                </div>
+                <div class="pv-account-card" id="pv-account-card">
+                  <span class="pv-pixel pv-pixel-xl" aria-hidden="true"></span>
+                  <div class="pv-account-body">
+                    <strong>Tukkoez</strong>
+                    <small id="pv-account-detail">Google account · signed in on this PC</small>
+                    <div class="pv-tags" id="pv-account-tags">
+                      <span class="pv-tag">MC: Tukkoez</span>
+                      <span class="pv-tag">Skin uploaded</span>
+                      <span class="pv-tag">Cape equipped</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pv-account-facts">
+                  <span><strong>Tokens</strong><small>Memory only, never written to disk</small></span>
+                  <span><strong>Sign-in</strong><small>Continue with Google · no Mono password</small></span>
+                  <span><strong>Look</strong><small>Synced through /skins and /capes</small></span>
+                </div>
+                <div class="pv-account-actions">
+                  <button type="button" class="pv-btn pv-btn-solid" data-pv-goto="skin">Open Skin tab →</button>
+                  <button type="button" class="pv-btn" id="pv-signout-btn">Sign out (preview)</button>
+                </div>
+              </section>
+
+              <section class="mock-panel" id="pv-settings" role="tabpanel" aria-labelledby="pv-tab-settings" tabindex="0" hidden>
+                <div class="pv-page-head">
+                  <div>
+                    <span class="pv-kicker">Appearance</span>
+                    <h3 class="pv-title">Settings</h3>
+                    <p class="pv-sub">Themes, accents and glass.</p>
+                  </div>
+                  <span class="pv-count" id="pv-theme-current">Mono B&amp;W</span>
+                </div>
+                <div class="pv-theme-grid" role="group" aria-label="Theme presets">
+                  <button type="button" class="pv-theme is-active" data-pv-preset="mono" aria-pressed="true">
+                    <span class="pv-swatch" style="--a:#18181a;--b:#f3f3f0" aria-hidden="true"></span>
+                    <span><strong>Mono B&amp;W</strong><small>Black glass</small></span>
+                  </button>
+                  <button type="button" class="pv-theme" data-pv-preset="monoglass" aria-pressed="false">
+                    <span class="pv-swatch" style="--a:#10151d;--b:#dbe6f5" aria-hidden="true"></span>
+                    <span><strong>Mono Glass</strong><small>Frosted navy</small></span>
+                  </button>
+                  <button type="button" class="pv-theme" data-pv-preset="mono-light" aria-pressed="false">
+                    <span class="pv-swatch" style="--a:#f4f4f2;--b:#18181a" aria-hidden="true"></span>
+                    <span><strong>Mono Light</strong><small>Paper white</small></span>
+                  </button>
+                  <button type="button" class="pv-theme" data-pv-preset="ocean" aria-pressed="false">
+                    <span class="pv-swatch" style="--a:#0d1214;--b:#56dbe8" aria-hidden="true"></span>
+                    <span><strong>Ocean</strong><small>Aqua accent</small></span>
+                  </button>
+                </div>
+                <div class="pv-settings-block">
+                  <span class="pv-kicker">Accent</span>
+                  <div class="pv-accents" role="group" aria-label="Accent colours">
+                    <button type="button" class="pv-accent is-active" data-pv-accent="mono" style="--c:#f2f2ef" aria-label="Monochrome" title="Monochrome" aria-pressed="true"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="blue" style="--c:#6c9bff" aria-label="Blue" title="Blue" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="green" style="--c:#4ee287" aria-label="Green" title="Green" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="aqua" style="--c:#56dbe8" aria-label="Aqua" title="Aqua" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="violet" style="--c:#b79cff" aria-label="Violet" title="Violet" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="amber" style="--c:#f4bd5f" aria-label="Amber" title="Amber" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="rose" style="--c:#ff9bb5" aria-label="Rose" title="Rose" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="orange" style="--c:#ffa66b" aria-label="Orange" title="Orange" aria-pressed="false"></button>
+                  </div>
+                  <p class="pv-settings-note">The full launcher has 10 presets, 8 accents and custom themes saved locally. These controls restyle this preview only.</p>
+                </div>
+                <div class="pv-settings-block">
+                  <span class="pv-kicker">Also in the full launcher</span>
+                  <div class="pv-shortcut-chips" aria-hidden="true">
+                    <span class="pv-chip">Sidebar tab shortcuts</span>
+                    <span class="pv-chip">Alt + 1…9</span>
+                    <span class="pv-chip">Ctrl K command palette</span>
+                    <span class="pv-chip">Midnight Mirror panorama</span>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         </div>
+        <p class="preview-hint"><span class="live-dot" aria-hidden="true"></span> Live preview — switch tabs, launch the instance, rotate the 3D skin and try themes.</p>
       </div>
     </section>
 
@@ -154,6 +504,16 @@
 
         <article class="feature">
           <span class="feature-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <h3>Import &amp; export</h3>
+          <button class="info" type="button" data-tip="Duplicate an instance, export it as a Mono .zip backup or Modrinth .mrpack, and import .mrpack or Mono .zip files back. Exports carry configs and mods in overrides without worlds or logs. Open resource pack, mods, worlds, config or instance folders straight from Instances or Settings — missing folders are created for you." aria-label="More about importing and exporting instances" aria-describedby="tip-layer" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
+          </button>
+        </article>
+
+        <article class="feature">
+          <span class="feature-icon">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Google accounts</h3>
@@ -167,7 +527,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5h16v11H8l-4 3V5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 9h8M8 12.5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Friends &amp; messages</h3>
-          <button class="info" type="button" data-tip="Add friends by Mono username, see who's online, and send text messages or recorded voice notes. Unread counts, read receipts and history sync through your account." aria-label="More about friends and messages" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="Add friends by Mono username, see who's online, and send text messages or recorded voice notes from the launcher on any Minecraft version. Unread counts, read receipts and history sync through your account." aria-label="More about friends and messages" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -177,7 +537,17 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           </span>
           <h3>Direct hosting</h3>
-          <button class="info" type="button" data-tip="Open a loaded world to LAN from Friends and publish a direct host address. Friends join straight from their game — no relay. Forward the TCP port if your network needs it." aria-label="More about direct friend world hosting" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="Open a loaded world to LAN from Friends and publish a direct host address; friends join straight from their game — no relay. World hosting and joining requires Minecraft 1.21.1 Vanilla, Fabric or Quilt with bundled FriendsMod, while launcher friends, presence, messages and voice notes work on every version. Forward the TCP port if your network needs it." aria-label="More about direct friend world hosting" aria-describedby="tip-layer" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
+          </button>
+        </article>
+
+        <article class="feature">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 4 5 6l-2 5 4 2 1-2v9h8v-9l1 2 4-2-2-5-4-2a4 4 0 0 1-6 0Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </span>
+          <h3>Skin &amp; cape studio</h3>
+          <button class="info" type="button" data-tip="A dedicated Skin tab with a drag-to-rotate 3D player preview, classic or slim arms, 64×64 skin uploads and 64×32 capes up to 128 KB. Looks sync through /skins and /capes to Mono Accounts and in-game FriendsMod, and stay cached locally for launch and previews when signed out." aria-label="More about the skin and cape studio" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -187,7 +557,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           </span>
           <h3>Bundled mods</h3>
-          <button class="info" type="button" data-tip="FriendsMod, MonoOptimise and Fabric API ship with Mono and load on Minecraft 1.21.1 Vanilla, Fabric and Quilt. Nothing extra to download." aria-label="More about bundled mods" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="FriendsMod, MonoOptimise and Fabric API ship with Mono and load on Minecraft 1.21.1 Vanilla, Fabric and Quilt. Nothing extra to download. FriendsMod adds the Mono in-game menu with Home, Friends, Skin, Appearance and Boost tabs." aria-label="More about bundled mods" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -197,7 +567,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           </span>
           <h3>Optimized modpack</h3>
-          <button class="info" type="button" data-tip="Builds a Fabric 1.21.1 performance pack from Modrinth with Sodium, Lithium, C2ME, ThreadTweak and other curated mods. Every jar is SHA-1 verified. Export or import Modrinth .mrpack files and Mono .zip backups." aria-label="More about the optimized modpack" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="Builds a Fabric 1.21.1 performance pack from Modrinth with 18 curated mods including Sodium, Sodium Extra, Lithium, Ferrite Core, ImmediatelyFast, Entity Culling, MoreCulling, BadOptimizations, Krypton, ModernFix, Noisium, C2ME, ThreadTweak, Clumps, Enhanced Block Entities and Cull Less Leaves. Every jar is SHA-1 verified. Export or import Modrinth .mrpack files and Mono .zip backups." aria-label="More about the optimized modpack" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -207,7 +577,17 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 18a8 8 0 1 1 14 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="m12 15 4.2-5.2M12 18v-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Mono Boost</h3>
-          <button class="info" type="button" data-tip="One click applies tuned G1GC flags and enables MonoOptimise's FPS preset. 16 chunk render distance by default (adjustable 4 to 32), with /mono boost and /mono restore in game. Downloads nothing." aria-label="More about Mono Boost" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="One click applies tuned G1GC flags with string deduplication and enables MonoOptimise's FPS preset. 16 chunk render distance by default (adjustable 4 to 32), with /mono boost and /mono restore in game. Downloads nothing." aria-label="More about Mono Boost" aria-describedby="tip-layer" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
+          </button>
+        </article>
+
+        <article class="feature">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9Zm12 1h2.5a2.5 2.5 0 0 1 0 5H16M7 5c0 1 .8 1 .8 2M11 5c0 1 .8 1 .8 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <h3>Managed Java 21</h3>
+          <button class="info" type="button" data-tip="Mono finds Java 21 on your PC or installs a managed runtime, with a per-instance Java path and JVM arguments. The launch pipeline handles Vanilla, Fabric, Quilt, Forge and NeoForge setup, native extraction, asset indexing, live logs, stop/cancel and clean process-tree shutdown." aria-label="More about Java and the launch pipeline" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -227,7 +607,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 3l18 18M10.6 5.2A10.8 10.8 0 0 1 12 5c5 0 8.5 4 9.5 7-.4 1.2-1.2 2.5-2.4 3.7M6.3 6.7C4.4 8.1 3 10.2 2.5 12c1 3 4.5 7 9.5 7 1.4 0 2.7-.3 3.8-.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>No telemetry</h3>
-          <button class="info" type="button" data-tip="No analytics, ads, tracking or data selling. Only account, custom skin and cape, friend, message and host-address traffic reaches Mono's backend; hosted worlds connect directly between players." aria-label="More about privacy and telemetry" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="No analytics, ads, tracking or data selling. Only account, custom skin and cape, friend, message, voice-note and host-address traffic reaches Mono's backend; hosted worlds connect directly between players." aria-label="More about privacy and telemetry" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -247,7 +627,17 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9 6.3 6.3m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Themes</h3>
-          <button class="info" type="button" data-tip="Black-and-white glass by default, theme presets, eight accents, custom themes saved locally, a 3D skin and cape preview, sidebar tab shortcuts, Minecraft Ten and Five typography and an interactive first-run tour." aria-label="More about themes and customization" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="Mono black glass with white accents by default. 10 presets including Mono Glass, Mono Light, Ocean, Forest, Violet Glass, Rose Glass and Amber Light, 8 accents, custom themes saved locally, the Midnight Mirror panorama, sidebar tab shortcuts with Alt + 1…9, Ctrl K command palette and an interactive first-run tour." aria-label="More about themes and customization" aria-describedby="tip-layer" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
+          </button>
+        </article>
+
+        <article class="feature">
+          <span class="feature-icon">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m8 9 3 3-3 3M13 15h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <h3>Command palette</h3>
+          <button class="info" type="button" data-tip="Press Ctrl K to jump between pages and actions, or pin sidebar tab shortcuts to Alt + 1…9. A custom title bar, Minecraft news feed, first-run tour that collapses completed steps and keyboard focus states keep everything reachable without hunting." aria-label="More about shortcuts and the command palette" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
