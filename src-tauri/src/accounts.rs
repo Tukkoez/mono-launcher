@@ -4,12 +4,14 @@
 //! through `GET /config`, and Mono runs a loopback browser OAuth flow. The
 //! backend verifies the Google ID token and returns `{ token, username }` from
 //! `POST /auth/google/exchange`. Mono maps that username to a deterministic
-//! local account (`id` = offline UUID) and keeps the bearer token in memory for
-//! the current app run only. Nothing secret is ever written to `accounts.json`.
+//! local account (`id` = offline UUID), loads its bearer token into memory for
+//! the app run, and stores the token in the operating system keychain so the
+//! user stays signed in after restarting the launcher. Nothing secret is ever
+//! written to `accounts.json`.
 //!
 //! `accounts.json` only remembers which accounts were signed in on this PC and
-//! which one was active. After restarting the launcher you continue with Google
-//! again to sign in to an account.
+//! which one was active. Signing out in Accounts removes the keychain entry and
+//! invalidates the session on the backend.
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use crate::{fsutil, net, paths::root};
 use md5::{Digest, Md5};
@@ -43,9 +45,122 @@ pub fn accounts_api() -> &'static str {
     }
 }
 
-/// Bearer token for the currently authenticated account, kept in memory only.
+/// Bearer token for the currently authenticated account, held in memory for
+/// the current app run. It is persisted to the OS keychain (never to
+/// `accounts.json`) so a restart can restore the session.
 #[derive(Default)]
 pub struct Sessions(Mutex<HashMap<String, String>>);
+
+const KEYRING_SERVICE: &str = "Mono Launcher";
+const KEYRING_USER: &str = "account-session";
+
+#[derive(Serialize, Deserialize)]
+struct PersistedSession {
+    account_id: String,
+    token: String,
+}
+
+fn keyring_entry() -> Result<keyring::Entry, keyring::Error> {
+    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+}
+
+fn persist_session(account_id: &str, token: &str) -> Result<(), String> {
+    let entry = keyring_entry().map_err(|e| e.to_string())?;
+    let payload = serde_json::to_string(&PersistedSession {
+        account_id: account_id.to_string(),
+        token: token.to_string(),
+    })
+    .map_err(|e| e.to_string())?;
+    entry.set_password(&payload).map_err(|e| e.to_string())
+}
+
+fn load_persisted_session() -> Option<PersistedSession> {
+    let entry = keyring_entry().ok()?;
+    match entry.get_password() {
+        Ok(raw) => match serde_json::from_str::<PersistedSession>(&raw) {
+            Ok(saved) if !saved.account_id.is_empty() && !saved.token.is_empty() => Some(saved),
+            _ => {
+                // Corrupt or legacy payload: remove it rather than keep a
+                // credential we cannot use.
+                let _ = entry.delete_credential();
+                None
+            }
+        },
+        Err(keyring::Error::NoEntry) => None,
+        Err(e) => {
+            eprintln!("Mono: could not read session from OS keychain: {e}");
+            None
+        }
+    }
+}
+
+fn clear_persisted_session() {
+    let Ok(entry) = keyring_entry() else {
+        return;
+    };
+    match entry.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => {}
+        Err(e) => eprintln!("Mono: could not remove session from OS keychain: {e}"),
+    }
+}
+
+fn clear_persisted_session_for(account_id: &str) {
+    if load_persisted_session().is_some_and(|saved| saved.account_id == account_id) {
+        clear_persisted_session();
+    }
+}
+
+/// Restores the saved Mono Account session from the OS keychain on startup.
+/// Called from Tauri setup before the frontend boots, so the active account is
+/// already signed in when `bootstrap` runs. The launch credential check still
+/// requires a non-empty live token in `Sessions`.
+pub fn restore_session(app: &AppHandle) {
+    let Ok(store) = load_store(app) else {
+        return;
+    };
+    // Check the local store first so a fresh install (or a non-Mono account)
+    // never touches the OS keychain on startup.
+    let Some(active_id) = store.active.clone() else {
+        return;
+    };
+    let Some(account) = store.account_by_id(&active_id) else {
+        clear_persisted_session();
+        return;
+    };
+    if account.kind != "mono" {
+        clear_persisted_session();
+        return;
+    }
+    let Some(saved) = load_persisted_session() else {
+        return;
+    };
+    if saved.account_id != active_id || saved.token.is_empty() {
+        clear_persisted_session();
+        return;
+    }
+    let sessions = app.state::<Sessions>();
+    sessions.replace_all(&active_id, saved.token);
+}
+
+fn save_session(sessions: &Sessions, account_id: &str, token: &str) {
+    sessions.replace_all(account_id, token.to_string());
+    if let Err(err) = persist_session(account_id, token) {
+        eprintln!("Mono: could not save session to OS keychain: {err}");
+    }
+}
+
+fn forget_session(sessions: &Sessions, account_id: &str) -> Option<String> {
+    let token = sessions.take(account_id);
+    if token.is_some() {
+        // The only signed-in account owns the single keychain entry. Clear it
+        // even if reading it back would fail, so restart never resurrects a
+        // session the user explicitly signed out of.
+        clear_persisted_session();
+    } else {
+        clear_persisted_session_for(account_id);
+    }
+    token
+}
 
 impl Sessions {
     pub fn token(&self, account_id: &str) -> Option<String> {
@@ -283,7 +398,8 @@ pub struct AccountView {
     pub uuid: String,
     /// Minecraft player name, separate from the Mono username.
     pub minecraft_name: String,
-    /// True when this account has an in-memory session for this app run.
+    /// True when this account has a live session token in memory (restored
+    /// from the OS keychain at startup).
     pub signed_in: bool,
     /// `classic` or `slim`.
     pub skin_model: String,
@@ -763,9 +879,9 @@ pub async fn logout_account(
     id: String,
 ) -> Result<StoreView, String> {
     let store = load_store(&app)?;
-    if let Some(token) = sessions.take(&id) {
+    if let Some(token) = forget_session(&sessions, &id) {
         // Best effort: even if the network is down, the local launcher session
-        // is gone and the next launch needs Google sign-in again.
+        // and keychain entry are gone and the next launch needs Google sign-in.
         let _ = api_request(Method::POST, "/logout", Some(&token), None).await;
     }
     Ok(view(&app, &store, &sessions))
@@ -978,7 +1094,7 @@ async fn sign_in_flow(
             let mut store = load_store(app)?;
             remember_account(&mut store, &sign_in.account);
             save_store(app, &store)?;
-            sessions.replace_all(&sign_in.account.id, sign_in.token);
+            save_session(sessions, &sign_in.account.id, &sign_in.token);
             Ok((view(app, &store, sessions), sign_in.account.name))
         }
         .await;
@@ -1088,7 +1204,7 @@ pub async fn remove_account(
     if !store.accounts.iter().any(|a| a.id == id) {
         return Err("Account not found.".into());
     }
-    if let Some(token) = sessions.take(&id) {
+    if let Some(token) = forget_session(&sessions, &id) {
         let _ = api_request(Method::POST, "/logout", Some(&token), None).await;
     }
     store.accounts.retain(|a| a.id != id);
@@ -1551,7 +1667,7 @@ pub fn clear_sessions(sessions: &Sessions) {
 mod tests {
     use super::{
         account_from_name, authorize_launch, normalize_skin_model, normalize_username,
-        offline_uuid, parse_skin_model_input, parse_sign_in, remember_account, valid_cape_png, valid_skin_png,
+        offline_uuid, parse_skin_model_input, parse_sign_in, remember_account, valid_skin_png,
         Account, LegacyAccount, Sessions, Store,
     };
     use base64::Engine as _;

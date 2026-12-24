@@ -27,7 +27,7 @@ export interface Account {
   uuid: string;
   /** Editable Minecraft player name, separate from the Mono username. */
   minecraftName: string;
-  /** True when this account has a live in-memory session for this app run. */
+  /** True when this account has a live session token (restored from the OS keychain on startup). */
   signedIn: boolean;
   /** `classic` or `slim`. */
   skinModel: string;

@@ -6,7 +6,8 @@ import { USERNAME_RE } from "../lib/mono";
 import { readCapeFile, readSkinFile } from "../lib/look";
 import { ConfirmModal, Modal } from "../components/Modal";
 import { AnyIcon } from "../components/icons-extra";
-import { CapePreview, PlayerAvatar, SkinPreview, defaultSkinData } from "../components/PlayerAvatar";
+import { CapePreview, PlayerAvatar } from "../components/PlayerAvatar";
+import { SkinPreview as SkinPreview3D } from "../components/SkinPreview";
 import { AccountAvatar } from "../components/SkinnedAvatar";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader, Segmented } from "../components/ui";
@@ -487,7 +488,7 @@ export function Accounts({ c }: { c: Ctx }) {
             )}
             {addErr && <p className="error" role="alert">{addErr}</p>}
             <p className="muted tiny account-google-note">
-              Session tokens stay in memory only. Your Mono username is derived from your Google email and is permanent; your Minecraft player name starts the same and can be changed later.
+              Your session is saved in your OS keychain so you stay signed in across restarts; signing out removes it. Your Mono username is derived from your Google email and is permanent; your Minecraft player name starts the same and can be changed later.
             </p>
           </form>
 
@@ -679,7 +680,7 @@ export function Accounts({ c }: { c: Ctx }) {
               </div>
             </div>
             <p className="muted small-text">
-              Google opens in your browser. Mono keeps the session only in memory for this run. Use the Google account linked to <strong>{liveSignInTarget.name}</strong>.
+              Google opens in your browser. Mono saves the session in your OS keychain so you stay signed in after restarting. Use the Google account linked to <strong>{liveSignInTarget.name}</strong>.
             </p>
             {signInErr && <p className="error" role="alert">{signInErr}</p>}
           </div>
@@ -836,11 +837,11 @@ export function Accounts({ c }: { c: Ctx }) {
                 <span className="muted small-text">Loading skin…</span>
               ) : (
                 <>
-                  <SkinPreview
-                    data={skinDraft.data ?? defaultSkinData()}
+                  <SkinPreview3D
+                    skinData={skinDraft.data}
                     model={skinDraft.model}
                     capeData={skinDraft.capeData}
-                    height={250}
+                    height={260}
                   />
                   {!skinDraft.data && (
                     <span className="muted tiny skin-stage-note">

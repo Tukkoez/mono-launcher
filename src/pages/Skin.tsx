@@ -4,7 +4,13 @@ import type { Ctx } from "../lib/ctx";
 import { errorText } from "../lib/format";
 import { readCapeFile, readSkinFile } from "../lib/look";
 import { AnyIcon } from "../components/icons-extra";
-import { CapePreview, SkinPreview, defaultSkinData } from "../components/PlayerAvatar";
+import { CapePreview } from "../components/PlayerAvatar";
+import SkinPreview3D, {
+  DEFAULT_LAYERS,
+  type Layer,
+  type Motion,
+  type SkinPreviewHandle,
+} from "../components/SkinPreview";
 import { AccountAvatar } from "../components/SkinnedAvatar";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader, Segmented } from "../components/ui";
@@ -29,8 +35,12 @@ export function Skin({ c }: { c: Ctx }) {
   const [busy, setBusy] = useState<BusyKind>(null);
   const [skinErr, setSkinErr] = useState("");
   const [capeErr, setCapeErr] = useState("");
+  const [motion, setMotion] = useState<Motion>("idle");
+  const [elytra, setElytra] = useState(false);
+  const [layers, setLayers] = useState<Record<Layer, boolean>>({ ...DEFAULT_LAYERS });
   const skinInput = useRef<HTMLInputElement>(null);
   const capeInput = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<SkinPreviewHandle>(null);
 
   useEffect(() => {
     if (!active) {
@@ -202,14 +212,12 @@ export function Skin({ c }: { c: Ctx }) {
     }
   };
 
-  const previewSkin = skinData ?? defaultSkinData();
-
   return (
     <section>
       <PageHeader
         kicker="Identity"
         title="Skin"
-        sub="Preview your look in 3D, drag to rotate, and upload a 64×64 skin or 64×32 cape."
+        sub="Preview your look in 3D with walk animation, outer layers and elytra, drag to rotate, and upload a 64×64 skin or 64×32 cape."
         actions={
           accounts.length > 1 ? (
             <div className="skin-account-picker" role="group" aria-label="Choose account">
@@ -265,7 +273,7 @@ export function Skin({ c }: { c: Ctx }) {
               <p className="muted tiny">
                 {active.name} · {model === "slim" ? "Slim model" : "Classic model"}
                 {skinData ? "" : " · default Steve"}
-                {capeData ? " · cape on" : ""}
+                {capeData ? (elytra ? " · elytra on" : " · cape on") : (elytra ? " · default elytra" : "")}
               </p>
             </div>
             <span className="tag">
@@ -277,22 +285,94 @@ export function Skin({ c }: { c: Ctx }) {
           {loading ? (
             <div className="skin-page-loading"><AnyIcon name="reset" size={18} className="spin" /> Loading look…</div>
           ) : (
-            <SkinPreview
-              data={previewSkin}
-              model={model}
+            <SkinPreview3D
+              ref={previewRef}
+              skinData={skinData}
               capeData={capeData}
-              height={360}
+              model={model}
+              elytra={elytra}
+              motion={motion}
+              layers={layers}
+              height={380}
             />
           )}
 
           <div className="skin-stage-actions">
             <span className="muted tiny">
-              Drag the model to rotate · double-click or Reset to recenter. Changes apply across the launcher and in-game Mono menu.
+              Drag to rotate · scroll to zoom · changes apply across the launcher and in-game Mono menu.
             </span>
+            <button
+              type="button"
+              className="ghost tiny skin-view-reset"
+              onClick={() => previewRef.current?.resetCamera()}
+            >
+              Reset view
+            </button>
           </div>
         </article>
 
         <div className="skin-look-list">
+          <article className="panel skin-look-panel">
+            <div className="panel-head">
+              <div>
+                <p className="kicker">Preview</p>
+                <h2>Animation &amp; layers</h2>
+                <p className="muted small-text">Watch the walk cycle, preview an elytra back and toggle second-layer pieces.</p>
+              </div>
+            </div>
+
+            <div className="skin-control-row">
+              <div className="col">
+                <strong>Animation</strong>
+                <span className="muted tiny">Idle breathing or a walking showcase.</span>
+              </div>
+              <Segmented
+                label="Preview animation"
+                value={motion}
+                onChange={(next) => setMotion(next as Motion)}
+                options={[{ value: "idle", label: "Idle" }, { value: "walk", label: "Walk" }]}
+              />
+            </div>
+
+            <div className="skin-control-row">
+              <div className="col">
+                <strong>Back equipment</strong>
+                <span className="muted tiny">
+                  {capeData
+                    ? "Cape shape or elytra wings using your cape texture."
+                    : "Cape or elytra wings (uses a default elytra texture without a cape)."}
+                </span>
+              </div>
+              <Segmented
+                label="Cape or elytra preview"
+                value={elytra ? "elytra" : "cape"}
+                onChange={(next) => setElytra(next === "elytra")}
+                options={[{ value: "cape", label: "Cape" }, { value: "elytra", label: "Elytra" }]}
+              />
+            </div>
+
+            <div className="skin-control-row">
+              <div className="col">
+                <strong>Outer layers</strong>
+                <span className="muted tiny">Second skin layer: hat, jacket, sleeves and pants.</span>
+              </div>
+              <div className="chips skin-layer-chips">
+                {(Object.keys(layers) as Layer[]).map((layer) => (
+                  <button
+                    key={layer}
+                    type="button"
+                    aria-pressed={layers[layer]}
+                    className={layers[layer] ? "chip on" : "chip"}
+                    onClick={() => setLayers({ ...layers, [layer]: !layers[layer] })}
+                  >
+                    {layers[layer] && <Icon name="check" size={13} />}
+                    {layer[0].toUpperCase() + layer.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </article>
+
           <article className="panel skin-look-panel">
             <div className="panel-head">
               <div>

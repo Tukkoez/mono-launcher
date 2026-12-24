@@ -1356,6 +1356,60 @@ button.setup-step:hover:not(:disabled) { border-color: var(--line-strong); filte
   background: var(--glass);
 }
 
+/* skinview3d live WebGL viewer */
+.skin3d-live {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: radial-gradient(ellipse at 50% 42%, var(--glow), transparent 66%);
+}
+.skin3d-live:active { cursor: grabbing; }
+.skin3d-live::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  width: 140px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .28);
+  filter: blur(8px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.skin3d-live-canvas { position: relative; z-index: 1; display: block; outline: none; touch-action: none; }
+.skin3d-live-canvas:focus-visible { outline: 2px solid color-mix(in srgb, var(--play) 70%, transparent); outline-offset: -2px; border-radius: 12px; }
+.skin3d-live-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+.skin3d-live-fallback { display: flex; align-items: center; justify-content: center; }
+.skin-page-stage .skin3d-live { background: transparent; }
+.skin-stage .skin3d-live { background: transparent; }
+.skin-stage .skin3d-live-hint { display: none; }
+.skin-stage-actions > span { flex: 1 1 220px; min-width: 0; }
+.skin-stage-actions .skin-view-reset { flex: none; white-space: nowrap; }
+.skin-layer-chips { justify-content: flex-end; }
+
 .skin3d-stage { flex-direction: column; gap: 8px; padding: 12px 8px 8px; }
 .skin3d-stage .skin3d-hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
 .skin3d-viewer { width: 100%; }

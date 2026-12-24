@@ -37,6 +37,7 @@ fn main() {
         .manage(world::ModControl::default())
         .setup(|app| {
             accounts::migrate_legacy_profiles(app.handle());
+            accounts::restore_session(app.handle());
             // Fallback reveal: if the dev server is unreachable or a page load
             // event never arrives, still show the window instead of leaving an
             // invisible process running.

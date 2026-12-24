@@ -339,8 +339,8 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
                   )}
                   {err && <p className="error" role="alert">{err}</p>}
                   <p className="muted tiny">
-                    Google opens in your browser. Mono never sees your Google password and keeps your session in memory only —
-                    nothing is saved on this PC.
+                    Google opens in your browser. Mono never sees your Google password and saves your session in your
+                    OS keychain so you stay signed in after restarting — never in a plain launcher file.
                   </p>
                 </div>
               )}
@@ -380,7 +380,7 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
                 )}
                 <button type="button" className="ghost" onClick={c.openIntro}>Replay any time from Settings</button>
               </div>
-              {added && <p className="muted tiny">Your new Mono Account is saved on this PC. Sign in with Google again after restarting Mono.</p>}
+              {added && <p className="muted tiny">Your new Mono Account is saved on this PC and stays signed in across restarts.</p>}
             </div>
           )}
         </div>

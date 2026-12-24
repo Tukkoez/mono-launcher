@@ -30,9 +30,10 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   const [joinFriend, setJoinFriend] = useState("");
   const [launchErr, setLaunchErr] = useState<string | null>(null);
   const modSupported = supportsBundledMods(active);
-  // Launching requires an active, signed-in hosted Mono Account. After an app
-  // restart (or switching accounts) the account is signed out until you
-  // continue with Google through the hosted FriendsMod account service.
+  // Launching requires an active, signed-in hosted Mono Account. The active
+  // session is restored from the OS keychain on startup; if it was signed out
+  // or could not be restored, continue with Google through the hosted
+  // FriendsMod account service.
   const locked = Boolean(player && !player.signedIn);
   const working = busy || signingIn;
 

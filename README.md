@@ -53,14 +53,20 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   starts as your Mono username and is changed in Accounts); it can never match
   another Mono user's username or Minecraft name. The backend also stores a
   deterministic offline player UUID derived from your Minecraft name — never a
-  password. Session tokens stay only in the launcher's Rust memory, so
-  restarting the launcher or signing out requires Continue with Google again.
+  password. Session tokens are kept in your OS credential store (Secret
+  Service/KWallet on Linux, Keychain on macOS, Credential Manager on Windows),
+  never in `accounts.json`, so you stay signed in after restarting the launcher.
+  Signing out or removing the account clears the stored token and invalidates
+  the session on the backend; if no OS keychain is available, sign-in works for
+  the current run and you continue with Google again after restarting.
   The backend also stores an optional custom Minecraft skin: a 64x64 PNG (up to
   128 KB) with a `classic` or `slim` model, plus an optional 64x32 PNG cape (up to
   128 KB). Skins and capes are cached locally, injected into FriendsMod in-game,
   and served publicly from `GET /skins/<name>` and `GET /capes/<name>` so friends
-  can see them too. The launcher's Skin tab previews both in a drag-to-rotate 3D
-  player model with front/back views and upload/remove controls. The browser
+  can see them too. The launcher's Skin tab previews both in a sharp WebGL 3D
+  player model with Idle/Walk animation, outer-layer toggles (hat, jacket,
+  sleeves, pants), Classic/Slim arms, cape/elytra preview, drag-to-rotate and
+  zoom, plus upload/remove controls. The browser
   callback only reports success after the account is exchanged and saved; pending
   sign-ins can be cancelled from the launcher, which immediately resets the
   busy/error state.
@@ -240,8 +246,9 @@ shared/                Minecraft versions, libraries, assets, runtimes
 cache/                 version/news metadata
 ```
 
-Launcher session tokens are never written to disk by Mono; the launcher only
-keeps account metadata locally. FriendsMod's own
+The launcher's `accounts.json` holds account metadata only; active session
+tokens are stored in the operating system's secure credential store rather than
+in any plain launcher file. FriendsMod's own
 `<instance>/.minecraft/config/friendsmod.json` stores only the backend URL, last
 username and UI preferences (theme, accent, backdrop dim, frosted blur, panel
 style, HUD toggle/corner and whether setup was completed) — the session token
@@ -275,8 +282,9 @@ memory for that game run.
   changes only the Minecraft name and rejects names already used by another
   Mono user as either their Mono username or Minecraft name (case-insensitive),
   with uniqueness also enforced in the database. Only SHA-256 hashes of session
-  tokens are stored in the database and sessions last 30 days. Sign-in tokens
-  live only in Rust memory for the current launcher run.
+  tokens are stored in the database and sessions last 30 days. The active
+  session token lives in Rust memory while the launcher runs and is stored in
+  the OS keychain between restarts; signing out removes it.
 - **Google sign-in** uses `GET /config` and `POST /auth/google/exchange` on the
   backend with a loopback browser OAuth flow in the launcher. It stays disabled
   with a clear message until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from a
@@ -294,8 +302,9 @@ memory for that game run.
   `config/friendsmod-skin.png` and `config/friendsmod-cape.png` (with model
   sidecars and clear markers) so local changes persist across launches, and Mono
   Launcher syncs its cached `skins/<account-id>.png` and `capes/<account-id>.png`
-  from the public endpoints when the game exits or the window regains focus. The launcher passes the account token in memory only so
-  FriendsMod can use the same account for friends, messages, `/host`, `/unhost`
+  from the public endpoints when the game exits or the window regains focus. The
+  launcher passes the account token to the game process in memory as a JVM system
+  property so FriendsMod can use the same account for friends, messages, `/host`, `/unhost`
   and `/joinf`; its token is never saved to the mod's config file.
 - **Messages** are stored temporarily (text up to 4000 characters; voice notes
   up to 1.2 MB / 2 minutes) for up to 30 days. Unread counts and read receipts

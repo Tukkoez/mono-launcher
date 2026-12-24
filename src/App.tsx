@@ -478,6 +478,48 @@ export default function App() {
             })}
           </nav>
 
+          <div className="side-social">
+            <div className="side-social-head">
+              <span>SOCIAL</span>
+              {player && friends && <span className="side-social-count">{onlineFriends.length} online</span>}
+            </div>
+            {player ? (
+              onlineFriends.length > 0 ? (
+                <div className="side-social-list">
+                  {onlineFriends.slice(0, 3).map((f) => (
+                    <button
+                      key={f.name}
+                      type="button"
+                      className="side-friend"
+                      onClick={() => setTab("Friends")}
+                      title={`${f.name} · online${f.hosting ? " · hosting a world" : ""}`}
+                    >
+                      <FriendAvatarView friend={f} size="small" />
+                      <span className="col side-friend-copy">
+                        <strong>{f.name}</strong>
+                        <span>{f.hosting ? "Hosting a world" : "Online"}</span>
+                      </span>
+                      <span className="presence-dot on" />
+                    </button>
+                  ))}
+                  {onlineFriends.length > 3 && (
+                    <span className="side-social-more">+{onlineFriends.length - 3} more online</span>
+                  )}
+                </div>
+              ) : (
+                <button type="button" className="side-social-empty" onClick={() => setTab("Friends")}>
+                  <span className="presence-dot" />
+                  <span>{friends ? "No friends online" : "Loading friends…"}</span>
+                </button>
+              )
+            ) : (
+              <button type="button" className="side-social-empty" onClick={() => setTab("Accounts")}>
+                <AnyIcon name="users" size={13} />
+                <span>Sign in to see friends</span>
+              </button>
+            )}
+          </div>
+
           <div className="side-shortcuts">
             <div className="side-shortcuts-head">
               <span>SHORTCUTS</span>
@@ -531,53 +573,11 @@ export default function App() {
             )}
           </div>
 
-          <div className="side-social">
-            <div className="side-social-head">
-              <span>SOCIAL</span>
-              {player && friends && <span className="side-social-count">{onlineFriends.length} online</span>}
-            </div>
-            {player ? (
-              onlineFriends.length > 0 ? (
-                <div className="side-social-list">
-                  {onlineFriends.slice(0, 3).map((f) => (
-                    <button
-                      key={f.name}
-                      type="button"
-                      className="side-friend"
-                      onClick={() => setTab("Friends")}
-                      title={`${f.name} · online${f.hosting ? " · hosting a world" : ""}`}
-                    >
-                      <FriendAvatarView friend={f} size="small" />
-                      <span className="col side-friend-copy">
-                        <strong>{f.name}</strong>
-                        <span>{f.hosting ? "Hosting a world" : "Online"}</span>
-                      </span>
-                      <span className="presence-dot on" />
-                    </button>
-                  ))}
-                  {onlineFriends.length > 3 && (
-                    <span className="side-social-more">+{onlineFriends.length - 3} more online</span>
-                  )}
-                </div>
-              ) : (
-                <button type="button" className="side-social-empty" onClick={() => setTab("Friends")}>
-                  <span className="presence-dot" />
-                  <span>{friends ? "No friends online" : "Loading friends…"}</span>
-                </button>
-              )
-            ) : (
-              <button type="button" className="side-social-empty" onClick={() => setTab("Accounts")}>
-                <AnyIcon name="users" size={13} />
-                <span>Sign in to see friends</span>
-              </button>
-            )}
-          </div>
-
           <div className="grow" />
 
           <div className="side-account-note">
             <AnyIcon name="shield" size={12} />
-            <span>Tokens stay in memory</span>
+            <span>Session saved in OS keychain</span>
           </div>
 
           <div className="side-profile">

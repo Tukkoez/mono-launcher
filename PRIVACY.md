@@ -18,10 +18,15 @@ This policy explains the limited information involved.
   its address to your accepted friends, and the world itself stays on your PC.
   Mods downloaded for an Optimized modpack or imported `.mrpack` stay inside
   that instance's `mods` folder.
-- Mono Account session tokens are never written to disk by Mono Launcher. A
-  session token is kept only in the launcher's (and the launched game's) memory
-  for the current run, so you sign in with Google again after closing the
-  launcher. FriendsMod's config file stores only the backend URL, last
+- Mono Account session tokens are stored in your operating system's secure
+  credential store (for example Secret Service/KWallet on Linux, Keychain on
+  macOS, or Credential Manager on Windows) so you stay signed in when you
+  restart Mono Launcher. They are never written to `accounts.json` or any plain
+  launcher file, and are loaded into the launcher's (and the launched game's)
+  memory only at runtime. Signing out or removing the account deletes the token
+  from the OS keychain and signs the session out on the backend. If no OS
+  credential store is available, the token is kept in memory only for the
+  current run. FriendsMod's config file stores only the backend URL, last
   username and in-game UI preferences (theme, accent, backdrop dim, panel style,
   HUD toggle/corner and setup completion); session tokens are never saved.
 - The launcher keeps a small local record of which Mono Accounts you have used
@@ -123,7 +128,9 @@ abuse.
 
 Mono does not store passwords; authentication is delegated to Google, and the
 backend stores only Google's account ID, your email address, account fields and
-hashes of session tokens. Traffic to Mono's hosted backend uses HTTPS. Account
+hashes of session tokens. On your PC, the active session token is protected by
+your operating system's credential store rather than stored in Mono's local
+files. Traffic to Mono's hosted backend uses HTTPS. Account
 data (including any custom skin or cape) is kept while your Mono Account exists
 or until you remove it; messages expire after 30 days; hosting status and host
 address are cleared when you stop hosting or sign out.
