@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, type Account, type Friend, type SkinView } from "./api";
+import { api, type Account, type CapeView, type Friend, type SkinView } from "./api";
 
-const cache = new Map<string, Promise<SkinView | null>>();
+const skinCache = new Map<string, Promise<SkinView | null>>();
+const capeCache = new Map<string, Promise<CapeView | null>>();
 
-function loadCached(key: string, loader: () => Promise<SkinView | null>) {
+function loadCached<T>(cache: Map<string, Promise<T | null>>, key: string, loader: () => Promise<T | null>) {
   let pending = cache.get(key);
   if (!pending) {
     pending = loader().catch(() => null);
@@ -20,6 +21,8 @@ export function skinDataUrl(data: string) {
   return data.startsWith("data:") ? data : `data:image/png;base64,${data}`;
 }
 
+export const capeDataUrl = skinDataUrl;
+
 /** Cached skin for a Mono Account, keyed by id + revision. */
 export function useAccountSkin(account?: Account | null) {
   const key = account?.hasSkin ? `account:${account.id}:${account.skinUpdatedAt}` : "";
@@ -31,12 +34,31 @@ export function useAccountSkin(account?: Account | null) {
       return;
     }
     setSkin(null);
-    loadCached(key, () => api.getAccountSkin(account.id)).then((value) => {
+    loadCached(skinCache, key, () => api.getAccountSkin(account.id)).then((value) => {
       if (alive) setSkin(value);
     });
     return () => { alive = false; };
   }, [key, account?.id, account?.hasSkin]);
   return skin;
+}
+
+/** Cached cape for a Mono Account, keyed by id + revision. */
+export function useAccountCape(account?: Account | null) {
+  const key = account?.hasCape ? `account-cape:${account.id}:${account.capeUpdatedAt}` : "";
+  const [cape, setCape] = useState<CapeView | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!account?.hasCape) {
+      setCape(null);
+      return;
+    }
+    setCape(null);
+    loadCached(capeCache, key, () => api.getAccountCape(account.id)).then((value) => {
+      if (alive) setCape(value);
+    });
+    return () => { alive = false; };
+  }, [key, account?.id, account?.hasCape]);
+  return cape;
 }
 
 /** Public skin for a friend, keyed by Minecraft name + revision. */
@@ -50,10 +72,30 @@ export function useFriendSkin(friend?: Friend | null) {
       setSkin(null);
       return;
     }
-    loadCached(key, () => api.getPublicSkin(lookup)).then((value) => {
+    loadCached(skinCache, key, () => api.getPublicSkin(lookup)).then((value) => {
       if (alive) setSkin(value);
     });
     return () => { alive = false; };
   }, [key, lookup]);
   return skin;
+}
+
+/** Public cape for a friend, keyed by Minecraft name + revision. */
+export function useFriendCape(friend?: Friend | null) {
+  const lookup = friend?.minecraftName || friend?.name || "";
+  const updatedAt = friend?.capeUpdatedAt ?? 0;
+  const key = friend && updatedAt > 0 && lookup ? `friend-cape:${lookup.toLowerCase()}:${updatedAt}` : "";
+  const [cape, setCape] = useState<CapeView | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!key) {
+      setCape(null);
+      return;
+    }
+    loadCached(capeCache, key, () => api.getPublicCape(lookup)).then((value) => {
+      if (alive) setCape(value);
+    });
+    return () => { alive = false; };
+  }, [key, lookup]);
+  return cape;
 }

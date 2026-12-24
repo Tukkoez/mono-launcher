@@ -3,7 +3,7 @@
   "id": "friendsmod",
   "version": "${version}",
   "name": "FriendsMod",
-  "description": "Accounts, friends, direct messages and world hosting/joining. Command-driven; UI is meant to be added on top of the Social API.",
+  "description": "Mono's in-game UI: friends and direct messages, one-click world hosting, Mono Boost and a personal appearance setup. Also exposes the Social/Hosting API.",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {

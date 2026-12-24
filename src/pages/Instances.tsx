@@ -589,8 +589,8 @@ export function Instances({ c }: { c: Ctx }) {
           </div>
 
           <div className="opt-highlights">
-            <div><AnyIcon name="bolt" size={16} /><span><strong>More FPS</strong><em>Sodium + Lithium + Entity Culling</em></span></div>
-            <div><AnyIcon name="sparkles" size={16} /><span><strong>Smoother chunks</strong><em>ImmediatelyFast + Ferrite Core</em></span></div>
+            <div><AnyIcon name="bolt" size={16} /><span><strong>More FPS</strong><em>Sodium · Lithium · Entity Culling · More Culling</em></span></div>
+            <div><AnyIcon name="sparkles" size={16} /><span><strong>Smoother chunks</strong><em>C2ME · ThreadTweak · ImmediatelyFast · Noisium</em></span></div>
             <div><AnyIcon name="shield" size={16} /><span><strong>Verified jars</strong><em>SHA-1 checked from Modrinth</em></span></div>
           </div>
 
@@ -653,8 +653,10 @@ export function Instances({ c }: { c: Ctx }) {
             <div>
               <strong>Curated performance stack, verified before saving</strong>
               <p>
-                Needs an internet connection; nothing downloads until you press Create. Mono adds tuned G1GC flags and
-                MonoOptimise at {optView} chunk render distance, plus bundled FriendsMod at launch.
+                Needs an internet connection; nothing downloads until you press Create. Mono adds tuned G1GC flags
+                (including string deduplication), MonoOptimise at {optView} chunk render distance and a version-pinned
+                Fabric 1.21.1 profile, plus bundled FriendsMod at launch. Tune the render/simulation distances any time in
+                Settings.
               </p>
             </div>
           </div>

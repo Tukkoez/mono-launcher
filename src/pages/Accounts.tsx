@@ -3,53 +3,15 @@ import { api, type Account, type LegacyAccount, type SkinView } from "../lib/api
 import type { Ctx } from "../lib/ctx";
 import { errorText, shortUuid } from "../lib/format";
 import { USERNAME_RE } from "../lib/mono";
+import { readCapeFile, readSkinFile } from "../lib/look";
 import { ConfirmModal, Modal } from "../components/Modal";
 import { AnyIcon } from "../components/icons-extra";
-import { PlayerAvatar, SkinPreview } from "../components/PlayerAvatar";
+import { CapePreview, PlayerAvatar, SkinPreview, defaultSkinData } from "../components/PlayerAvatar";
 import { AccountAvatar } from "../components/SkinnedAvatar";
 import { useToast } from "../components/Toasts";
 import { EmptyState, Icon, PageHeader, Segmented } from "../components/ui";
 
 const isCancelled = (message: string) => /cancelled/i.test(message);
-const MAX_SKIN_BYTES = 128 * 1024;
-
-function fileToBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Could not read that file."));
-    reader.onload = () => {
-      const value = typeof reader.result === "string" ? reader.result : "";
-      const comma = value.indexOf(",");
-      if (comma < 0) reject(new Error("Could not read that file."));
-      else resolve(value.slice(comma + 1));
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function readSkinFile(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    if (file.size > MAX_SKIN_BYTES) {
-      reject(new Error("Skins must be a 64x64 PNG image up to 128 KB."));
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      if (img.naturalWidth !== 64 || img.naturalHeight !== 64) {
-        reject(new Error("Skins must be 64x64 pixels. Choose a standard Minecraft skin PNG."));
-        return;
-      }
-      fileToBase64(file).then(resolve, reject);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("That file isn't a valid PNG image."));
-    };
-    img.src = url;
-  });
-}
 
 interface SkinDraft {
   accountId: string;
@@ -59,7 +21,11 @@ interface SkinDraft {
   originalModel: string;
   loading: boolean;
   error: string;
-  view: "front" | "back";
+  capeData: string | null;
+  capeOriginalData: string | null;
+  capeLoading: boolean;
+  capeError: string;
+  lookTab: "skin" | "cape";
   busy: boolean;
 }
 
@@ -80,7 +46,9 @@ export function Accounts({ c }: { c: Ctx }) {
   const [mcBusy, setMcBusy] = useState(false);
   const [skinDraft, setSkinDraft] = useState<SkinDraft | null>(null);
   const [skinRemoving, setSkinRemoving] = useState(false);
+  const [capeRemoving, setCapeRemoving] = useState(false);
   const skinFileRef = useRef<HTMLInputElement>(null);
+  const capeFileRef = useRef<HTMLInputElement>(null);
 
   const accounts = c.accounts.accounts;
   const hasAccounts = accounts.length > 0;
@@ -255,38 +223,64 @@ export function Accounts({ c }: { c: Ctx }) {
     }
   };
 
-  const openSkinEditor = async (account: Account) => {
+  const openSkinEditor = (account: Account) => {
+    const mono = account.kind === "mono";
     setSkinDraft({
       accountId: account.id,
       data: null,
       originalData: null,
       model: account.skinModel || "classic",
       originalModel: account.skinModel || "classic",
-      loading: account.hasSkin && account.kind === "mono",
+      loading: mono && account.hasSkin,
       error: "",
-      view: "front",
+      capeData: null,
+      capeOriginalData: null,
+      capeLoading: mono && account.hasCape,
+      capeError: "",
+      lookTab: "skin",
       busy: false,
     });
-    if (!account.hasSkin || account.kind !== "mono") return;
-    try {
-      const skin: SkinView | null = await api.getAccountSkin(account.id);
-      setSkinDraft((draft) => {
-        if (!draft || draft.accountId !== account.id) return draft;
-        return {
+    if (!mono) return;
+    if (account.hasSkin) {
+      api.getAccountSkin(account.id).then((skin: SkinView | null) => {
+        setSkinDraft((draft) => {
+          if (!draft || draft.accountId !== account.id) return draft;
+          return {
+            ...draft,
+            data: skin?.data ?? null,
+            originalData: skin?.data ?? null,
+            model: skin?.model ?? draft.model,
+            originalModel: skin?.model ?? draft.originalModel,
+            loading: false,
+          };
+        });
+      }).catch((e) => {
+        setSkinDraft((draft) => (draft && draft.accountId === account.id ? {
           ...draft,
-          data: skin?.data ?? null,
-          originalData: skin?.data ?? null,
-          model: skin?.model ?? draft.model,
-          originalModel: skin?.model ?? draft.originalModel,
           loading: false,
-        };
+          error: errorText(e),
+        } : draft));
       });
-    } catch (e) {
-      setSkinDraft((draft) => (draft && draft.accountId === account.id ? {
-        ...draft,
-        loading: false,
-        error: errorText(e),
-      } : draft));
+    }
+    if (account.hasCape) {
+      api.getAccountCape(account.id).then((cape) => {
+        setSkinDraft((draft) => {
+          if (!draft || draft.accountId !== account.id) return draft;
+          const data = cape?.data ?? null;
+          return {
+            ...draft,
+            capeData: data,
+            capeOriginalData: data,
+            capeLoading: false,
+          };
+        });
+      }).catch((e) => {
+        setSkinDraft((draft) => (draft && draft.accountId === account.id ? {
+          ...draft,
+          capeLoading: false,
+          capeError: errorText(e),
+        } : draft));
+      });
     }
   };
 
@@ -299,6 +293,18 @@ export function Accounts({ c }: { c: Ctx }) {
       setSkinDraft((draft) => (draft ? { ...draft, data, error: "" } : draft));
     } catch (err) {
       setSkinDraft((draft) => (draft ? { ...draft, error: errorText(err) } : draft));
+    }
+  };
+
+  const pickCapeFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !skinDraft) return;
+    try {
+      const capeData = await readCapeFile(file);
+      setSkinDraft((draft) => (draft ? { ...draft, capeData, capeError: "" } : draft));
+    } catch (err) {
+      setSkinDraft((draft) => (draft ? { ...draft, capeError: errorText(err) } : draft));
     }
   };
 
@@ -341,6 +347,45 @@ export function Accounts({ c }: { c: Ctx }) {
     }
   };
 
+  const saveCape = async () => {
+    if (!skinDraft || !liveSkinTarget || skinDraft.busy) return;
+    const target = liveSkinTarget;
+    if (!target.signedIn) {
+      setSkinDraft((d) => (d ? { ...d, capeError: `Sign in to ${target.name} with Google before changing its cape.` } : d));
+      return;
+    }
+    if (!skinDraft.capeData) return;
+    setSkinDraft((d) => (d ? { ...d, busy: true, capeError: "" } : d));
+    try {
+      const store = await api.setAccountCape(target.id, skinDraft.capeData);
+      c.setAccounts(store);
+      toast(`Cape saved for ${target.name}`, "success");
+      setSkinDraft(null);
+    } catch (err) {
+      const message = errorText(err);
+      setSkinDraft((d) => (d ? { ...d, busy: false, capeError: message } : d));
+      await c.refreshAccounts();
+    }
+  };
+
+  const removeCape = async () => {
+    if (!liveSkinTarget || capeRemoving) return;
+    const target = liveSkinTarget;
+    setCapeRemoving(true);
+    try {
+      const store = await api.removeAccountCape(target.id);
+      c.setAccounts(store);
+      toast(`Removed the custom cape for ${target.name}`, "success");
+      setSkinDraft(null);
+    } catch (err) {
+      const message = errorText(err);
+      setSkinDraft((d) => (d ? { ...d, capeError: message } : d));
+      await c.refreshAccounts();
+    } finally {
+      setCapeRemoving(false);
+    }
+  };
+
   const signInTitle = !liveSignInTarget
     ? ""
     : liveSignInTarget.id === c.accounts.active
@@ -353,12 +398,15 @@ export function Accounts({ c }: { c: Ctx }) {
   const skinDirty = Boolean(
     skinDraft && (skinDraft.data !== skinDraft.originalData || skinDraft.model !== skinDraft.originalModel),
   );
+  const capeDirty = Boolean(skinDraft && skinDraft.capeData !== skinDraft.capeOriginalData);
+  const busy = Boolean(skinDraft?.busy) || skinRemoving || capeRemoving;
+  const lookTab = skinDraft?.lookTab ?? "skin";
   return (
     <section>
       <PageHeader
         kicker="Identity"
         title="Accounts"
-        sub="One permanent Mono username, one editable Minecraft player name and your own skin."
+        sub="One permanent Mono username, one editable Minecraft player name and your own skin and cape."
         actions={
           <div className="accounts-head-actions">
             <span className="tag">{accounts.length} {accounts.length === 1 ? "account" : "accounts"}</span>
@@ -417,7 +465,7 @@ export function Accounts({ c }: { c: Ctx }) {
               <PlayerAvatar size="large" />
               <div className="col">
                 <span className="tiny muted">What you get</span>
-                <strong>Mono username · Minecraft name · Skin · Friends</strong>
+                <strong>Mono username · Minecraft name · Skin &amp; cape · Friends</strong>
                 <span className="tiny muted">
                   No Mono password to invent or remember. Google confirms who you are; Mono never sees your Google password.
                 </span>
@@ -448,7 +496,7 @@ export function Accounts({ c }: { c: Ctx }) {
             <ul className="benefit-list">
               <li><span className="setting-icon"><AnyIcon name="user" size={15} /></span><div><strong>Permanent Mono username</strong><span className="muted tiny">Friends add you by this name; it never changes.</span></div></li>
               <li><span className="setting-icon"><Icon name="edit" size={15} /></span><div><strong>Editable Minecraft name</strong><span className="muted tiny">Launch with any free 3–16 character player name.</span></div></li>
-              <li><span className="setting-icon"><Icon name="shirt" size={15} /></span><div><strong>Custom Minecraft skin</strong><span className="muted tiny">Upload a 64x64 PNG; friends see it in-game and in Mono.</span></div></li>
+              <li><span className="setting-icon"><Icon name="shirt" size={15} /></span><div><strong>Custom Minecraft skin &amp; cape</strong><span className="muted tiny">Upload a 64x64 skin and a 64x32 cape; friends see them in-game and in Mono.</span></div></li>
               <li><span className="setting-icon"><AnyIcon name="users" size={15} /></span><div><strong>Friends, chat &amp; hosting</strong><span className="muted tiny">Synced messages, voice notes and friend world hosting.</span></div></li>
             </ul>
           </div>
@@ -521,6 +569,7 @@ export function Accounts({ c }: { c: Ctx }) {
                     <span className="account-minecraft">
                       <span className="muted tiny">Minecraft</span>
                       <strong>{mcNameFor}</strong>
+                      {a.hasCape && <span className="tag cape-tag"><Icon name="shirt" size={10} />Cape</span>}
                       {a.kind === "mono" && (
                         <span className="muted tiny account-fixed"><AnyIcon name="lock" size={10} />Mono username is permanent</span>
                       )}
@@ -533,8 +582,8 @@ export function Accounts({ c }: { c: Ctx }) {
                     <button
                       className="icon-btn"
                       onClick={() => openSkinEditor(a)}
-                      aria-label={`Change skin for ${a.name}`}
-                      title="Change skin"
+                      aria-label={`Edit skin and cape for ${a.name}`}
+                      title="Edit skin & cape"
                     >
                       <Icon name="shirt" size={16} />
                     </button>
@@ -691,50 +740,91 @@ export function Accounts({ c }: { c: Ctx }) {
 
       <Modal
         open={Boolean(skinDraft)}
-        onClose={() => { if (skinDraft && !skinDraft.busy && !skinRemoving) setSkinDraft(null); }}
-        title="Minecraft skin"
+        onClose={() => { if (skinDraft && !busy) setSkinDraft(null); }}
+        title="Player look"
         sub={liveSkinTarget ? `${liveSkinTarget.name} · ${liveSkinTarget.minecraftName}` : ""}
-        size="md"
+        size="lg"
         footer={
           liveSkinTarget ? (
-            <>
-              {liveSkinTarget.hasSkin && (
-                <button
-                  type="button"
-                  className="ghost danger-hover"
-                  onClick={() => void removeSkin()}
-                  disabled={Boolean(skinDraft?.busy) || skinRemoving || !liveSkinTarget.signedIn}
-                >
-                  {skinRemoving ? "Removing…" : "Remove skin"}
+            lookTab === "skin" ? (
+              <>
+                {liveSkinTarget.hasSkin && (
+                  <button
+                    type="button"
+                    className="ghost danger-hover"
+                    onClick={() => void removeSkin()}
+                    disabled={busy || !liveSkinTarget.signedIn}
+                  >
+                    {skinRemoving ? "Removing…" : "Remove skin"}
+                  </button>
+                )}
+                <span className="grow" />
+                <button className="ghost" onClick={() => setSkinDraft(null)} disabled={busy}>
+                  Cancel
                 </button>
-              )}
-              <span className="grow" />
-              <button className="ghost" onClick={() => setSkinDraft(null)} disabled={Boolean(skinDraft?.busy) || skinRemoving}>
-                Cancel
-              </button>
-              {!liveSkinTarget.signedIn ? (
-                <button
-                  type="button"
-                  className="solid with-icon"
-                  onClick={() => {
-                    setSkinDraft(null);
-                    openSignIn(liveSkinTarget);
-                  }}
-                >
-                  <AnyIcon name="user" size={15} />Sign in with Google
+                {!liveSkinTarget.signedIn ? (
+                  <button
+                    type="button"
+                    className="solid with-icon"
+                    onClick={() => {
+                      setSkinDraft(null);
+                      openSignIn(liveSkinTarget);
+                    }}
+                  >
+                    <AnyIcon name="user" size={15} />Sign in with Google
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="solid with-icon"
+                    onClick={() => void saveSkin()}
+                    disabled={busy || skinDraft?.loading || !skinDraft?.data || !skinDirty}
+                  >
+                    <Icon name={skinDraft?.busy ? "reset" : "check"} size={15} className={skinDraft?.busy ? "spin" : undefined} />
+                    {skinDraft?.busy ? "Saving…" : "Save skin"}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {liveSkinTarget.hasCape && (
+                  <button
+                    type="button"
+                    className="ghost danger-hover"
+                    onClick={() => void removeCape()}
+                    disabled={busy || !liveSkinTarget.signedIn}
+                  >
+                    {capeRemoving ? "Removing…" : "Remove cape"}
+                  </button>
+                )}
+                <span className="grow" />
+                <button className="ghost" onClick={() => setSkinDraft(null)} disabled={busy}>
+                  Cancel
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  className="solid with-icon"
-                  onClick={() => void saveSkin()}
-                  disabled={Boolean(skinDraft?.busy) || skinDraft?.loading || !skinDraft?.data || !skinDirty}
-                >
-                  <Icon name={skinDraft?.busy ? "reset" : "check"} size={15} className={skinDraft?.busy ? "spin" : undefined} />
-                  {skinDraft?.busy ? "Saving…" : "Save skin"}
-                </button>
-              )}
-            </>
+                {!liveSkinTarget.signedIn ? (
+                  <button
+                    type="button"
+                    className="solid with-icon"
+                    onClick={() => {
+                      setSkinDraft(null);
+                      openSignIn(liveSkinTarget);
+                    }}
+                  >
+                    <AnyIcon name="user" size={15} />Sign in with Google
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="solid with-icon"
+                    onClick={() => void saveCape()}
+                    disabled={busy || skinDraft?.capeLoading || !skinDraft?.capeData || !capeDirty}
+                  >
+                    <Icon name={skinDraft?.busy ? "reset" : "check"} size={15} className={skinDraft?.busy ? "spin" : undefined} />
+                    {skinDraft?.busy ? "Saving…" : "Save cape"}
+                  </button>
+                )}
+              </>
+            )
           ) : null
         }
       >
@@ -744,70 +834,132 @@ export function Accounts({ c }: { c: Ctx }) {
               <div className="skin-stage-art" aria-hidden="true" />
               {skinDraft.loading ? (
                 <span className="muted small-text">Loading skin…</span>
-              ) : skinDraft.data ? (
-                <SkinPreview data={skinDraft.data} model={skinDraft.model} view={skinDraft.view} height={228} />
               ) : (
-                <div className="skin-default">
-                  <PlayerAvatar size="large" />
-                  <span className="muted tiny">Default Steve skin</span>
-                </div>
+                <>
+                  <SkinPreview
+                    data={skinDraft.data ?? defaultSkinData()}
+                    model={skinDraft.model}
+                    capeData={skinDraft.capeData}
+                    height={250}
+                  />
+                  {!skinDraft.data && (
+                    <span className="muted tiny skin-stage-note">
+                      Default Steve skin{skinDraft.capeData ? " · custom cape" : ""}
+                    </span>
+                  )}
+                </>
               )}
-              <div className="skin-stage-controls">
-                <Segmented
-                  label="Skin view"
-                  value={skinDraft.view}
-                  onChange={(view) => setSkinDraft((d) => (d ? { ...d, view } : d))}
-                  options={[{ value: "front", label: "Front" }, { value: "back", label: "Back" }]}
-                />
-              </div>
             </div>
 
             <div className="skin-controls">
-              <div className="skin-control-row">
-                <div className="col">
-                  <strong>Skin file</strong>
-                  <span className="muted tiny">Standard 64x64 PNG, up to 128 KB.</span>
-                </div>
-                <input
-                  ref={skinFileRef}
-                  type="file"
-                  accept="image/png,.png"
-                  className="sr"
-                  onChange={(e) => void pickSkinFile(e)}
-                  disabled={!liveSkinTarget.signedIn || skinDraft.busy}
-                />
-                <button
-                  type="button"
-                  className="soft with-icon"
-                  onClick={() => skinFileRef.current?.click()}
-                  disabled={!liveSkinTarget.signedIn || skinDraft.busy}
-                >
-                  <AnyIcon name="upload" size={15} />Choose PNG
-                </button>
-              </div>
+              <Segmented
+                label="Look editor section"
+                value={skinDraft.lookTab}
+                onChange={(lookTab) => setSkinDraft((d) => (d ? { ...d, lookTab, error: "", capeError: "" } : d))}
+                options={[{ value: "skin", label: "Skin" }, { value: "cape", label: "Cape" }]}
+              />
 
-              <div className="skin-control-row">
-                <div className="col">
-                  <strong>Body model</strong>
-                  <span className="muted tiny">Slim uses narrower 3-pixel arms.</span>
-                </div>
-                <Segmented
-                  label="Skin model"
-                  value={skinDraft.model === "slim" ? "slim" : "classic"}
-                  onChange={(model) => setSkinDraft((d) => (d ? { ...d, model, error: "" } : d))}
-                  options={[{ value: "classic", label: "Classic" }, { value: "slim", label: "Slim" }]}
-                />
-              </div>
+              {skinDraft.lookTab === "skin" ? (
+                <>
+                  <div className="skin-control-row">
+                    <div className="col">
+                      <strong>Skin file</strong>
+                      <span className="muted tiny">Standard 64x64 PNG, up to 128 KB.</span>
+                    </div>
+                    <input
+                      ref={skinFileRef}
+                      type="file"
+                      accept="image/png,.png"
+                      className="sr"
+                      onChange={(e) => void pickSkinFile(e)}
+                      disabled={!liveSkinTarget.signedIn || skinDraft.busy}
+                    />
+                    <button
+                      type="button"
+                      className="soft with-icon"
+                      onClick={() => skinFileRef.current?.click()}
+                      disabled={!liveSkinTarget.signedIn || skinDraft.busy}
+                    >
+                      <AnyIcon name="upload" size={15} />Choose PNG
+                    </button>
+                  </div>
 
-              {!liveSkinTarget.signedIn && (
-                <p className="muted tiny">
-                  Sign in with Google to upload or change the skin for {liveSkinTarget.name}. Saved skins still launch in-game after signing in again.
-                </p>
+                  <div className="skin-control-row">
+                    <div className="col">
+                      <strong>Body model</strong>
+                      <span className="muted tiny">Slim uses narrower 3-pixel arms.</span>
+                    </div>
+                    <Segmented
+                      label="Skin model"
+                      value={skinDraft.model === "slim" ? "slim" : "classic"}
+                      onChange={(model) => setSkinDraft((d) => (d ? { ...d, model, error: "" } : d))}
+                      options={[{ value: "classic", label: "Classic" }, { value: "slim", label: "Slim" }]}
+                    />
+                  </div>
+
+                  {!liveSkinTarget.signedIn && (
+                    <p className="muted tiny">
+                      Sign in with Google to upload or change the skin for {liveSkinTarget.name}. Saved skins still launch in-game after signing in again.
+                    </p>
+                  )}
+                  {skinDraft.error && <p className="error" role="alert">{skinDraft.error}</p>}
+                  <p className="muted tiny">
+                    Saved skins become visible to other Mono players in-game and on your friends list. Removing a skin returns you to the default Minecraft skin.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="skin-control-row">
+                    <div className="col">
+                      <strong>Cape file</strong>
+                      <span className="muted tiny">Standard 64x32 PNG, up to 128 KB.</span>
+                    </div>
+                    <input
+                      ref={capeFileRef}
+                      type="file"
+                      accept="image/png,.png"
+                      className="sr"
+                      onChange={(e) => void pickCapeFile(e)}
+                      disabled={!liveSkinTarget.signedIn || skinDraft.busy}
+                    />
+                    <button
+                      type="button"
+                      className="soft with-icon"
+                      onClick={() => capeFileRef.current?.click()}
+                      disabled={!liveSkinTarget.signedIn || skinDraft.busy}
+                    >
+                      <AnyIcon name="upload" size={15} />Choose PNG
+                    </button>
+                  </div>
+
+                  <div className="skin-control-row">
+                    <div className="col">
+                      <strong>Cape preview</strong>
+                      <span className="muted tiny">Outside and inside faces of the 64x32 cape texture.</span>
+                    </div>
+                    {skinDraft.capeLoading ? (
+                      <span className="muted tiny">Loading cape…</span>
+                    ) : skinDraft.capeData ? (
+                      <div className="cape-swatches">
+                        <CapePreview data={skinDraft.capeData} view="front" height={64} />
+                        <CapePreview data={skinDraft.capeData} view="back" height={64} />
+                      </div>
+                    ) : (
+                      <span className="muted tiny">No cape selected</span>
+                    )}
+                  </div>
+
+                  {!liveSkinTarget.signedIn && (
+                    <p className="muted tiny">
+                      Sign in with Google to upload or change the cape for {liveSkinTarget.name}. Saved capes still launch in-game after signing in again.
+                    </p>
+                  )}
+                  {skinDraft.capeError && <p className="error" role="alert">{skinDraft.capeError}</p>}
+                  <p className="muted tiny">
+                    Capes render on your player model in-game and on Mono player previews. Removing a cape takes it off your avatar.
+                  </p>
+                </>
               )}
-              {skinDraft.error && <p className="error" role="alert">{skinDraft.error}</p>}
-              <p className="muted tiny">
-                Saved skins become visible to other Mono players in-game and on your friends list. Removing a skin returns you to the default Minecraft skin.
-              </p>
             </div>
           </div>
         )}

@@ -4,9 +4,83 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mono Launcher</title>
+    <style>
+      /* Instant boot loader: visible before the React bundle parses. */
+      html, body { height: 100%; margin: 0; }
+      body { background: #080808; color: #f5f5f3; overflow: hidden; }
+      .boot {
+        position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 26px;
+        background:
+          radial-gradient(760px 460px at 82% -8%, rgba(255, 255, 255, .07), transparent 62%),
+          radial-gradient(620px 380px at 8% 108%, rgba(255, 255, 255, .045), transparent 64%),
+          #080808;
+        font-family: "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+        animation: boot-in .35s ease both;
+      }
+      .boot::before {
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        background-image: linear-gradient(rgba(255, 255, 255, .03) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, .03) 1px, transparent 1px);
+        background-size: 44px 44px;
+        mask-image: radial-gradient(ellipse at 50% 46%, #000, transparent 72%);
+        -webkit-mask-image: radial-gradient(ellipse at 50% 46%, #000, transparent 72%);
+      }
+      .boot-card {
+        position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px;
+        width: min(340px, calc(100vw - 48px)); padding: 30px 28px 24px;
+        border: 1px solid rgba(255, 255, 255, .10); border-radius: 24px;
+        background: linear-gradient(155deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, .02) 54%, rgba(15, 21, 29, .78));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), 0 28px 80px rgba(0, 0, 0, .55);
+        backdrop-filter: blur(24px);
+      }
+      .boot-mark {
+        position: relative; display: grid; place-items: center; width: 54px; height: 54px;
+        border-radius: 16px; background: linear-gradient(145deg, #f4f4f1, #c4c4c0); color: #08080a;
+        font: 700 30px/1 Georgia, "Times New Roman", serif;
+        box-shadow: 0 16px 34px -12px rgba(255, 255, 255, .32), inset 0 1px 0 rgba(255, 255, 255, .65);
+      }
+      .boot-mark i {
+        position: absolute; right: 9px; bottom: 9px; width: 7px; height: 7px;
+        border-radius: 2px; background: #08080a; opacity: .8;
+      }
+      .boot-word { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
+      .boot-word strong { font: 700 20px/1 Georgia, "Times New Roman", serif; letter-spacing: .16em; }
+      .boot-word span { color: #9a9a97; font-size: 8.5px; font-weight: 600; letter-spacing: .34em; margin-top: 4px; }
+      .boot-track {
+        position: relative; width: 100%; height: 4px; overflow: hidden; border-radius: 99px;
+        background: rgba(255, 255, 255, .08);
+      }
+      .boot-track span {
+        position: absolute; left: -40%; top: 0; bottom: 0; width: 42%; border-radius: inherit;
+        background: linear-gradient(90deg, transparent, #d8d8d4, #f4f4f1, transparent);
+        animation: boot-slide 1.25s cubic-bezier(.4, 0, .2, 1) infinite;
+      }
+      .boot-note { color: #9a9a97; font-size: 12px; letter-spacing: .01em; }
+      .boot-foot {
+        position: absolute; bottom: 24px; display: flex; align-items: center; gap: 9px;
+        color: #777774; font-size: 9px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+      }
+      .boot-foot i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .7; }
+      @keyframes boot-slide { 0% { left: -45%; } 100% { left: 105%; } }
+      @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-track span { animation: none; left: 28%; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status" aria-label="Mono Launcher is loading">
+        <div class="boot-card">
+          <span class="boot-mark" aria-hidden="true">M<i></i></span>
+          <div class="boot-word"><strong>MONO</strong><span>LAUNCHER</span></div>
+          <div class="boot-track" aria-hidden="true"><span></span></div>
+          <span class="boot-note">Waking the glass…</span>
+        </div>
+        <div class="boot-foot"><span>Mono glass</span><i></i><span>Mono Accounts</span><i></i><span>FriendsMod</span></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -231,12 +231,14 @@ D1 database `mono-accounts`. There is no Durable Object relay and no `MOD_SECRET
 
 The Worker implements FriendsMod's Google-only account contract plus
 non-destructive chat history, unread/read, `/me`, `/me/minecraft`,
-`POST/DELETE /me/skin`, public `GET /skins/:name` and Google routes. Mono
+`POST/DELETE /me/skin`, public `GET /skins/:name`, `POST/DELETE /me/cape`,
+public `GET /capes/:name` and Google routes. Mono
 usernames are permanent; Minecraft player names are separate and editable but
 cannot collide with another Mono user's username or Minecraft name. `0005_minecraft_names.sql` adds `minecraft_name`/`minecraft_name_lower`
 (backfilling existing accounts to their username) and a unique index.
 `0006_skins.sql` adds `skin_png`, `skin_model` and `skin_updated_at` for custom
-64x64 classic/slim skins. The canonical Node backend is
+64x64 classic/slim skins; `0007_capes.sql` adds `cape_png` and `cape_updated_at`
+for optional 64x32 capes. The canonical Node backend is
 [`monolauncherfriendmod/friendsmod/backend/server.js`](../monolauncherfriendmod/friendsmod/backend/server.js)
 and the same changes must keep both in sync. Password routes (`POST /register`,
 `POST /login`, `POST /password`) return `410 Gone`; migration

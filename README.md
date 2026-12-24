@@ -27,9 +27,17 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
 - **Two first-party bundled mods.** Mono ships
   [FriendsMod](monolauncherfriendmod/friendsmod/) and
   [MonoOptimise](monolauncherfriendmod/monooptimise/) (plus Fabric API) and
-  injects them on Minecraft 1.21.1 Vanilla, Fabric and Quilt instances. Neither
-  mod has a GUI: the launcher supplies the accounts, friends, chat and hosting
-  UI, and speaks FriendsMod's own backend contract. Both mods are skipped when
+  injects them on Minecraft 1.21.1 Vanilla, Fabric and Quilt instances. FriendsMod
+  adds a Mono black-and-white glass in-game menu (Home, Friends, Skin, Appearance,
+  Boost — Right Shift, `/mono ui`, or the first-run setup screen) over a custom
+  "Midnight Mirror" panorama, restyles vanilla screens/widgets, tooltips and the
+  hotbar to match, and the launcher supplies the accounts, chat and world-hosting
+  pages using FriendsMod's own backend contract. Home shows the player's live
+  avatar plus friend requests, pending invites and online/offline friends with
+  actions. The dedicated Skin tab has a drag-to-rotate 3D-style selector preview,
+  front/back flip, classic/slim toggle and 64x64 skin + 64x32 cape import from a
+  file picker, drag-and-drop or path. Appearance includes Mono B&W / Mono Glass
+  themes and eight accents. Both mods are skipped when
   the instance's `mods` folder already supplies the same mod id. Unsupported
   versions and loaders start normally with Mono's in-game features disabled and
   an explanation in the log. Mono downloads nothing from third-party mod hosts
@@ -48,11 +56,14 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   password. Session tokens stay only in the launcher's Rust memory, so
   restarting the launcher or signing out requires Continue with Google again.
   The backend also stores an optional custom Minecraft skin: a 64x64 PNG (up to
-  128 KB) with a `classic` or `slim` model. Skins are cached locally for preview
-  and launch, injected into FriendsMod in-game, and served publicly from
-  `GET /skins/<name>` so friends can see them too. The browser callback only
-  reports success after the account is exchanged and saved; pending sign-ins can
-  be cancelled from the launcher, which immediately resets the busy/error state.
+  128 KB) with a `classic` or `slim` model, plus an optional 64x32 PNG cape (up to
+  128 KB). Skins and capes are cached locally, injected into FriendsMod in-game,
+  and served publicly from `GET /skins/<name>` and `GET /capes/<name>` so friends
+  can see them too. The launcher's Skin tab previews both in a drag-to-rotate 3D
+  player model with front/back views and upload/remove controls. The browser
+  callback only reports success after the account is exchanged and saved; pending
+  sign-ins can be cancelled from the launcher, which immediately resets the
+  busy/error state.
   Google sign-in shows a clear "not configured yet" message until Google OAuth
   credentials are set on the backend. Mono Accounts are offline-mode Java
   profiles (offline UUIDs), so servers that allow offline mode work as before.
@@ -60,12 +71,15 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   uses the plus button in Accounts. Legacy v0.2 local profiles are shown
   read-only and can be moved to a hosted account with the same Mono username
   and UUID.
-- **Friends, presence and messaging.** Add friends by Mono username, accept
-  requests and see who is online, what Minecraft name they use and their skin
-  avatar. Chat uses text messages and recorded voice notes, with unread counts,
-  read receipts and history synced through the backend. Messages are retained
-  for up to 30 days. The same account/session is passed to FriendsMod in memory
-  at launch, so friends and direct messages also work in-game with commands.
+- **Friends, presence and messaging on every version.** Add friends by Mono
+  username, accept requests and see who is online, what Minecraft name they use
+  and their skin avatar. Chat uses text messages and recorded voice notes, with
+  unread counts, read receipts and history synced through the backend. Messages
+  are retained for up to 30 days. Friend lists, requests, presence, text chat
+  and voice notes work from Mono Launcher on every Minecraft version; the same
+  account/session is passed to FriendsMod in memory at launch, so in-game
+  commands work on 1.21.1 Vanilla, Fabric and Quilt too. Only world hosting and
+  joining inside Minecraft is limited to those 1.21.1 loaders (see Limitations).
 - **Direct friend world hosting.** From the Friends page (or in-game `/host`),
   open a loaded singleplayer world to LAN and publish its direct host address
   (`IP:port`) to your accepted friends. Friends join by username from their
@@ -75,19 +89,22 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   use a reachable address. Requires Minecraft 1.21.1 on Vanilla, Fabric or
   Quilt.
 - **Mono Optimise performance profile.** Mono Boost applies tuned G1GC JVM
-  flags and turns on MonoOptimise's high-distance FPS preset at launch
+  flags (including `-XX:+UseStringDeduplication`) and turns on MonoOptimise's
+  high-distance FPS preset at launch
   (particles, clouds, vsync, entity shadows, fast graphics and similar options)
   while keeping render distance at 16 chunks and simulation distance at 12 by
   default — both adjustable per instance from 4–32 chunks. `/mono boost` and
   `/mono restore` are available in game. Existing mods stay untouched and Mono
   Boost itself downloads nothing.
-- **Optimized modpack builder.** Instances → **Optimized modpack** creates a new
-  Fabric 1.21.1 instance in one step: it resolves Mono's curated performance mods
-  (Sodium, Sodium Extra, Lithium, Ferrite Core, ImmediatelyFast, Entity Culling,
-  Dynamic FPS, MoreCulling, BadOptimizations, Krypton, ModernFix, Noisium and
-  Fabric API) plus required dependencies from Modrinth, downloads each jar from
-  Modrinth's CDN with SHA-1 verification, writes the tuned JVM flags and render
-  distance, and records the pack in `modpack.json`. You can export any instance
+- **Optimized modpack builder (Fast Client-style stack).** Instances →
+  **Optimized modpack** creates a new Fabric 1.21.1 instance in one step: it
+  resolves Mono's curated performance mods (Sodium, Sodium Extra, Lithium,
+  Ferrite Core, ImmediatelyFast, Entity Culling, Dynamic FPS, MoreCulling,
+  BadOptimizations, Krypton, ModernFix, Noisium, C2ME, ThreadTweak, Clumps,
+  Enhanced Block Entities, Cull Less Leaves and Fabric API) plus required
+  dependencies from Modrinth, downloads each jar from Modrinth's CDN with SHA-1
+  verification, writes the tuned JVM flags and render distance, and records the
+  pack in `modpack.json`. You can export any instance
   as a Modrinth `.mrpack` (configs/mods in overrides, no worlds/logs) and import
   `.mrpack` files back. Nothing is downloaded until you confirm the dialog.
 - **Signed automatic updates.** Mono checks GitHub Releases using the Tauri
@@ -95,17 +112,25 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   `.deb`, `.rpm`, NSIS installers and macOS `.app` bundles can download, verify,
   install and restart in place. Arch/CachyOS pacman packages, MSI installs and
   other formats detect updates and open the release page instead.
+- **Instant loading screen.** The native window stays hidden until the boot
+  page has painted and then reveals the loading menu immediately, so there is no
+  blank black window before Mono appears. A single bootstrap IPC call loads
+  instances, accounts and settings together.
 - **Small by design.** Networking, caching, hashing and filesystem work live in
   Rust. Downloads stream to `.part` files with incremental hashing. Pages are
   lazy-loaded, and the UI keeps no large JSON in the webview. Mono takes no
-  player data: only account, friend, message and host-address connections pass
-  through Mono's backend; hosted worlds connect directly between players.
-  Modrinth's API and CDN are contacted only when you create or import/export a
-  modpack.
-- **Monochrome UI, customizable.** Dark and light themes, four optional accent
-  palettes (Mono Green, Aqua, Violet, Amber) or strict monochrome, a custom
-  themed title bar, first-run onboarding, Minecraft Ten/Five typography, a
-  Minecraft news feed, an error boundary and keyboard focus states.
+  player data: only account, skin/cape, friend, message and host-address
+  connections pass through Mono's backend; hosted worlds connect directly between
+  players. Modrinth's API and CDN are contacted only when you create or
+  import/export a modpack.
+- **Monochrome UI, customizable.** Black glass with white accents is the default.
+  Pick from presets (Mono B&W, Mono Glass, Mono Light, Glass Light, Ocean,
+  Forest, Violet, Rose, Amber Light, Blue), toggle accents and choose one of
+  eight palettes, or build and save your own theme locally. A custom themed
+  title bar, skin/cape editor with 3D viewer, sidebar tab shortcuts
+  (Alt+1…9), first-run onboarding whose completed steps collapse to check marks
+  and disappears once all four are done, Minecraft Ten/Five typography, a
+  Minecraft news feed, an error boundary and keyboard focus states round it out.
 
 ## Requirements
 
@@ -208,6 +233,7 @@ Inside the root:
 accounts.json          metadata for hosted Mono Accounts used on this PC
 accounts.legacy-backup.json  archived v0.2 local profiles, if any
 skins/<account-id>.png cached custom skin for preview and launch
+capes/<account-id>.png cached custom cape for preview and launch
 settings.json          global launcher settings and welcome state
 instances/<id>/        per-instance metadata and .minecraft
 shared/                Minecraft versions, libraries, assets, runtimes
@@ -216,9 +242,11 @@ cache/                 version/news metadata
 
 Launcher session tokens are never written to disk by Mono; the launcher only
 keeps account metadata locally. FriendsMod's own
-`<instance>/.minecraft/config/friendsmod.json` stores only the backend URL and
-last username — the session token and launch control token are passed as JVM
-system properties and live only in memory for that game run.
+`<instance>/.minecraft/config/friendsmod.json` stores only the backend URL, last
+username and UI preferences (theme, accent, backdrop dim, frosted blur, panel
+style, HUD toggle/corner and whether setup was completed) — the session token
+and launch control token are passed as JVM system properties and live only in
+memory for that game run.
 
 ## Accounts, friends and hosted services
 
@@ -228,6 +256,7 @@ system properties and live only in memory for that game run.
   [`monolauncherfriendmod/friendsmod/backend/server.js`](monolauncherfriendmod/friendsmod/backend/server.js).
   Both implement `GET /config`, `POST /auth/google/exchange`, `POST /logout`,
   `GET /me`, `POST /me/minecraft`, `POST/DELETE /me/skin`, `GET /skins/:name`,
+  `POST/DELETE /me/cape`, `GET /capes/:name`,
   `GET /friends`, `POST /friends/add|accept|remove`, `POST/GET /messages`,
   `POST/DELETE /host`, plus the launcher's non-destructive chat history and
   unread/read routes. Password routes (`POST /register`, `POST /login`,
@@ -236,11 +265,13 @@ system properties and live only in memory for that game run.
 - **Hosted accounts are Google-only.** The backend stores your Google account
   ID, email address, permanent Mono username, separate editable Minecraft player
   name, the player UUID derived from that Minecraft name, optional custom skin
-  PNG/model, friends, messages and host address; no password or password hash is
-  stored. A saved skin is publicly readable from `GET /skins/:name` (Mono
-  username or Minecraft name) so other Mono players and FriendsMod can display it
-  in game. `POST /me/skin` accepts only a base64 64x64 PNG up to 128 KB and a
-  `classic` or `slim` model; `DELETE /me/skin` removes it. `POST /me/minecraft`
+  PNG/model and optional custom cape PNG, friends, messages and host address; no
+  password or password hash is stored. A saved skin or cape is publicly readable
+  from `GET /skins/:name` or `GET /capes/:name` (Mono username or Minecraft name)
+  so other Mono players and FriendsMod can display them in game. `POST /me/skin`
+  accepts only a base64 64x64 PNG up to 128 KB and a `classic` or `slim` model;
+  `POST /me/cape` accepts only a base64 64x32 PNG up to 128 KB; the matching
+  `DELETE` routes remove them. `POST /me/minecraft`
   changes only the Minecraft name and rejects names already used by another
   Mono user as either their Mono username or Minecraft name (case-insensitive),
   with uniqueness also enforced in the database. Only SHA-256 hashes of session
@@ -253,13 +284,19 @@ system properties and live only in memory for that game run.
 - **FriendsMod in game** receives the account token, backend URL, permanent Mono
   username and a random loopback control-bridge port/token through JVM
   properties at launch. Minecraft itself launches with the account's Minecraft
-  player name and its offline UUID. When a custom skin is cached, the launcher
-  also passes `-Dfriendsmod.minecraftName`, `-Dfriendsmod.skin` (local PNG path)
-  and `-Dfriendsmod.skinModel`; FriendsMod renders it for the local player and
-  fetches other players' skins from `GET /skins/:name`. The launcher passes the
-  account token in memory only so FriendsMod can use the same account for
-  friends, messages, `/host`, `/unhost` and `/joinf`; its token is never saved to
-  the mod's config file.
+  player name and its offline UUID. When a custom skin or cape is cached, the
+  launcher also passes `-Dfriendsmod.minecraftName`, `-Dfriendsmod.skin` (local
+  PNG path), `-Dfriendsmod.skinModel` and `-Dfriendsmod.cape`; FriendsMod renders
+  them for the local player and fetches other players' skins and capes from
+  `GET /skins/:name` and `GET /capes/:name`. The in-game Skin tab can upload or
+  remove the skin/cape through the same backend endpoints or apply them locally
+  when signed out; FriendsMod keeps its own copy in the instance's
+  `config/friendsmod-skin.png` and `config/friendsmod-cape.png` (with model
+  sidecars and clear markers) so local changes persist across launches, and Mono
+  Launcher syncs its cached `skins/<account-id>.png` and `capes/<account-id>.png`
+  from the public endpoints when the game exits or the window regains focus. The launcher passes the account token in memory only so
+  FriendsMod can use the same account for friends, messages, `/host`, `/unhost`
+  and `/joinf`; its token is never saved to the mod's config file.
 - **Messages** are stored temporarily (text up to 4000 characters; voice notes
   up to 1.2 MB / 2 minutes) for up to 30 days. Unread counts and read receipts
   sync across devices. Legacy mod text messages are also queued in the mod's
@@ -278,8 +315,10 @@ documented in [`services/accounts-api/README.md`](services/accounts-api/README.m
 
 Both mods live under `monolauncherfriendmod/`, target Minecraft 1.21.1, Fabric
 Loader 0.16.5 and Java 21, and require Fabric API (bundled as
-`src-tauri/resources/fabric-api.jar`). Neither mod has a GUI; FriendsMod exposes
-its API to the launcher's UI and in-game commands.
+`src-tauri/resources/fabric-api.jar`). FriendsMod provides the in-game Mono UI
+(menu + first-run appearance setup + optional corner HUD) and exposes its API to
+the launcher's UI and in-game commands; MonoOptimise stays a small launch-time
+settings mod.
 
 The launcher passes the bundled jars with `-Dfabric.addMods=<jar><sep><jar>...`
 and supplies FriendsMod with `-Dfriendsmod.backend`,
@@ -296,8 +335,10 @@ a launch-time Fabric layer without changing their files on disk; Forge, NeoForge
 and other Minecraft versions launch without the bundled mods and print an
 explanation to the game log.
 
-In game, FriendsMod adds `/acc`, `/friend`, `/dm`, `/host`, `/unhost` and
-`/joinf` commands; MonoOptimise adds `/mono boost` and `/mono restore`.
+In game, FriendsMod adds `/acc`, `/friend`, `/dm`, `/host`, `/unhost`, `/joinf`,
+`/mono ui` and `/mono intro` commands plus the Right Shift menu keybind (rebindable
+under Controls → Mono) and optional corner HUD; MonoOptimise adds `/mono boost` and
+`/mono restore` (also in the menu's Boost tab).
 
 ## Project layout
 
@@ -333,8 +374,11 @@ LICENSE               Creative Commons Attribution 4.0 International
 
 - **The bundled mods support Minecraft 1.21.1 only** on Vanilla, Fabric and
   Quilt. Other versions and Forge/NeoForge launch normally without Mono's
-  in-game features; the launcher writes an explanation to the game log. Matching
-  FriendsMod/MonoOptimise builds would be needed to extend support.
+  in-game features; the launcher writes an explanation to the game log. Friend
+  lists, requests, presence, text chat and voice notes still work from the
+  launcher on every version, but in-game world hosting/joining requires
+  FriendsMod on Minecraft 1.21.1 Vanilla, Fabric or Quilt. Matching
+  FriendsMod/MonoOptimise builds would be needed to extend in-game support.
 - **Optimized modpack targets Fabric 1.21.1 and needs internet.** The curated
   mod list is resolved from Modrinth's API when you create the pack; if Modrinth
   is unreachable the dialog reports the error and leaves no partial instance

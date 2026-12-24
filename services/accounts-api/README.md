@@ -24,7 +24,8 @@ The complete route list and request/response shapes are documented at the top of
 plus launcher extensions:
 
 - `GET /config`, `POST /auth/google/exchange`, `POST /logout`, `GET /me`,
-  `POST /me/minecraft`, `POST/DELETE /me/skin` — Google-only accounts. The
+  `POST /me/minecraft`, `POST/DELETE /me/skin`, `POST/DELETE /me/cape` —
+  Google-only accounts. The
   Worker exchanges the launcher's loopback OAuth code with Google, verifies the
   ID token (`aud`,
   issuer, verified email, `sub`), and matches or creates one account per Google
@@ -37,15 +38,16 @@ plus launcher extensions:
   password or password hash is stored; only SHA-256 hashes of session tokens are
   stored in D1 and sessions last 30 days. `POST /me/skin {data, model}` stores a
   base64 64x64 PNG (up to 128 KB) and `classic`/`slim` model; `DELETE /me/skin`
-  clears it. The retired password routes (`POST /register`, `POST /login`,
+  clears it. `POST /me/cape {data}` stores a base64 64x32 PNG (up to 128 KB) and
+  `DELETE /me/cape` clears it. The retired password routes (`POST /register`, `POST /login`,
   `POST /password`) return `410 Gone`.
-- `GET /skins/:name` — public lookup by Mono username or Minecraft name
-  (optional `.png` suffix) returning `{ok, username, minecraftName, model,
-  updatedAt, data}` or `404`. Used by FriendsMod in game and by the launcher for
-  friend avatars; it requires no session.
+- `GET /skins/:name` and `GET /capes/:name` — public lookups by Mono username or
+  Minecraft name (optional `.png` suffix) returning the PNG data, model (skins
+  only) and update time, or `404`. Used by FriendsMod in game and by the launcher
+  for friend previews; they require no session.
 - `GET /friends`, `POST /friends/add|accept|remove` — synced friend lists and
-  requests, returned as canonical usernames with Minecraft names, skin metadata
-  and online/host state.
+  requests, returned as canonical usernames with Minecraft names, skin/cape
+  metadata and online/host state.
 - `POST /messages` — text (up to 4000 characters) and voice notes (base64 audio,
   up to 1.2 MB / 2 minutes) with non-destructive chat history; legacy
   `{to,text}` messages also queue for FriendsMod's in-game inbox.
@@ -74,8 +76,9 @@ password hash column and login-throttle table, clears existing sessions and
 removes old password-only accounts so their usernames can be linked to Google
 with the same UUID. `0005_minecraft_names.sql` adds separate Minecraft name
 columns/index and backfills existing accounts from their Mono username.
-`0006_skins.sql` adds `skin_png`, `skin_model` and `skin_updated_at`. Apply
-migrations before deploying the updated Worker.
+`0006_skins.sql` adds `skin_png`, `skin_model` and `skin_updated_at`;
+`0007_capes.sql` adds `cape_png` and `cape_updated_at`. Apply migrations before
+deploying the updated Worker.
 
 ### Google sign-in setup
 
@@ -122,10 +125,10 @@ node ../../monolauncherfriendmod/friendsmod/backend/test.mjs
 ## Data and privacy
 
 Mono takes no player data and does not collect gameplay telemetry. The backend
-stores only what is needed for accounts, custom skins, friends, messages,
-presence and the current host address. A saved skin PNG is served publicly from
-`GET /skins/:name` so other Mono players can render it in game; removing a skin
-deletes it. Hosted worlds connect directly between players; gameplay
+stores only what is needed for accounts, custom skins and capes, friends,
+messages, presence and the current host address. Saved skin and cape PNGs are
+served publicly from `GET /skins/:name` and `GET /capes/:name` so other Mono
+players can render them in game; removing them deletes them. Hosted worlds connect directly between players; gameplay
 traffic does not pass through the Worker. See the repository's
 [`PRIVACY.md`](../../PRIVACY.md) and [`website/privacy.html`](../../website/privacy.html)
 for the full policy.

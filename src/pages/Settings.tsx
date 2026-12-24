@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, type BoostResult, type Instance, type UpdateInfo, type UpdateProgress } from "../lib/api";
-import type { Accent, Ctx } from "../lib/ctx";
+import type { Accent, Ctx, CustomTheme, Theme, ThemeStyle } from "../lib/ctx";
+import { ACCENT_OPTIONS, THEME_PRESETS, blendHex, normalizeHex } from "../lib/theme";
 import { errorText, gb } from "../lib/format";
 import { LINKS } from "../lib/links";
 import { loaderName } from "../lib/palette";
@@ -12,12 +13,14 @@ import { EmptyState, Icon, PageHeader, Select, Toggle } from "../components/ui";
 
 const DISTANCE_OPTIONS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32];
 
-const ACCENTS: { id: Accent; label: string }[] = [
-  { id: "green", label: "Mono Green" },
-  { id: "aqua", label: "Aqua" },
-  { id: "violet", label: "Violet" },
-  { id: "amber", label: "Amber" },
+const THEME_STYLES: { id: ThemeStyle; label: string; detail: string }[] = [
+  { id: "mono", label: "Mono", detail: "Black glass · white accent" },
+  { id: "monoglass", label: "Mono Glass", detail: "Frosted navy glass · ice text" },
 ];
+
+function newThemeId() {
+  return `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
 
 export function Settings({ c }: { c: Ctx }) {
   const toast = useToast();
@@ -34,6 +37,13 @@ export function Settings({ c }: { c: Ctx }) {
   const [boostResult, setBoostResult] = useState<BoostResult | null>(null);
   const [foldersOpen, setFoldersOpen] = useState(false);
   const [folderBusy, setFolderBusy] = useState<string | null>(null);
+  const [themeEditorOpen, setThemeEditorOpen] = useState(false);
+  const [editingThemeId, setEditingThemeId] = useState<string | null>(null);
+  const [themeName, setThemeName] = useState("My theme");
+  const [themeBase, setThemeBase] = useState<Theme>("dark");
+  const [themeStyleDraft, setThemeStyleDraft] = useState<ThemeStyle>("mono");
+  const [themeAccent, setThemeAccent] = useState("#f2f2ef");
+  const [themeAccent2, setThemeAccent2] = useState("#9a9a97");
 
   useEffect(() => {
     let dead = false;
@@ -147,6 +157,42 @@ export function Settings({ c }: { c: Ctx }) {
     }
   };
 
+  const startCustomTheme = (theme?: CustomTheme) => {
+    setThemeEditorOpen(true);
+    if (theme) {
+      setEditingThemeId(theme.id);
+      setThemeName(theme.name);
+      setThemeBase(theme.base);
+      setThemeStyleDraft(theme.style);
+      setThemeAccent(theme.accent);
+      setThemeAccent2(theme.accent2);
+    } else {
+      setEditingThemeId(null);
+      setThemeName("My theme");
+      setThemeBase("dark");
+      setThemeStyleDraft("mono");
+      setThemeAccent("#f2f2ef");
+      setThemeAccent2("#9a9a97");
+    }
+  };
+
+  const saveCustomTheme = () => {
+    const accent = normalizeHex(themeAccent, "#f2f2ef");
+    const accent2 = normalizeHex(themeAccent2, blendHex(accent, "#000000", 0.35));
+    const theme: CustomTheme = {
+      id: editingThemeId ?? newThemeId(),
+      name: themeName.trim().slice(0, 28) || "Custom theme",
+      base: themeBase,
+      style: themeStyleDraft,
+      accent,
+      accent2,
+    };
+    c.applyCustomTheme(theme);
+    setEditingThemeId(theme.id);
+    setThemeName(theme.name);
+    toast(`Theme “${theme.name}” applied`, "success");
+  };
+
   const save = async () => {
     if (!draft) return;
     const name = draft.name.trim();
@@ -181,13 +227,70 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>Appearance</h2>
-              <p className="muted small-text">Theme and accent colors apply to the whole launcher.</p>
+              <p className="muted small-text">Mono’s black-and-white glass is the default. Pick a preset, tune the style and accent, or build your own theme.</p>
+            </div>
+          </div>
+
+          <div className="appearance-block">
+            <span className="muted tiny">Theme presets</span>
+            <div className="theme-presets" role="group" aria-label="Theme presets">
+              {THEME_PRESETS.map((preset) => {
+                const on = !c.activeCustomTheme && c.themePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={on ? "theme-preset on" : "theme-preset"}
+                    aria-pressed={on}
+                    onClick={() => c.applyThemePreset(preset.id)}
+                  >
+                    <span className="theme-preset-swatch" aria-hidden="true">
+                      <span style={{ background: preset.swatch[0] }} />
+                      <span style={{ background: preset.swatch[1] }} />
+                    </span>
+                    <span className="theme-preset-copy">
+                      <strong>{preset.name}</strong>
+                      <span>{preset.detail}</span>
+                    </span>
+                    {on && <Icon name="check" size={14} className="theme-check" />}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="theme-options">
             <ThemeCard mode="dark" current={c.theme} onPick={c.setTheme} />
             <ThemeCard mode="light" current={c.theme} onPick={c.setTheme} />
+          </div>
+
+          <div className="appearance-block">
+            <span className="muted tiny">Interface style</span>
+            <div className="theme-style-options" role="group" aria-label="Interface style">
+              {THEME_STYLES.map((style) => {
+                const on = c.themeStyle === style.id;
+                return (
+                  <button
+                    key={style.id}
+                    type="button"
+                    className={on ? "theme-style-card on" : "theme-style-card"}
+                    data-style={style.id}
+                    aria-pressed={on}
+                    onClick={() => c.setThemeStyle(style.id)}
+                  >
+                    <span className={`style-swatch ${style.id}`} aria-hidden="true">
+                      <span className="style-swatch-side" />
+                      <span className="style-swatch-main"><i /><i /><i /></span>
+                    </span>
+                    <span className="col style-copy">
+                      <strong>{style.label}</strong>
+                      <span className="muted tiny">{style.detail}</span>
+                    </span>
+                    {on && <Icon name="check" size={15} className="theme-check" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="setting-row">
@@ -203,13 +306,13 @@ export function Settings({ c }: { c: Ctx }) {
             <div className="accent-picker">
               <span className="muted tiny">Accent palette</span>
               <div className="accent-options" role="group" aria-label="Accent palette">
-                {ACCENTS.map((a) => (
+                {ACCENT_OPTIONS.map((a) => (
                   <button
                     key={a.id}
                     type="button"
-                    className={c.accent === a.id ? "accent-chip on" : "accent-chip"}
+                    className={c.accent === a.id && !c.activeCustomTheme ? "accent-chip on" : "accent-chip"}
                     data-accent-choice={a.id}
-                    aria-pressed={c.accent === a.id}
+                    aria-pressed={c.accent === a.id && !c.activeCustomTheme}
                     onClick={() => c.setAccent(a.id)}
                   >
                     <span className="accent-swatch" />{a.label}
@@ -218,13 +321,111 @@ export function Settings({ c }: { c: Ctx }) {
               </div>
             </div>
           )}
+
+          <div className="appearance-block">
+            <div className="custom-theme-head">
+              <span className="muted tiny">Custom themes</span>
+              <button type="button" className="soft small with-icon" onClick={() => startCustomTheme()}>
+                <Icon name="plus" size={13} />Create theme
+              </button>
+            </div>
+
+            {c.customThemes.length > 0 && (
+              <div className="custom-theme-list">
+                {c.customThemes.map((theme) => {
+                  const on = c.activeCustomTheme?.id === theme.id;
+                  return (
+                    <span key={theme.id} className={on ? "custom-theme-pill on" : "custom-theme-pill"}>
+                      <span className="dot" style={{ background: theme.accent }} />
+                      <button type="button" className="custom-theme-apply" onClick={() => c.applyCustomTheme(theme)}>
+                        {theme.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startCustomTheme(theme)}
+                        aria-label={`Edit ${theme.name}`}
+                        title={`Edit ${theme.name}`}
+                      >
+                        <AnyIcon name="edit" size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          c.deleteCustomTheme(theme.id);
+                          if (editingThemeId === theme.id) setThemeEditorOpen(false);
+                        }}
+                        aria-label={`Delete ${theme.name}`}
+                        title={`Delete ${theme.name}`}
+                      >
+                        <Icon name="x" size={12} />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            {themeEditorOpen && (
+              <div className="custom-theme">
+                <div className="custom-theme-row">
+                  <label className="field">Theme name
+                    <input value={themeName} maxLength={28} onChange={(e) => setThemeName(e.target.value)}
+                      placeholder="Midnight Mirror" />
+                  </label>
+                  <label className="field">Base
+                    <Select value={themeBase} onChange={(e) => setThemeBase(e.target.value as Theme)}>
+                      <option value="dark">Dark</option>
+                      <option value="light">Light</option>
+                    </Select>
+                  </label>
+                  <label className="field">Style
+                    <Select value={themeStyleDraft} onChange={(e) => setThemeStyleDraft(e.target.value as ThemeStyle)}>
+                      <option value="mono">Mono</option>
+                      <option value="monoglass">Mono Glass</option>
+                    </Select>
+                  </label>
+                </div>
+                <div className="custom-theme-row">
+                  <label className="field">Accent color
+                    <span className="custom-theme-color">
+                      <input type="color" value={themeAccent} onChange={(e) => setThemeAccent(e.target.value)} />
+                      <input value={themeAccent} maxLength={7} spellCheck={false}
+                        onChange={(e) => setThemeAccent(e.target.value)}
+                        onBlur={() => setThemeAccent(normalizeHex(themeAccent, "#f2f2ef"))} />
+                      <code>{normalizeHex(themeAccent, "#f2f2ef")}</code>
+                    </span>
+                  </label>
+                  <label className="field">Gradient end
+                    <span className="custom-theme-color">
+                      <input type="color" value={normalizeHex(themeAccent2, blendHex(themeAccent, "#000000", 0.35))}
+                        onChange={(e) => setThemeAccent2(e.target.value)} />
+                      <input value={themeAccent2} maxLength={7} spellCheck={false}
+                        onChange={(e) => setThemeAccent2(e.target.value)}
+                        onBlur={() => setThemeAccent2(normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#f2f2ef"), "#000000", 0.35)))} />
+                      <code>{normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#f2f2ef"), "#000000", 0.35))}</code>
+                    </span>
+                  </label>
+                </div>
+                <div className="save-actions custom-theme-actions">
+                  <button type="button" className="solid with-icon" onClick={saveCustomTheme}>
+                    <Icon name="check" size={14} />{editingThemeId ? "Update & apply" : "Save & apply"}
+                  </button>
+                  <button type="button" className="ghost" onClick={() => setThemeEditorOpen(false)}>Close</button>
+                  {editingThemeId && (
+                    <button type="button" className="ghost" onClick={() => startCustomTheme()}>New theme</button>
+                  )}
+                </div>
+                <p className="muted tiny">Custom themes are saved in this browser profile only and apply instantly across the launcher.</p>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="panel about-panel">
           <div className="panel-head">
             <div>
               <h2>About</h2>
-              <p className="muted small-text">Small, monochrome, and built to keep instances separate.</p>
+              <p className="muted small-text">Monochrome glass, custom themes and isolated instances.</p>
             </div>
           </div>
           <div className="about-mark"><span>M</span><div><strong>MONO</strong><span>LAUNCHER</span></div></div>
@@ -447,8 +648,8 @@ export function Settings({ c }: { c: Ctx }) {
                   </strong>
                   <p className="muted small-text">
                     One click applies tuned G1GC JVM flags and the bundled MonoOptimise high-distance preset for
-                    Minecraft 1.21.1 on Vanilla, Fabric or Quilt. Existing mods stay untouched. For Sodium, Lithium
-                    and more, build an Optimized modpack from Instances.
+                    Minecraft 1.21.1 on Vanilla, Fabric or Quilt. Existing mods stay untouched. For a full FPS stack
+                    with Sodium, Lithium, C2ME, Entity Culling and more, build an Optimized modpack from Instances.
                   </p>
                 </div>
                 <button
@@ -463,8 +664,8 @@ export function Settings({ c }: { c: Ctx }) {
               </div>
               <div className="boost-highlights">
                 <div><AnyIcon name="bolt" size={15} /><span><strong>High-distance preset</strong><em>MonoOptimise keeps visuals sharp while trimming hidden-entity and particle work.</em></span></div>
-                <div><AnyIcon name="memory" size={15} /><span><strong>Tuned G1GC flags</strong><em>Shorter pauses and steadier frame times without changing your mods.</em></span></div>
-                <div><AnyIcon name="shield" size={15} /><span><strong>Zero downloads</strong><em>Bundled MonoOptimise applies instantly on supported 1.21.1 instances.</em></span></div>
+                <div><AnyIcon name="memory" size={15} /><span><strong>Tuned G1GC flags</strong><em>Shorter pauses, string deduplication and steadier frame times without changing your mods.</em></span></div>
+                <div><AnyIcon name="shield" size={15} /><span><strong>Zero downloads</strong><em>Bundled MonoOptimise applies instantly on supported 1.21.1 instances. For the full mod stack use the Optimized modpack.</em></span></div>
               </div>
               <div className="opt-presets" role="group" aria-label="Performance distance presets">
                 {[

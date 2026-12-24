@@ -1,6 +1,6 @@
 import type { Account, Friend } from "../lib/api";
-import { useAccountSkin, useFriendSkin } from "../lib/skins";
-import { PlayerAvatar } from "./PlayerAvatar";
+import { useAccountCape, useAccountSkin, useFriendCape, useFriendSkin } from "../lib/skins";
+import { PlayerAvatar, SkinPreview } from "./PlayerAvatar";
 
 /** Player head for a Mono Account, preferring the cached custom skin. */
 export function AccountAvatar({ account, size, placeholder = "steve" }: {
@@ -21,4 +21,53 @@ export function FriendAvatarView({ friend, skinData, size }: {
 }) {
   const fetched = useFriendSkin(skinData === undefined ? friend : null);
   return <PlayerAvatar size={size} skinData={skinData ?? fetched?.data ?? null} />;
+}
+
+/** Full 2D player doll for a Mono Account, including their cape when present. */
+export function AccountDoll({ account, model, view = "front", height = 220, className }: {
+  account?: Account | null;
+  model?: string;
+  view?: "front" | "back";
+  height?: number;
+  className?: string;
+}) {
+  const skin = useAccountSkin(account);
+  const cape = useAccountCape(account);
+  if (!skin) return <PlayerAvatar size="large" placeholder={account ? "steve" : "none"} />;
+  return (
+    <SkinPreview
+      data={skin.data}
+      model={model ?? skin.model ?? account?.skinModel ?? "classic"}
+      capeData={cape?.data ?? null}
+      view={view}
+      height={height}
+      className={className}
+    />
+  );
+}
+
+/** Full 2D player doll for a friend, including their public cape when present. */
+export function FriendDoll({ friend, skinData, capeData, view = "front", height = 220, className }: {
+  friend?: Friend | null;
+  skinData?: string | null;
+  capeData?: string | null;
+  view?: "front" | "back";
+  height?: number;
+  className?: string;
+}) {
+  const skin = useFriendSkin(skinData === undefined ? friend : null);
+  const cape = useFriendCape(capeData === undefined ? friend : null);
+  const data = skinData ?? skin?.data ?? null;
+  const capeValue = capeData ?? cape?.data ?? null;
+  if (!data) return <PlayerAvatar size="large" />;
+  return (
+    <SkinPreview
+      data={data}
+      model={friend?.skinModel ?? skin?.model ?? "classic"}
+      capeData={capeValue}
+      view={view}
+      height={height}
+      className={className}
+    />
+  );
 }

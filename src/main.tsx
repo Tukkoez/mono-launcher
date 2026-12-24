@@ -2,17 +2,27 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ToastProvider } from "./components/Toasts";
+import { parseAccent, parseThemeStyle } from "./lib/ctx";
+import {
+  CUSTOM_THEME_ACTIVE_KEY,
+  CUSTOM_THEME_KEY,
+  applyThemeState,
+  parseCustomThemes,
+} from "./lib/theme";
 import "./styles.css";
 import "./extras.css";
+import "./theme.css";
 
-const storedTheme = localStorage.getItem("theme");
-if (storedTheme === "dark" || storedTheme === "light") {
-  document.documentElement.dataset.theme = storedTheme;
-}
-document.documentElement.dataset.accents = localStorage.getItem("accents") === "off" ? "off" : "on";
-const storedAccent = localStorage.getItem("accent");
-document.documentElement.dataset.accent =
-  storedAccent === "aqua" || storedAccent === "violet" || storedAccent === "amber" ? storedAccent : "green";
+const customs = parseCustomThemes(localStorage.getItem(CUSTOM_THEME_KEY));
+const activeCustomId = localStorage.getItem(CUSTOM_THEME_ACTIVE_KEY);
+const activeCustom = customs.find((theme) => theme.id === activeCustomId) ?? null;
+applyThemeState(document.documentElement, {
+  theme: activeCustom?.base ?? (localStorage.getItem("theme") === "light" ? "light" : "dark"),
+  themeStyle: activeCustom?.style ?? parseThemeStyle(localStorage.getItem("themeStyle")),
+  accents: localStorage.getItem("accents") !== "off",
+  accent: parseAccent(localStorage.getItem("accent")),
+  custom: activeCustom,
+});
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

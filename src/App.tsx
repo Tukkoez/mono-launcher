@@ -1,23 +1,37 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AccountStore, type FriendsView, type Instance, type LauncherSettings, type UpdateInfo } from "./lib/api";
-import type { Accent, Ctx, Tab, Theme } from "./lib/ctx";
+import { TAB_IDS, parseAccent, parseThemeStyle, type Accent, type Ctx, type CustomTheme, type Tab, type Theme, type ThemeStyle } from "./lib/ctx";
+import {
+  CUSTOM_THEME_ACTIVE_KEY,
+  CUSTOM_THEME_KEY,
+  SHORTCUTS_KEY,
+  applyThemeState,
+  matchingPreset,
+  parseCustomThemes,
+  parseShortcuts,
+  themePreset,
+} from "./lib/theme";
 import { errorText } from "./lib/format";
 import { useGame } from "./lib/game";
 import { markInstanceUsed } from "./lib/recent";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { IntroModal } from "./components/IntroModal";
-import { AccountAvatar } from "./components/SkinnedAvatar";
+import { AccountAvatar, FriendAvatarView } from "./components/SkinnedAvatar";
+import { CommandPalette } from "./components/CommandPalette";
+import { Modal } from "./components/Modal";
+import { SplashScreen } from "./components/SplashScreen";
 import { TitleBar } from "./components/TitleBar";
 import { ResizeHandles } from "./components/ResizeHandles";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AnyIcon, type ExtraIconName } from "./components/icons-extra";
 import { useToast } from "./components/Toasts";
-import type { IconName } from "./components/ui";
+import { Icon, type IconName } from "./components/ui";
 
 // Each page is a separate chunk.
 const Home = lazy(() => import("./pages/Home").then((m) => ({ default: m.Home })));
 const Instances = lazy(() => import("./pages/Instances").then((m) => ({ default: m.Instances })));
 const Friends = lazy(() => import("./pages/Friends").then((m) => ({ default: m.Friends })));
+const Skin = lazy(() => import("./pages/Skin").then((m) => ({ default: m.Skin })));
 const Accounts = lazy(() => import("./pages/Accounts").then((m) => ({ default: m.Accounts })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 
@@ -25,11 +39,35 @@ const TABS: { name: Tab; icon: IconName | ExtraIconName }[] = [
   { name: "Home", icon: "home" },
   { name: "Instances", icon: "box" },
   { name: "Friends", icon: "users" },
+  { name: "Skin", icon: "shirt" },
   { name: "Accounts", icon: "user" },
   { name: "Settings", icon: "sliders" },
 ];
 
+const TAB_BY_NAME = new Map(TABS.map((t) => [t.name, t]));
+
 const FRIEND_POLL_MS = 25_000;
+
+function readInitialTheme() {
+  const customs = parseCustomThemes(localStorage.getItem(CUSTOM_THEME_KEY));
+  const activeId = localStorage.getItem(CUSTOM_THEME_ACTIVE_KEY);
+  const custom = customs.find((theme) => theme.id === activeId) ?? null;
+  const storedTheme: Theme = localStorage.getItem("theme") === "light" ? "light" : "dark";
+  const style = parseThemeStyle(localStorage.getItem("themeStyle"));
+  const accent = parseAccent(localStorage.getItem("accent"));
+  const accounts = localStorage.getItem("accents") !== "off";
+  // Migrate old style names and the old default blue accent on disk.
+  localStorage.setItem("themeStyle", style);
+  localStorage.setItem("accent", accent);
+  return {
+    customs,
+    custom,
+    theme: custom?.base ?? storedTheme,
+    themeStyle: custom?.style ?? style,
+    accents: accounts,
+    accent,
+  };
+}
 
 export default function App() {
   const toast = useToast();
@@ -43,18 +81,25 @@ export default function App() {
   const [updateNotice, setUpdateNotice] = useState<UpdateInfo | null>(null);
   const [settings, setSettings] = useState<LauncherSettings | null>(null);
   const [introOpen, setIntroOpen] = useState(false);
-  const [theme, setThemeState] = useState<Theme>((localStorage.getItem("theme") as Theme) ?? "dark");
-  const [accents, setAccentsState] = useState(localStorage.getItem("accents") !== "off");
-  const [accent, setAccentState] = useState<Accent>(() => {
-    const saved = localStorage.getItem("accent");
-    return saved === "aqua" || saved === "violet" || saved === "amber" ? saved : "green";
-  });
+  const [boot] = useState(readInitialTheme);
+  const [theme, setThemeState] = useState<Theme>(boot.theme);
+  const [themeStyle, setThemeStyleState] = useState<ThemeStyle>(boot.themeStyle);
+  const [accents, setAccentsState] = useState(boot.accents);
+  const [accent, setAccentState] = useState<Accent>(boot.accent);
+  const [customThemes, setCustomThemes] = useState<CustomTheme[]>(boot.customs);
+  const [customThemeId, setCustomThemeId] = useState<string | null>(boot.custom?.id ?? null);
+  const [shortcuts, setShortcutsState] = useState<Tab[]>(() => parseShortcuts(localStorage.getItem(SHORTCUTS_KEY)));
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [launchOpen, setLaunchOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [optimizedOpen, setOptimizedOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const game = useGame(useCallback((m: string) => toast(m, "error"), [toast]));
+  const gameRunning = Object.values(game.running).some(Boolean);
+  const gameWasRunning = useRef(false);
 
   const refresh = useCallback(async () => {
     setInstances(await api.listInstances());
@@ -68,26 +113,47 @@ export default function App() {
     }
   }, []);
 
+  const syncActiveSkin = useCallback(async () => {
+    try {
+      setAccounts(await api.syncActiveSkin());
+    } catch {
+      /* Skin sync is best-effort; the cached skin stays until the next launch. */
+    }
+  }, []);
+
+  // The in-game Mono home screen can upload, replace or remove the player's
+  // skin. Sync that back into the launcher cache once the game exits.
+  useEffect(() => {
+    const justExited = gameWasRunning.current && !gameRunning;
+    gameWasRunning.current = gameRunning;
+    if (justExited) void syncActiveSkin();
+  }, [gameRunning, syncActiveSkin]);
+
   useEffect(() => {
     let cancelled = false;
+    const started = performance.now();
     (async () => {
       try {
-        const [list, store, loadedSettings] = await Promise.all([
-          api.listInstances(),
-          api.listAccounts(),
-          api.getSettings().catch(() => null),
-        ]);
+        // One combined IPC call avoids serialising three startup round-trips
+        // before the boot menu can hand off to the launcher.
+        const data = await api.bootstrap();
         if (cancelled) return;
-        setInstances(list);
-        setAccounts(store);
-        if (loadedSettings) {
-          setSettings(loadedSettings);
-          if (!loadedSettings.welcomeSeen) setIntroOpen(true);
-        }
+        setInstances(data.instances);
+        setAccounts(data.accounts);
+        setSettings(data.settings);
+        if (!data.settings.welcomeSeen) setIntroOpen(true);
       } catch (e) {
-        if (!cancelled) toast(errorText(e), "error");
+        if (!cancelled) {
+          setLoadFailed(true);
+          toast(errorText(e), "error");
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          // Keep the boot splash on screen just long enough to avoid a flash
+          // while still revealing the app as fast as possible.
+          const wait = Math.max(0, 240 - (performance.now() - started));
+          window.setTimeout(() => { if (!cancelled) setLoading(false); }, wait);
+        }
       }
     })();
     return () => { cancelled = true; };
@@ -95,11 +161,18 @@ export default function App() {
 
   // Returning from the browser (or any other app) must reflect the account
   // state the backend exchange actually saved, even if the sign-in promise
-  // resolved or failed while Mono was unfocused.
+  // resolved or failed while Mono was unfocused. While a game is running, also
+  // pick up any skin changed from the in-game Mono menu.
   useEffect(() => {
-    const onFocus = () => { void refreshAccounts(); };
+    const onFocus = () => {
+      void refreshAccounts();
+      if (gameWasRunning.current || gameRunning) void syncActiveSkin();
+    };
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refreshAccounts();
+      if (document.visibilityState === "visible") {
+        void refreshAccounts();
+        if (gameWasRunning.current || gameRunning) void syncActiveSkin();
+      }
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
@@ -107,11 +180,39 @@ export default function App() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refreshAccounts]);
+  }, [refreshAccounts, syncActiveSkin, gameRunning]);
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  useEffect(() => { document.documentElement.dataset.accents = accents ? "on" : "off"; }, [accents]);
-  useEffect(() => { document.documentElement.dataset.accent = accent; }, [accent]);
+  const activeCustomTheme = useMemo(
+    () => customThemes.find((t) => t.id === customThemeId) ?? null,
+    [customThemes, customThemeId],
+  );
+  useEffect(() => {
+    applyThemeState(document.documentElement, {
+      theme,
+      themeStyle,
+      accents,
+      accent,
+      custom: activeCustomTheme,
+    });
+  }, [theme, themeStyle, accents, accent, activeCustomTheme]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((open) => !open);
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
+        const target = shortcuts[Number(e.key) - 1];
+        if (target) {
+          e.preventDefault();
+          setTab(target);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shortcuts]);
 
   useEffect(() => {
     if (!instances.length) {
@@ -135,9 +236,90 @@ export default function App() {
     markInstanceUsed(id);
     setActiveIdState(id);
   };
-  const setTheme = (t: Theme) => { localStorage.setItem("theme", t); setThemeState(t); };
-  const setAccents = (on: boolean) => { localStorage.setItem("accents", on ? "on" : "off"); setAccentsState(on); };
-  const setAccent = (a: Accent) => { localStorage.setItem("accent", a); setAccentState(a); };
+  const clearCustomTheme = () => {
+    localStorage.removeItem(CUSTOM_THEME_ACTIVE_KEY);
+    setCustomThemeId(null);
+  };
+  const setTheme = (t: Theme) => {
+    clearCustomTheme();
+    localStorage.setItem("theme", t);
+    setThemeState(t);
+  };
+  const setThemeStyle = (style: ThemeStyle) => {
+    clearCustomTheme();
+    localStorage.setItem("themeStyle", style);
+    setThemeStyleState(style);
+  };
+  const setAccents = (on: boolean) => {
+    clearCustomTheme();
+    localStorage.setItem("accents", on ? "on" : "off");
+    setAccentsState(on);
+  };
+  const setAccent = (a: Accent) => {
+    clearCustomTheme();
+    localStorage.setItem("accent", a);
+    setAccentState(a);
+  };
+  const applyThemePreset = (id: string) => {
+    const preset = themePreset(id);
+    if (!preset) return;
+    clearCustomTheme();
+    localStorage.setItem("theme", preset.base);
+    localStorage.setItem("themeStyle", preset.style);
+    localStorage.setItem("accent", preset.accent);
+    localStorage.setItem("accents", "on");
+    setThemeState(preset.base);
+    setThemeStyleState(preset.style);
+    setAccentState(preset.accent);
+    setAccentsState(true);
+  };
+  const applyCustomTheme = (t: CustomTheme) => {
+    setCustomThemes((list) => {
+      const next = list.some((item) => item.id === t.id)
+        ? list.map((item) => (item.id === t.id ? t : item))
+        : [...list, t];
+      localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(next));
+      return next;
+    });
+    localStorage.setItem(CUSTOM_THEME_ACTIVE_KEY, t.id);
+    localStorage.setItem("theme", t.base);
+    localStorage.setItem("themeStyle", t.style);
+    localStorage.setItem("accents", "on");
+    setThemeState(t.base);
+    setThemeStyleState(t.style);
+    setAccentsState(true);
+    setCustomThemeId(t.id);
+  };
+  const saveCustomTheme = (t: CustomTheme) => {
+    setCustomThemes((list) => {
+      const next = list.some((item) => item.id === t.id)
+        ? list.map((item) => (item.id === t.id ? t : item))
+        : [...list, t];
+      localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+  const deleteCustomTheme = (id: string) => {
+    setCustomThemes((list) => {
+      const next = list.filter((item) => item.id !== id);
+      localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(next));
+      return next;
+    });
+    if (customThemeId === id) {
+      clearCustomTheme();
+      setThemeStyleState("mono");
+      setAccentState("mono");
+      setAccentsState(true);
+      localStorage.setItem("themeStyle", "mono");
+      localStorage.setItem("accent", "mono");
+      localStorage.setItem("accents", "on");
+    }
+  };
+  const setShortcuts = (tabs: Tab[]) => {
+    const next = tabs.filter((name, index) => tabs.indexOf(name) === index);
+    localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(next));
+    setShortcutsState(next);
+  };
 
   const openLaunch = (instanceId?: string) => {
     if (instanceId) setActiveId(instanceId);
@@ -152,6 +334,7 @@ export default function App() {
 
   const active = instances.find((i) => i.id === activeId) ?? instances[0];
   const player = accounts.accounts.find((a) => a.id === accounts.active);
+  const onlineFriends = (friends?.friends ?? []).filter((f) => f.online);
   const activeRunning = Boolean(active && game.running[active.id]);
   const signedInId = player?.signedIn ? player.id : null;
 
@@ -243,7 +426,10 @@ export default function App() {
     friends, setFriends, refreshFriends, unread, refreshUnread,
     pendingJoinFriend, setPendingJoinFriend,
     openIntro,
-    theme, setTheme, accents, setAccents, accent, setAccent,
+    theme, setTheme, themeStyle, setThemeStyle, accents, setAccents, accent, setAccent,
+    themePreset: activeCustomTheme ? null : matchingPreset(theme, themeStyle, accent, accents),
+    applyThemePreset, customThemes, activeCustomTheme, applyCustomTheme, saveCustomTheme, deleteCustomTheme,
+    shortcuts, setShortcuts,
     openLaunch,
     createOpen, setCreateOpen, openCreateInstance,
     optimizedOpen, setOptimizedOpen,
@@ -252,11 +438,13 @@ export default function App() {
     game,
   }), [
     instances, active, refresh, accounts, refreshAccounts, friends, refreshFriends, unread, refreshUnread,
-    pendingJoinFriend, openIntro, theme, accents, accent, loading, createOpen, optimizedOpen, game,
+    pendingJoinFriend, openIntro, theme, themeStyle, accents, accent, activeCustomTheme, customThemes,
+    shortcuts, loading, createOpen, optimizedOpen, game,
   ]);
 
   return (
     <div className="window">
+      <SplashScreen visible={loading} error={loadFailed} />
       <TitleBar theme={theme} tab={tab} onToggleTheme={() => setTheme(theme === "dark" ? "light" : "dark")} />
       <div className="app">
         <aside className="sidebar">
@@ -264,6 +452,12 @@ export default function App() {
             <span className="brand-mark">M<span className="brand-dot" /></span>
             <span className="brand-text"><strong>MONO</strong><span>LAUNCHER</span></span>
           </div>
+
+          <button type="button" className="side-search" onClick={() => setSearchOpen(true)}>
+            <AnyIcon name="search" size={14} />
+            <span>Search launcher…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
 
           <nav className="nav-list" aria-label="Main navigation">
             {TABS.map((t) => {
@@ -284,7 +478,107 @@ export default function App() {
             })}
           </nav>
 
+          <div className="side-shortcuts">
+            <div className="side-shortcuts-head">
+              <span>SHORTCUTS</span>
+              <button
+                type="button"
+                className="side-shortcuts-add"
+                onClick={() => setShortcutsOpen(true)}
+                aria-label="Add a tab shortcut"
+                title="Add a tab shortcut"
+              >
+                <AnyIcon name="plus" size={12} />
+              </button>
+            </div>
+            {shortcuts.length > 0 ? (
+              <div className="side-shortcuts-list">
+                {shortcuts.map((name, index) => {
+                  const meta = TAB_BY_NAME.get(name);
+                  if (!meta) return null;
+                  const on = name === tab;
+                  return (
+                    <div key={name} className={on ? "side-shortcut on" : "side-shortcut"}>
+                      <button
+                        type="button"
+                        className="side-shortcut-open"
+                        onClick={() => setTab(name)}
+                        aria-current={on ? "page" : undefined}
+                        title={`${name} · Alt+${index + 1}`}
+                      >
+                        <AnyIcon name={meta.icon} size={14} />
+                        <span className="tab-label">{name}</span>
+                        <kbd>Alt {index + 1}</kbd>
+                      </button>
+                      <button
+                        type="button"
+                        className="side-shortcut-remove"
+                        onClick={() => setShortcuts(shortcuts.filter((t) => t !== name))}
+                        aria-label={`Remove ${name} shortcut`}
+                        title={`Remove ${name} shortcut`}
+                      >
+                        <Icon name="x" size={12} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <button type="button" className="side-shortcuts-empty" onClick={() => setShortcutsOpen(true)}>
+                <AnyIcon name="key" size={13} />
+                <span>Add a tab shortcut</span>
+              </button>
+            )}
+          </div>
+
+          <div className="side-social">
+            <div className="side-social-head">
+              <span>SOCIAL</span>
+              {player && friends && <span className="side-social-count">{onlineFriends.length} online</span>}
+            </div>
+            {player ? (
+              onlineFriends.length > 0 ? (
+                <div className="side-social-list">
+                  {onlineFriends.slice(0, 3).map((f) => (
+                    <button
+                      key={f.name}
+                      type="button"
+                      className="side-friend"
+                      onClick={() => setTab("Friends")}
+                      title={`${f.name} · online${f.hosting ? " · hosting a world" : ""}`}
+                    >
+                      <FriendAvatarView friend={f} size="small" />
+                      <span className="col side-friend-copy">
+                        <strong>{f.name}</strong>
+                        <span>{f.hosting ? "Hosting a world" : "Online"}</span>
+                      </span>
+                      <span className="presence-dot on" />
+                    </button>
+                  ))}
+                  {onlineFriends.length > 3 && (
+                    <span className="side-social-more">+{onlineFriends.length - 3} more online</span>
+                  )}
+                </div>
+              ) : (
+                <button type="button" className="side-social-empty" onClick={() => setTab("Friends")}>
+                  <span className="presence-dot" />
+                  <span>{friends ? "No friends online" : "Loading friends…"}</span>
+                </button>
+              )
+            ) : (
+              <button type="button" className="side-social-empty" onClick={() => setTab("Accounts")}>
+                <AnyIcon name="users" size={13} />
+                <span>Sign in to see friends</span>
+              </button>
+            )}
+          </div>
+
           <div className="grow" />
+
+          <div className="side-account-note">
+            <AnyIcon name="shield" size={12} />
+            <span>Tokens stay in memory</span>
+          </div>
 
           <div className="side-profile">
             <div className="profile-row" title={player ? `Mono Account ${player.name} · Minecraft player ${player.minecraftName}` : undefined}>
@@ -314,6 +608,7 @@ export default function App() {
                 {tab === "Home" && <Home c={ctx} />}
                 {tab === "Instances" && <Instances c={ctx} />}
                 {tab === "Friends" && <Friends c={ctx} />}
+                {tab === "Skin" && <Skin c={ctx} />}
                 {tab === "Accounts" && <Accounts c={ctx} />}
                 {tab === "Settings" && <Settings c={ctx} />}
               </Suspense>
@@ -324,6 +619,48 @@ export default function App() {
         <LaunchDialog c={ctx} open={launchOpen} onClose={() => setLaunchOpen(false)} />
       </div>
       <IntroModal open={introOpen} onClose={closeIntro} c={ctx} />
+      <CommandPalette
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        navigate={setTab}
+        instances={instances}
+        activeId={active?.id}
+        onSelectInstance={setActiveId}
+        onLaunch={openLaunch}
+        friends={friends}
+      />
+      <Modal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        title="Tab shortcuts"
+        sub="Pin tabs to the sidebar. Alt + 1…9 jumps straight to them from anywhere in Mono."
+        size="sm"
+        footer={<button className="solid" onClick={() => setShortcutsOpen(false)}>Done</button>}
+      >
+        <div className="shortcut-picker">
+          {TAB_IDS.map((name) => {
+            const meta = TAB_BY_NAME.get(name);
+            const added = shortcuts.includes(name);
+            const index = shortcuts.indexOf(name);
+            return (
+              <button
+                key={name}
+                type="button"
+                className={added ? "shortcut-option on" : "shortcut-option"}
+                aria-pressed={added}
+                onClick={() => setShortcuts(added ? shortcuts.filter((t) => t !== name) : [...shortcuts, name])}
+              >
+                <span className="shortcut-option-icon">{meta && <AnyIcon name={meta.icon} size={16} />}</span>
+                <span className="col">
+                  <strong>{name}</strong>
+                  <span className="muted tiny">{added ? `Pinned · Alt+${index + 1}` : "Click to pin to the sidebar"}</span>
+                </span>
+                {added ? <Icon name="check" size={15} className="theme-check" /> : <AnyIcon name="plus" size={14} />}
+              </button>
+            );
+          })}
+        </div>
+      </Modal>
       <ResizeHandles />
     </div>
   );

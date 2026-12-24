@@ -750,7 +750,7 @@ export function Friends({ c }: { c: Ctx }) {
   if (!signedIn) {
     return (
       <section>
-        <PageHeader kicker="Friends" title="Play together" sub="Sync friends, messages and hosted worlds through your Mono Account." />
+        <PageHeader kicker="Friends" title="Play together" sub="Friends, chat, voice notes and presence work on every Minecraft version. In-game world hosting uses FriendsMod on 1.21.1." />
         <EmptyState
           icon="user"
           title="Sign in to Mono Accounts to use Friends"
@@ -760,7 +760,7 @@ export function Friends({ c }: { c: Ctx }) {
             </button>
           }
         >
-          Friend lists, online status, text and voice messaging and world hosting live on the hosted FriendsMod account service and sync across every PC you sign in on. Continue with Google in Accounts or when launching.
+          Friend lists, online status, text and voice messaging work on every Minecraft version and sync across every PC you sign in on. Chat and voice notes stay available in Mono even when you play an older or modded version. Continue with Google in Accounts or when launching.
         </EmptyState>
       </section>
     );
@@ -778,7 +778,7 @@ export function Friends({ c }: { c: Ctx }) {
       <PageHeader
         kicker="Friends"
         title="Play together"
-        sub={`Signed in as ${player?.name}. Chat, voice notes and worlds sync across your PCs.`}
+        sub={`Signed in as ${player?.name}. Friends, chat and voice notes work on any version; in-game worlds use FriendsMod 1.21.1.`}
         actions={
           <button
             className="soft with-icon"
@@ -802,7 +802,7 @@ export function Friends({ c }: { c: Ctx }) {
             <div>
               <h2>Host &amp; join worlds</h2>
               <p className="muted small-text">
-                Open a loaded singleplayer world to friends, or join theirs by username — no extra mods needed.
+                Friends, requests, presence, text and voice notes work on any Minecraft version. Opening or joining a loaded world in-game uses the bundled FriendsMod on Minecraft 1.21.1 Vanilla, Fabric or Quilt.
               </p>
             </div>
             <span className="tag host-tag"><AnyIcon name="globe" size={12} />Your PC hosts</span>
@@ -907,9 +907,11 @@ export function Friends({ c }: { c: Ctx }) {
               </div>
             </label>
             <p className="muted tiny">
-              {activeRunning
-                ? "Mono asks FriendsMod inside Minecraft to connect to that friend's host address."
-                : "Mono opens the launch dialog and joins automatically once Minecraft starts and FriendsMod has signed in."}
+              {!modSupported
+                ? `World joining needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt. ${active ? `${active.name} is Minecraft ${active.mcVersion} (${active.loader})` : "Select a supported instance"} — friend chat, voice notes and requests still work normally on every version.`
+                : activeRunning
+                  ? "Mono asks FriendsMod inside Minecraft to connect to that friend's host address."
+                  : "Mono opens the launch dialog and joins automatically once Minecraft starts and FriendsMod has signed in."}
             </p>
           </div>
         </div>

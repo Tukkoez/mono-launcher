@@ -3,6 +3,7 @@ package dev.friendsmod;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.friendsmod.ui.UiState;
 import net.minecraft.client.MinecraftClient;
 
 import java.util.ArrayList;
@@ -19,7 +20,7 @@ import java.util.concurrent.TimeUnit;
  * Listeners are always invoked on the Minecraft client thread.
  */
 public final class Social {
-    public record Friend(String name, boolean online, String host) { }
+    public record Friend(String name, String minecraftName, boolean online, String host) { }
     public record Message(long id, String from, String text, long timestamp) { }
     public record FriendsState(List<Friend> friends, List<String> incoming, List<String> outgoing) { }
 
@@ -68,7 +69,7 @@ public final class Social {
         JsonObject b = new JsonObject();
         b.addProperty("to", to);
         b.addProperty("text", text);
-        return Api.call("POST", "/messages", b).thenAccept(o -> { });
+        return Api.call("POST", "/messages", b).thenAccept(o -> UiState.outgoing(to, text));
     }
 
     // ---------- hosting presence ----------
@@ -105,6 +106,11 @@ public final class Social {
         pool.scheduleWithFixedDelay(Social::tick, 0, 3, TimeUnit.SECONDS);
     }
 
+    /** Asks the poller to refresh now instead of waiting for the next 3-second tick. */
+    public static void refreshNow() {
+        if (pool != null && loggedIn()) pool.execute(Social::tick);
+    }
+
     private static void tick() {
         if (!loggedIn()) return;
         try {
@@ -119,7 +125,10 @@ public final class Social {
             List<Friend> friends = new ArrayList<>();
             for (JsonElement e : f.getAsJsonArray("friends")) {
                 JsonObject o = e.getAsJsonObject();
-                friends.add(new Friend(o.get("name").getAsString(), o.get("online").getAsBoolean(),
+                String name = o.get("name").getAsString();
+                String mcName = o.has("minecraftName") && !o.get("minecraftName").isJsonNull()
+                        ? o.get("minecraftName").getAsString() : name;
+                friends.add(new Friend(name, mcName, o.get("online").getAsBoolean(),
                         o.get("host").isJsonNull() ? null : o.get("host").getAsString()));
             }
             FriendsState fresh = new FriendsState(friends, strings(f.getAsJsonArray("incoming")), strings(f.getAsJsonArray("outgoing")));
@@ -127,6 +136,7 @@ public final class Social {
             state = fresh;
 
             MinecraftClient.getInstance().execute(() -> {
+                for (Message m : out) UiState.incoming(m.from(), m.text(), m.timestamp());
                 for (Listener l : LISTENERS) {
                     for (Message m : out) l.onMessage(m);
                     l.onFriends(fresh);

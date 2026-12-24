@@ -12,6 +12,7 @@ services/accounts-api/.dev.vars
 services/accounts-api/node_modules
 monolauncherfriendmod/*/build
 monolauncherfriendmod/*/.gradle
+monolauncherfriendmod/friendsmod/run/
 monolauncherfriendmod/friendsmod/backend/data.json
 screenshots/
 Screenshot.png

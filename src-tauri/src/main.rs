@@ -23,6 +23,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                // The window starts hidden to avoid a black/white flash. Reveal
+                // it as soon as the boot loader page has finished parsing.
+                let _ = webview.window().show();
+            }
+        })
         .manage(accounts::Sessions::default())
         .manage(accounts::SignInFlow::default())
         .manage(updates::Updating::default())
@@ -30,6 +37,16 @@ fn main() {
         .manage(world::ModControl::default())
         .setup(|app| {
             accounts::migrate_legacy_profiles(app.handle());
+            // Fallback reveal: if the dev server is unreachable or a page load
+            // event never arrives, still show the window instead of leaving an
+            // invisible process running.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1600));
+                if let Some(window) = tauri::Manager::get_webview_window(&handle, "main") {
+                    let _ = window.show();
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -43,6 +60,7 @@ fn main() {
             updates::check_update,
             updates::install_update,
             updates::restart_app,
+            accounts::bootstrap,
             accounts::list_accounts,
             accounts::logout_account,
             accounts::remove_account,
@@ -53,6 +71,11 @@ fn main() {
             accounts::get_public_skin,
             accounts::set_account_skin,
             accounts::remove_account_skin,
+            accounts::get_account_cape,
+            accounts::get_public_cape,
+            accounts::set_account_cape,
+            accounts::remove_account_cape,
+            accounts::sync_active_skin,
             instances::open_instance_folder,
             friends::list_friends,
             friends::request_friend,

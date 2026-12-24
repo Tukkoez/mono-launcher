@@ -286,6 +286,7 @@ try {
     host: null,
     skinModel: "classic",
     skinUpdatedAt: 0,
+    capeUpdatedAt: 0,
   }]);
 
   // Host publishing + online presence.
@@ -442,6 +443,58 @@ try {
   friends = await call(base, "GET", "/friends", aliceLatest.token);
   assert.equal(friends.data.friends[0].skinModel, "classic");
   assert.equal(friends.data.friends[0].skinUpdatedAt, 0);
+
+  // Custom capes are 64x32 PNGs up to 128 KB, public by Minecraft/Mono name.
+  r = await call(base, "POST", "/me/cape", null, { data: skinPng(64, 32) });
+  assert.equal(r.status, 401);
+  for (const bad of [
+    {},
+    { data: "not base64 at all!" },
+    { data: "AAAA" },
+    { data: skinPng(64, 64) },
+    { data: skinPng(22, 17) },
+    { data: "A".repeat(180_000) },
+  ]) {
+    r = await call(base, "POST", "/me/cape", bobLatest, bad);
+    assert.equal(r.status, 400, `expected 400 for cape ${JSON.stringify(bad).slice(0, 48)}`);
+  }
+  const bobCape = skinPng(64, 32);
+  r = await call(base, "POST", "/me/cape", bobLatest, { data: bobCape });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.username, "custom_bob");
+  assert.equal(r.data.minecraftName, "SkyMiner");
+  assert.ok(Number.isInteger(r.data.capeUpdatedAt) && r.data.capeUpdatedAt > 0);
+  const bobCapeAt = r.data.capeUpdatedAt;
+  r = await call(base, "GET", "/me", bobLatest);
+  assert.equal(r.data.hasCape, true);
+  assert.equal(r.data.capeUpdatedAt, bobCapeAt);
+  for (const who of ["custom_bob", "SkyMiner", "skyminer.png"]) {
+    r = await call(base, "GET", `/capes/${encodeURIComponent(who)}`);
+    assert.equal(r.status, 200, `public cape lookup failed for ${who}`);
+    assert.deepEqual(r.data, {
+      ok: true,
+      username: "custom_bob",
+      minecraftName: "SkyMiner",
+      updatedAt: bobCapeAt,
+      data: bobCape,
+    });
+  }
+  r = await call(base, "GET", "/capes/alice");
+  assert.equal(r.status, 404);
+  r = await call(base, "GET", "/capes/not%2Fvalid");
+  assert.equal(r.status, 404);
+  friends = await call(base, "GET", "/friends", aliceLatest.token);
+  assert.equal(friends.data.friends[0].capeUpdatedAt, bobCapeAt);
+  r = await call(base, "DELETE", "/me/cape", bobLatest);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ok, true);
+  assert.equal(r.data.capeUpdatedAt, 0);
+  r = await call(base, "GET", "/capes/SkyMiner");
+  assert.equal(r.status, 404);
+  r = await call(base, "GET", "/me", bobLatest);
+  assert.equal(r.data.hasCape, false);
+  assert.equal(r.data.capeUpdatedAt, 0);
 
   // Logout invalidates that session.
   r = await call(base, "POST", "/logout", aliceLatest.token);

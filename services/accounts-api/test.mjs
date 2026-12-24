@@ -130,6 +130,7 @@ function makeDb() {
             minecraft_name: acc.minecraft_name,
             skin_model: acc.skin_model,
             skin_updated_at: acc.skin_updated_at,
+            cape_updated_at: acc.cape_updated_at,
           };
         }
         if (q.startsWith("SELECT username, minecraft_name, auth_provider, last_seen, world")) {
@@ -144,6 +145,8 @@ function makeDb() {
                 skin_model: acc.skin_model,
                 skin_updated_at: acc.skin_updated_at,
                 has_skin: acc.skin_png !== null,
+                cape_updated_at: acc.cape_updated_at,
+                has_cape: acc.cape_png !== null,
               }
             : null;
         }
@@ -173,6 +176,19 @@ function makeDb() {
               }
             : null;
         }
+        if (q.startsWith("SELECT username, minecraft_name, cape_png, cape_updated_at FROM accounts")) {
+          const acc = [...accounts.values()].find(
+            (a) => a.username_lower === args[0] || a.minecraft_name_lower === args[0],
+          );
+          return acc
+            ? {
+                username: acc.username,
+                minecraft_name: acc.minecraft_name,
+                cape_png: acc.cape_png,
+                cape_updated_at: acc.cape_updated_at,
+              }
+            : null;
+        }
         throw new Error(`Unhandled first() SQL: ${q}`);
       },
       async all() {
@@ -194,6 +210,7 @@ function makeDb() {
               world: other.world,
               skin_model: other.skin_model,
               skin_updated_at: other.skin_updated_at,
+              cape_updated_at: other.cape_updated_at,
             });
           }
           return { results };
@@ -224,6 +241,8 @@ function makeDb() {
             skin_png: null,
             skin_model: "classic",
             skin_updated_at: 0,
+            cape_png: null,
+            cape_updated_at: 0,
           };
           accounts.set(id, acc);
           byName.set(username_lower, acc);
@@ -261,6 +280,26 @@ function makeDb() {
             acc.skin_png = null;
             acc.skin_model = "classic";
             acc.skin_updated_at = 0;
+            acc.updated_at = updated_at;
+          }
+          return { success: true, meta: { changes: acc ? 1 : 0 } };
+        }
+        if (q.startsWith("UPDATE accounts SET cape_png = ?, cape_updated_at = ?, updated_at = ? WHERE id = ?")) {
+          const [cape_png, cape_updated_at, updated_at, id] = args;
+          const acc = accounts.get(id);
+          if (acc) {
+            acc.cape_png = cape_png;
+            acc.cape_updated_at = cape_updated_at;
+            acc.updated_at = updated_at;
+          }
+          return { success: true, meta: { changes: acc ? 1 : 0 } };
+        }
+        if (q.startsWith("UPDATE accounts SET cape_png = NULL, cape_updated_at = 0, updated_at = ? WHERE id = ?")) {
+          const [updated_at, id] = args;
+          const acc = accounts.get(id);
+          if (acc) {
+            acc.cape_png = null;
+            acc.cape_updated_at = 0;
             acc.updated_at = updated_at;
           }
           return { success: true, meta: { changes: acc ? 1 : 0 } };
@@ -403,6 +442,8 @@ assert.equal(me.hosting, false);
 assert.equal(me.skinModel, "classic");
 assert.equal(me.skinUpdatedAt, 0);
 assert.equal(me.hasSkin, false);
+assert.equal(me.capeUpdatedAt, 0);
+assert.equal(me.hasCape, false);
 
 // Existing Google account matches by sub; a mismatched requested username is rejected.
 r = await exchange({ code: "alice" });
@@ -629,6 +670,72 @@ r = await worker.fetch(
 const afterRemove = await r.json();
 assert.equal(afterRemove.friends[0].skinModel, "classic");
 assert.equal(afterRemove.friends[0].skinUpdatedAt, 0);
+
+// Capes: 64x32 PNG base64 up to 128 KB, public lookup by Mono or Minecraft name.
+r = await jsonRequest("/me/cape", null, "POST", { data: skinPng(64, 32) });
+assert.equal(r.status, 401);
+for (const bad of [
+  {},
+  { data: "not base64 at all!" },
+  { data: "AAAA" },
+  { data: skinPng(64, 64) },
+  { data: skinPng(22, 17) },
+  { data: "A".repeat(180_000) },
+]) {
+  r = await jsonRequest("/me/cape", bobToken, "POST", bad);
+  assert.equal(r.status, 400, `expected 400 for cape ${JSON.stringify(bad).slice(0, 48)}`);
+}
+const bobCape = skinPng(64, 32);
+r = await jsonRequest("/me/cape", bobToken, "POST", { data: bobCape });
+assert.equal(r.status, 200);
+assert.equal(r.data.ok, true);
+assert.equal(r.data.username, "custom_bob");
+assert.equal(r.data.minecraftName, "SkyMiner");
+assert.ok(Number.isInteger(r.data.capeUpdatedAt) && r.data.capeUpdatedAt > 0);
+const bobCapeAt = r.data.capeUpdatedAt;
+r = await worker.fetch(
+  new Request("https://backend.test/me", { headers: { authorization: `Bearer ${bobToken}` } }),
+  env,
+);
+bobMe = await r.json();
+assert.equal(bobMe.hasCape, true);
+assert.equal(bobMe.capeUpdatedAt, bobCapeAt);
+for (const who of ["custom_bob", "SkyMiner", "skyminer.png"]) {
+  r = await worker.fetch(new Request(`https://backend.test/capes/${encodeURIComponent(who)}`), env);
+  assert.equal(r.status, 200, `public cape lookup failed for ${who}`);
+  assert.deepEqual(await r.json(), {
+    ok: true,
+    username: "custom_bob",
+    minecraftName: "SkyMiner",
+    updatedAt: bobCapeAt,
+    data: bobCape,
+  });
+}
+r = await worker.fetch(new Request("https://backend.test/capes/alice"), env);
+assert.equal(r.status, 404);
+assert.equal((await r.json()).code, "cape_not_found");
+r = await worker.fetch(new Request("https://backend.test/capes/not%2Fvalid"), env);
+assert.equal(r.status, 404);
+r = await worker.fetch(
+  new Request("https://backend.test/friends", { headers: { authorization: `Bearer ${aliceToken}` } }),
+  env,
+);
+assert.equal((await r.json()).friends[0].capeUpdatedAt, bobCapeAt);
+r = await exchange({ code: "bob" });
+assert.equal(r.data.capeUpdatedAt, bobCapeAt);
+r = await jsonRequest("/me/cape", bobToken, "DELETE");
+assert.equal(r.status, 200);
+assert.equal(r.data.ok, true);
+assert.equal(r.data.capeUpdatedAt, 0);
+r = await worker.fetch(new Request("https://backend.test/capes/SkyMiner"), env);
+assert.equal(r.status, 404);
+r = await worker.fetch(
+  new Request("https://backend.test/me", { headers: { authorization: `Bearer ${bobToken}` } }),
+  env,
+);
+bobMe = await r.json();
+assert.equal(bobMe.hasCape, false);
+assert.equal(bobMe.capeUpdatedAt, 0);
 
 // Ensure our fake D1 really stored the shared session hash and account rows.
 const tokenHash = createHash("sha256").update(aliceToken).digest("hex");

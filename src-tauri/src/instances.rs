@@ -131,26 +131,30 @@ fn copy_dir(from: &Path, to: &Path, root_copy: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-#[tauri::command]
-pub async fn list_instances(app: AppHandle) -> Result<Vec<Instance>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let dir = root(&app)?.join("instances");
-        let mut out = vec![];
-        if dir.exists() {
-            for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
-                let path = entry.map_err(|e| e.to_string())?.path().join("instance.json");
-                if let Ok(text) = fs::read_to_string(path) {
-                    if let Ok(inst) = serde_json::from_str::<Instance>(&text) {
-                        out.push(inst);
-                    }
+/// Loads every saved instance in one pass. Shared by the list command and the
+/// combined startup bootstrap call.
+pub fn load_all(app: &AppHandle) -> Result<Vec<Instance>, String> {
+    let dir = root(app)?.join("instances");
+    let mut out = vec![];
+    if dir.exists() {
+        for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path().join("instance.json");
+            if let Ok(text) = fs::read_to_string(path) {
+                if let Ok(inst) = serde_json::from_str::<Instance>(&text) {
+                    out.push(inst);
                 }
             }
         }
-        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-        Ok(out)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    }
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn list_instances(app: AppHandle) -> Result<Vec<Instance>, String> {
+    tauri::async_runtime::spawn_blocking(move || load_all(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

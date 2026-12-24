@@ -42,6 +42,7 @@ pub fn tuned_jvm_args(_ram_mb: u32) -> String {
         "-XX:SurvivorRatio=32",
         "-XX:+PerfDisableSharedMem",
         "-XX:MaxTenuringThreshold=1",
+        "-XX:+UseStringDeduplication",
     ]
     .join(" ")
 }
@@ -97,5 +98,6 @@ mod tests {
     fn tunes_g1gc_flags() {
         assert!(tuned_jvm_args(4096).contains("-XX:+UseG1GC"));
         assert!(tuned_jvm_args(2048).contains("-XX:MaxGCPauseMillis=130"));
+        assert!(tuned_jvm_args(4096).contains("-XX:+UseStringDeduplication"));
     }
 }

@@ -34,8 +34,12 @@ export interface Account {
   skinUpdatedAt: number;
   /** True when a skin PNG is cached locally for preview and launch injection. */
   hasSkin: boolean;
+  capeUpdatedAt: number;
+  /** True when a cape PNG is cached locally for preview and launch injection. */
+  hasCape: boolean;
 }
 export interface SkinView { data: string; model: string; updatedAt: number }
+export interface CapeView { data: string; updatedAt: number }
 export interface LegacyAccount { id: string; name: string; uuid: string }
 export interface AccountStore { accounts: Account[]; active: string | null; legacy: LegacyAccount[] }
 
@@ -48,6 +52,7 @@ export interface Friend {
   host: string | null;
   skinModel: string;
   skinUpdatedAt: number;
+  capeUpdatedAt?: number;
 }
 /** Canonical FriendsMod friends payload. Incoming and outgoing are usernames. */
 export interface FriendsView { friends: Friend[]; incoming: string[]; outgoing: string[] }
@@ -118,6 +123,12 @@ export interface LauncherSettings {
   welcomeSeen: boolean;
 }
 
+export interface BootstrapPayload {
+  instances: Instance[];
+  accounts: AccountStore;
+  settings: LauncherSettings;
+}
+
 export interface UpdateInfo {
   current: string;
   latest: string;
@@ -130,6 +141,7 @@ export interface UpdateInfo {
 }
 
 export const api = {
+  bootstrap: () => invoke<BootstrapPayload>("bootstrap"),
   listInstances: () => invoke<Instance[]>("list_instances"),
   createInstance: (name: string, mcVersion: string, loader: Loader, loaderVersion: string | null = null) =>
     invoke<Instance>("create_instance", { name, mcVersion, loader, loaderVersion }),
@@ -156,6 +168,16 @@ export const api = {
   setAccountSkin: (id: string, data: string, model: string) =>
     invoke<AccountStore>("set_account_skin", { id, data, model }),
   removeAccountSkin: (id: string) => invoke<AccountStore>("remove_account_skin", { id }),
+  /** Cached 64x32 cape PNG for local preview. */
+  getAccountCape: (id: string) => invoke<CapeView | null>("get_account_cape", { id }),
+  /** Fetch a public cape by Mono username or Minecraft name. */
+  getPublicCape: (name: string) => invoke<CapeView | null>("get_public_cape", { name }),
+  /** Upload a base64 64x32 PNG cape. */
+  setAccountCape: (id: string, data: string) =>
+    invoke<AccountStore>("set_account_cape", { id, data }),
+  removeAccountCape: (id: string) => invoke<AccountStore>("remove_account_cape", { id }),
+  /** Sync the active account's cached skin and cape after the in-game Mono menu changed them. */
+  syncActiveSkin: () => invoke<AccountStore>("sync_active_skin"),
 
   listFriends: () => invoke<FriendsView>("list_friends"),
   requestFriend: (username: string) => invoke<FriendsView>("request_friend", { username }),

@@ -1073,6 +1073,13 @@ fn skin_jvm_args(skin_path: Option<&Path>, skin_model: &str) -> Vec<String> {
     args
 }
 
+fn cape_jvm_args(cape_path: Option<&Path>) -> Vec<String> {
+    match cape_path {
+        Some(path) => vec![format!("-Dfriendsmod.cape={}", path.to_string_lossy())],
+        None => Vec::new(),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn launch_inner(
     app: &AppHandle,
@@ -1082,6 +1089,7 @@ async fn launch_inner(
     mono_username: String,
     skin_model: String,
     skin_path: Option<PathBuf>,
+    cape_path: Option<PathBuf>,
     join_friend: Option<String>,
 ) -> Result<(), String> {
     let inst = read_instance(app, instance_id)?;
@@ -1276,6 +1284,7 @@ async fn launch_inner(
                     mod_args.push(format!("-Dfriendsmod.username={mono_username}"));
                     mod_args.push(format!("-Dfriendsmod.minecraftName={player_name}"));
                     mod_args.extend(skin_jvm_args(skin_path.as_deref(), &skin_model));
+                    mod_args.extend(cape_jvm_args(cape_path.as_deref()));
                     mod_args.push(format!("-Dfriendsmod.controlPort={control_port}"));
                     mod_args.push(format!("-Dfriendsmod.controlToken={control_token}"));
                     if let Some(friend) = &join_friend {
@@ -1387,6 +1396,7 @@ pub async fn launch_game(
     };
     reserve(&app, &instance_id)?;
     let skin_path = crate::accounts::account_skin_path_if_exists(&app, &account.id);
+    let cape_path = crate::accounts::account_cape_path_if_exists(&app, &account.id);
     let result = launch_inner(
         &app,
         &instance_id,
@@ -1395,6 +1405,7 @@ pub async fn launch_game(
         account.name.clone(),
         account.skin_model.clone(),
         skin_path,
+        cape_path,
         join_friend,
     )
     .await;
@@ -1430,7 +1441,7 @@ pub fn running_instances(state: State<'_, Running>) -> Result<Vec<String>, Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{safe_id, skin_jvm_args, split_args};
+    use super::{cape_jvm_args, safe_id, skin_jvm_args, split_args};
     use std::path::Path;
 
     #[test]
@@ -1455,6 +1466,13 @@ mod tests {
         ]);
         let args = skin_jvm_args(Some(Path::new("/tmp/skins/abc.png")), "weird");
         assert_eq!(args[1], "-Dfriendsmod.skinModel=classic");
+    }
+
+    #[test]
+    fn injects_custom_cape_property() {
+        assert!(cape_jvm_args(None).is_empty());
+        let args = cape_jvm_args(Some(Path::new("/tmp/capes/abc.png")));
+        assert_eq!(args, vec!["-Dfriendsmod.cape=/tmp/capes/abc.png".to_string()]);
     }
 
     #[test]

@@ -28,7 +28,23 @@ public final class Store {
         /** In-memory skin settings injected by Mono Launcher. */
         public transient String skinPath;
         public transient String skinModel = "classic";
+        public transient String capePath;
         public transient String minecraftName;
+
+        // In-game Mono UI (saved to config/friendsmod.json).
+        public String uiTheme = "mono";
+        public String uiAccent = "mono";
+        public int uiDim = 58;
+        /** Null on old configs so missing values default to on. */
+        public Boolean uiBlur = Boolean.TRUE;
+        public boolean uiRounded = true;
+        public boolean uiHud = true;
+        public String uiHudCorner = "left";
+        public Boolean uiHudFps = Boolean.TRUE;
+        public Boolean uiHudCoords = Boolean.TRUE;
+        public Boolean uiHudPing = Boolean.TRUE;
+        public Boolean uiHudKeys = Boolean.TRUE;
+        public boolean uiIntroDone = false;
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -60,6 +76,8 @@ public final class Store {
         if (value != null && !value.isBlank()) data.controlToken = value.trim();
         value = System.getProperty("friendsmod.autoJoin");
         if (value != null && !value.isBlank()) data.autoJoin = value.trim();
+        value = System.getProperty("friendsmod.cape");
+        if (value != null && !value.isBlank()) data.capePath = value.trim();
         value = System.getProperty("friendsmod.skin");
         if (value != null && !value.isBlank()) data.skinPath = value.trim();
         value = System.getProperty("friendsmod.skinModel");
@@ -69,6 +87,20 @@ public final class Store {
         value = System.getProperty("friendsmod.minecraftName");
         if (value != null && !value.isBlank()) data.minecraftName = value.trim();
         if (data.minecraftName == null || data.minecraftName.isBlank()) data.minecraftName = data.username;
+        // Migrate pre-Mono theme ids from old configs.
+        if ("essentials".equals(data.uiTheme)) data.uiTheme = "mono";
+        if ("polyglass".equals(data.uiTheme)) data.uiTheme = "monoglass";
+        if (!java.util.Set.of("mono", "monoglass").contains(data.uiTheme)) data.uiTheme = "mono";
+        if (!java.util.Set.of("mono", "blue", "green", "aqua", "violet", "amber", "rose", "orange").contains(data.uiAccent)) data.uiAccent = "mono";
+        if (data.uiDim < 30) data.uiDim = 30;
+        if (data.uiDim > 90) data.uiDim = 90;
+        if (data.uiBlur == null) data.uiBlur = Boolean.TRUE;
+        if (!"right".equals(data.uiHudCorner)) data.uiHudCorner = "left";
+        if (data.uiHudFps == null) data.uiHudFps = Boolean.TRUE;
+        if (data.uiHudCoords == null) data.uiHudCoords = Boolean.TRUE;
+        if (data.uiHudPing == null) data.uiHudPing = Boolean.TRUE;
+        if (data.uiHudKeys == null) data.uiHudKeys = Boolean.TRUE;
+        dev.friendsmod.ui.UiTheme.applyTheme();
     }
 
     public static void save() {
@@ -76,6 +108,18 @@ public final class Store {
             Data disk = new Data();
             disk.backendUrl = data.backendUrl;
             disk.username = data.username;
+            disk.uiTheme = data.uiTheme;
+            disk.uiAccent = data.uiAccent;
+            disk.uiDim = data.uiDim;
+            disk.uiBlur = data.uiBlur;
+            disk.uiRounded = data.uiRounded;
+            disk.uiHud = data.uiHud;
+            disk.uiHudCorner = data.uiHudCorner;
+            disk.uiHudFps = data.uiHudFps;
+            disk.uiHudCoords = data.uiHudCoords;
+            disk.uiHudPing = data.uiHudPing;
+            disk.uiHudKeys = data.uiHudKeys;
+            disk.uiIntroDone = data.uiIntroDone;
             if (FILE.getParent() != null) Files.createDirectories(FILE.getParent());
             Files.writeString(FILE, GSON.toJson(disk));
         } catch (Exception ignored) { }

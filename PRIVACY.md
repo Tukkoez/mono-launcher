@@ -1,12 +1,12 @@
 # Mono Launcher Privacy Policy
 
-**Effective date:** 21 December 2026
+**Effective date:** 24 December 2026
 
 Mono Launcher is a local desktop application. Mono takes no player data: we do
 not collect gameplay information, analytics, telemetry, advertising or tracking,
 and we do not sell or rent player data. The only connections that pass through
 Mono's FriendsMod backend (the hosted Cloudflare service, or any backend you
-configure) are those needed for accounts, custom skins, friends, messages and
+configure) are those needed for accounts, custom skins and capes, friends, messages and
 presence/host address publishing. When you host a world for a friend, the Minecraft connection
 goes directly between your PC and your friend's PC — not through Mono's servers.
 This policy explains the limited information involved.
@@ -21,14 +21,20 @@ This policy explains the limited information involved.
 - Mono Account session tokens are never written to disk by Mono Launcher. A
   session token is kept only in the launcher's (and the launched game's) memory
   for the current run, so you sign in with Google again after closing the
-  launcher. FriendsMod's config file stores only the backend URL and last
-  username.
+  launcher. FriendsMod's config file stores only the backend URL, last
+  username and in-game UI preferences (theme, accent, backdrop dim, panel style,
+  HUD toggle/corner and setup completion); session tokens are never saved.
 - The launcher keeps a small local record of which Mono Accounts you have used
   on this PC (permanent Mono username, separate Minecraft player name, player
-  UUID, skin model/timestamp and which account was active), plus a cached copy
-  of each account's custom skin PNG in `skins/<account-id>.png` for preview and
-  in-game use. Changing a Minecraft name updates that local record and the
-  stored UUID; removing a skin or account deletes the cached file.
+  UUID, skin model/timestamp, cape timestamp and which account was active), plus
+  cached copies of each account's custom skin PNG in `skins/<account-id>.png` and
+  custom cape PNG in `capes/<account-id>.png` for preview and in-game use. The
+  game's in-game Skin tab also keeps its own applied skin and cape copies in
+  `<instance>/.minecraft/config/friendsmod-skin.png` and
+  `config/friendsmod-cape.png`, with model sidecars and local clear markers, so a
+  look applied or removed while signed out persists on this PC. Changing a
+  Minecraft name updates that local record and the stored UUID; removing a skin,
+  cape or account deletes the cached files.
 
 ## Hosted Mono Accounts
 
@@ -44,8 +50,9 @@ Google password. The backend stores:
   Accounts, and checked so it cannot match another Mono user's username or
   Minecraft name) and the offline player UUID derived from it;
 - if you set one, your custom Minecraft skin — a 64x64 PNG (up to 128 KB),
-  its `classic` or `slim` model and the time it was last updated — which is
-  served publicly so other Mono players can see it (see below);
+  its `classic` or `slim` model and the time it was last updated — and/or your
+  custom cape — a 64x32 PNG (up to 128 KB) and its update time — which are
+  served publicly so other Mono players can see them (see below);
 - hashes of session tokens (raw session tokens are never stored on the server),
   plus session expiry times on the hosted Worker;
 - a short "last seen" timestamp used to show whether you are online;
@@ -65,23 +72,27 @@ Voice notes are recorded in the launcher and sent as base64 audio (up to 1.2 MB 
 2 minutes). Text messages may also be queued in FriendsMod's temporary in-game
 inbox for delivery to the mod. Do not send sensitive information in messages.
 
-## Custom skins (public)
+## Custom skins and capes (public)
 
-A custom Minecraft skin is optional. If you upload one, Mono stores the 64x64 PNG
-and its model on the backend and serves it from the public endpoint
-`GET /skins/<name>` (using your Mono username or Minecraft name, with or without
-a `.png` suffix). Anyone — including friends running Mono/FriendsMod in game —
-can download it without signing in, so do not upload anything private,
-personal or that you do not want publicly displayed. Removing a skin in
-Accounts deletes the stored PNG from the backend (`skin_updated_at` resets to 0
-and the model returns to `classic`) and deletes the local cached copy. Your Minecraft player name and
-Mono username are included in that public response and in friends' lists so
-others can match skins to players.
+A custom Minecraft skin and cape are optional. If you upload them, Mono stores
+the 64x64 skin PNG and its model, and the 64x32 cape PNG, on the backend and
+serves them from the public endpoints `GET /skins/<name>` and `GET /capes/<name>`
+(using your Mono username or Minecraft name, with or without a `.png` suffix).
+Anyone — including friends running Mono/FriendsMod in game — can download them
+without signing in, so do not upload anything private, personal or that you do
+not want publicly displayed. Removing a skin or cape in the Skin tab, or from
+the in-game Mono Skin tab while signed in, deletes the stored PNG from the
+backend (`skin_updated_at`/`cape_updated_at` reset to 0 and the skin model
+returns to `classic`) and deletes the local cached copy; Mono Launcher also
+refreshes its cache from the public endpoints after the game exits. The game's
+own local copies are deleted too when removed in game. Your Minecraft player
+name and Mono username are included in those public responses and in friends'
+lists so others can match looks to players.
 
 ## Friends, presence and direct world hosting
 
-Friend usernames, Minecraft player names, skin metadata, online status, hosting
-status and your direct host address (public IP and port, or an address you
+Friend usernames, Minecraft player names, skin and cape metadata, online status,
+hosting status and your direct host address (public IP and port, or an address you
 publish) are stored so accepted friends
 can see them and join your world. When you host a Minecraft world, your friend's
 Minecraft client connects directly to that address using Minecraft's own
@@ -113,8 +124,8 @@ abuse.
 Mono does not store passwords; authentication is delegated to Google, and the
 backend stores only Google's account ID, your email address, account fields and
 hashes of session tokens. Traffic to Mono's hosted backend uses HTTPS. Account
-data (including any custom skin) is kept while your Mono Account exists or until
-you remove the skin; messages expire after 30 days; hosting status and host
+data (including any custom skin or cape) is kept while your Mono Account exists
+or until you remove it; messages expire after 30 days; hosting status and host
 address are cleared when you stop hosting or sign out.
 No method of transmission or storage is completely secure.
 

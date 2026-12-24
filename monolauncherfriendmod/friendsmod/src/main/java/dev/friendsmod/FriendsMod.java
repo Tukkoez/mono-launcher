@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.client.MinecraftClient;
+import dev.friendsmod.ui.MonoUi;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,6 +29,7 @@ public class FriendsMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Store.load();
+        MonoUi.init();
         ControlServer.start();
 
         Social.addListener(new Social.Listener() {
@@ -137,5 +139,9 @@ public class FriendsMod implements ClientModInitializer {
             return 1;
         })));
 
+        // In-game Mono UI (the /mono root also carries MonoOptimise's boost/restore).
+        d.register(literal("mono")
+            .then(literal("ui").executes(c -> { MonoUi.openMenu(); return 1; }))
+            .then(literal("intro").executes(c -> { MonoUi.openIntro(); return 1; })));
     }
 }

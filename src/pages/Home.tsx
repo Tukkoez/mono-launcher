@@ -48,6 +48,42 @@ export function Home({ c }: { c: Ctx }) {
     c.navigate("Instances");
   };
 
+  const hasAccount = c.accounts.accounts.length > 0;
+  const hasLook = c.accounts.accounts.some((a) => a.hasSkin || a.hasCape);
+  const hasFriends = Boolean(c.friends && c.friends.friends.length > 0);
+  const setupSteps = [
+    {
+      id: "instance",
+      title: "Create an instance",
+      text: "Name it, pick a Minecraft version and a loader.",
+      done: c.instances.length > 0,
+      onClick: () => c.openCreateInstance(),
+    },
+    {
+      id: "account",
+      title: "Add a Mono Account",
+      text: "Continue with Google to create or restore your hosted Mono Account, then launch. Add more later with + in Accounts.",
+      done: hasAccount,
+      onClick: () => c.navigate("Accounts"),
+    },
+    {
+      id: "look",
+      title: "Choose your look",
+      text: "Upload a 64×64 skin or 64×32 cape and preview your player model in 3D.",
+      done: hasLook,
+      onClick: () => c.navigate("Skin"),
+    },
+    {
+      id: "friends",
+      title: "Add friends",
+      text: "Send friend requests, swap text or voice notes and join each other's worlds.",
+      done: hasFriends,
+      onClick: () => c.navigate("Friends"),
+    },
+  ];
+  const setupDone = setupSteps.filter((step) => step.done).length;
+  const setupComplete = setupDone === setupSteps.length;
+
   if (c.loading) {
     return (
       <section>
@@ -160,6 +196,40 @@ export function Home({ c }: { c: Ctx }) {
         <ReadyCard icon="layers" label="Loader" value={active ? loaderName(active.loader) : "—"} ok={Boolean(active)} />
       </div>
 
+      {!setupComplete && (
+        <div className="setup-block">
+          <div className="setup-checklist-head">
+            <div>
+              <p className="kicker">Getting started</p>
+              <h2>Finish setting up Mono</h2>
+            </div>
+            <div className="setup-progress-wrap">
+              <span className="muted tiny">{setupDone} of {setupSteps.length} complete</span>
+              <div className="setup-progress" role="progressbar" aria-valuemin={0} aria-valuemax={setupSteps.length} aria-valuenow={setupDone}>
+                <span style={{ width: `${(setupDone / setupSteps.length) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+          <div className="setup-checklist">
+            {setupSteps.map((step, index) => (
+              step.done ? (
+                <div key={step.id} className="setup-step done" aria-label={`${step.title} complete`}>
+                  <span className="setup-step-check"><Icon name="check" size={14} /></span>
+                  <strong>{step.title}</strong>
+                </div>
+              ) : (
+                <button key={step.id} type="button" className="setup-step" onClick={step.onClick}>
+                  <span className="setup-step-num">{String(index + 1).padStart(2, "0")}</span>
+                  <strong>{step.title}</strong>
+                  <span className="muted small-text">{step.text}</span>
+                  <Icon name="arrowRight" size={16} className="step-arrow" />
+                </button>
+              )
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="perf-showcase">
         <div className="section-head">
           <div>
@@ -176,7 +246,7 @@ export function Home({ c }: { c: Ctx }) {
             </div>
             <h3>Mono Boost</h3>
             <p className="muted small-text">
-              Tuned G1GC flags plus MonoOptimise's high-distance preset on 1.21.1 Vanilla, Fabric and Quilt.
+              Tuned G1GC flags, string deduplication and MonoOptimise's high-distance preset on 1.21.1 Vanilla, Fabric and Quilt.
             </p>
             <div className="perf-chips">
               <span>Tuned G1GC</span><span>{active ? `${active.viewDistance} chunk render` : "16 chunk render"}</span><span>Instant apply</span>
@@ -203,10 +273,10 @@ export function Home({ c }: { c: Ctx }) {
             </div>
             <h3>Optimized modpack</h3>
             <p className="muted small-text">
-              A curated Fabric 1.21.1 stack — Sodium, Lithium, Ferrite Core, ImmediatelyFast, Entity Culling and more.
+              A curated Fabric 1.21.1 stack inspired by modern FPS clients — Sodium, Lithium, C2ME, ThreadTweak, Ferrite Core, ImmediatelyFast, Entity Culling and more — profiled for balanced, high-FPS or far-view play.
             </p>
             <div className="perf-chips">
-              <span>Higher FPS</span><span>Fast chunk loading</span><span>Low memory</span>
+              <span>Higher FPS</span><span>Fast chunks</span><span>Low memory</span>
             </div>
             <div className="perf-card-foot">
               <button type="button" className="solid with-icon" onClick={openOptimized}>
@@ -217,7 +287,7 @@ export function Home({ c }: { c: Ctx }) {
         </div>
       </div>
 
-      {c.instances.length > 0 ? (
+      {c.instances.length > 0 && (
         <div className="home-instances-block">
           <div className="section-head">
             <div>
@@ -249,12 +319,6 @@ export function Home({ c }: { c: Ctx }) {
             })}
           </div>
         </div>
-      ) : (
-        <div className="start-steps">
-          <Step n="01" title="Create an instance" text="Name it, pick a Minecraft version and a loader." onClick={() => c.openCreateInstance()} />
-          <Step n="02" title="Add a Mono Account" text="Continue with Google to create or restore your hosted Mono Account, then launch. Add more later with + in Accounts." onClick={() => c.navigate("Accounts")} />
-          <Step n="03" title="Add friends & chat" text="Send friend requests, swap text or voice notes and join each other's worlds." onClick={() => c.navigate("Friends")} />
-        </div>
       )}
 
       <NewsFeed />
@@ -277,13 +341,3 @@ function ReadyCard({ icon, label, value, ok }: {
   );
 }
 
-function Step({ n, title, text, onClick }: { n: string; title: string; text: string; onClick: () => void }) {
-  return (
-    <button className="step-card" onClick={onClick}>
-      <span className="step-num">{n}</span>
-      <strong>{title}</strong>
-      <span className="muted small-text">{text}</span>
-      <Icon name="arrowRight" size={16} className="step-arrow" />
-    </button>
-  );
-}

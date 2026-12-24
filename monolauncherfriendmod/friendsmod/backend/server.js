@@ -10,17 +10,20 @@
 //   GET  /config -> {googleClientId,googleEnabled}
 //   POST /auth/google/exchange {code,redirectUri,username?} -> {token,username,minecraftName}
 //   POST /logout (Bearer) -> {ok:true}
-//   GET  /me (Bearer) -> {username,minecraftName,provider,online,hosting,address,skinModel,skinUpdatedAt,hasSkin}
+//   GET  /me (Bearer) -> {username,minecraftName,provider,online,hosting,address,skinModel,skinUpdatedAt,hasSkin,capeUpdatedAt,hasCape}
 //   POST /me/minecraft (Bearer) + {name} -> {ok:true,username,minecraftName}
 //   POST /me/skin (Bearer) + {data,model} -> {ok:true,username,minecraftName,skinModel,skinUpdatedAt}
 //   DELETE /me/skin (Bearer) -> {ok:true,username,minecraftName,skinModel,skinUpdatedAt}
+//   POST /me/cape (Bearer) + {data} -> {ok:true,username,minecraftName,capeUpdatedAt}
+//   DELETE /me/cape (Bearer) -> {ok:true,username,minecraftName,capeUpdatedAt}
 //   GET  /skins/:name -> {ok:true,username,minecraftName,model,updatedAt,data}
+//   GET  /capes/:name -> {ok:true,username,minecraftName,updatedAt,data}
 //
 // The Mono username is permanent and identifies you to friends. The Minecraft
 // player name is separate and editable, but cannot match another Mono user's
 // username or Minecraft name.
 //
-//   GET  /friends -> {friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt}],incoming:[name],outgoing:[name]}
+//   GET  /friends -> {friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt,capeUpdatedAt}],incoming:[name],outgoing:[name]}
 //   POST /friends/add|accept|remove {name} -> {status}|{ok}
 //   POST /messages {to,text} -> {ok:true,message}   (delivers text to the mod inbox)
 //   GET  /messages -> {messages:[{id,from,text,ts}]}  (destructive mod inbox)
@@ -86,6 +89,11 @@ for (const [k, u] of Object.entries(db.users)) {
     u.skinUpdatedAt = 0;
   }
   if (!Number.isFinite(u.skinUpdatedAt) || u.skinUpdatedAt < 0) u.skinUpdatedAt = 0;
+  if (typeof u.capePng !== 'string' || !validCapePng(u.capePng)) {
+    u.capePng = null;
+    u.capeUpdatedAt = 0;
+  }
+  if (!Number.isFinite(u.capeUpdatedAt) || u.capeUpdatedAt < 0) u.capeUpdatedAt = 0;
   u.provider = 'google';
 }
 // Drop tokens belonging to removed legacy accounts.
@@ -220,8 +228,8 @@ function skinPayload(u) {
   };
 }
 
-/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
-function validSkinPng(value) {
+/** Accepts only a base64-encoded PNG of the requested dimensions up to 128 KB. */
+function validPng(value, width, height) {
   if (typeof value !== 'string') return null;
   const data = value.trim();
   if (!data || data.length > Math.ceil(MAX_SKIN_PNG_BYTES / 3) * 4 + 4) return null;
@@ -236,7 +244,17 @@ function validSkinPng(value) {
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
   for (let i = 0; i < signature.length; i++) if (bytes[i] !== signature[i]) return null;
   if (bytes.subarray(12, 16).toString('latin1') !== 'IHDR') return null;
-  return bytes.readUInt32BE(16) === 64 && bytes.readUInt32BE(20) === 64 ? data : null;
+  return bytes.readUInt32BE(16) === width && bytes.readUInt32BE(20) === height ? data : null;
+}
+
+/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
+function validSkinPng(value) {
+  return validPng(value, 64, 64);
+}
+
+/** Accepts only a base64-encoded 64x32 cape PNG up to 128 KB. */
+function validCapePng(value) {
+  return validPng(value, 64, 32);
 }
 
 function publicUserSkin(name) {
@@ -260,6 +278,8 @@ const routes = {
       address: me.host || null,
       ...skinPayload(me),
       hasSkin: typeof me.skinPng === 'string' && me.skinPng.length > 0,
+      capeUpdatedAt: Math.max(0, Math.floor(Number(me.capeUpdatedAt) || 0)),
+      hasCape: typeof me.capePng === 'string' && me.capePng.length > 0,
     };
   },
 
@@ -315,6 +335,36 @@ const routes = {
     };
   },
 
+  'POST /me/cape': (req, b) => {
+    const me = authed(req);
+    const data = validCapePng(b.data ?? b.png);
+    if (!data) {
+      throw new HttpError(400, 'Capes must be a 64x32 PNG image up to 128 KB.');
+    }
+    me.capePng = data;
+    me.capeUpdatedAt = Date.now();
+    save();
+    return {
+      ok: true,
+      username: me.name,
+      minecraftName: me.minecraftName || me.name,
+      capeUpdatedAt: me.capeUpdatedAt,
+    };
+  },
+
+  'DELETE /me/cape': (req) => {
+    const me = authed(req);
+    me.capePng = null;
+    me.capeUpdatedAt = 0;
+    save();
+    return {
+      ok: true,
+      username: me.name,
+      minecraftName: me.minecraftName || me.name,
+      capeUpdatedAt: 0,
+    };
+  },
+
   'POST /register': () => {
     throw new HttpError(410, 'Password sign-in has been removed. Continue with Google instead.');
   },
@@ -348,6 +398,7 @@ const routes = {
           online: on,
           host: on ? f.host : null,
           ...skinPayload(f),
+          capeUpdatedAt: Math.max(0, Math.floor(Number(f.capeUpdatedAt) || 0)),
         };
       }),
       incoming: me.incoming.map(userName),
@@ -611,6 +662,7 @@ const routes = {
         name: candidate, minecraftName: candidate, friends: [], incoming: [], outgoing: [],
         host: null, lastSeen: Date.now(), provider: 'google', googleSub: info.sub, email,
         skinPng: null, skinModel: 'classic', skinUpdatedAt: 0,
+        capePng: null, capeUpdatedAt: 0,
       };
       db.users[key(candidate)] = u;
     }
@@ -622,6 +674,7 @@ const routes = {
       minecraftName: u.minecraftName || u.name,
       provider: 'google',
       ...skinPayload(u),
+      capeUpdatedAt: Math.max(0, Math.floor(Number(u.capeUpdatedAt) || 0)),
     };
   },
 };
@@ -692,11 +745,28 @@ const server = http.createServer(async (req, res) => {
       });
       return;
     }
+    if (req.method === 'GET' && pathname.startsWith('/capes/')) {
+      let name = '';
+      try {
+        name = decodeURIComponent(pathname.slice('/capes/'.length)).replace(/\.png$/i, '');
+      } catch { /* invalid encoding falls through to 404 */ }
+      if (!NAME_RE.test(name)) throw new HttpError(404, 'No custom cape is set for that player.');
+      const u = publicUserSkin(name);
+      if (!u || !u.capePng) throw new HttpError(404, 'No custom cape is set for that player.');
+      send(200, {
+        ok: true,
+        username: u.name,
+        minecraftName: u.minecraftName || u.name,
+        updatedAt: Math.max(0, Math.floor(Number(u.capeUpdatedAt) || 0)),
+        data: u.capePng,
+      });
+      return;
+    }
     const route = routes[req.method + ' ' + pathname];
     if (!route) throw new HttpError(404, 'Not found');
     const limit = req.method === 'POST' && pathname === '/messages'
       ? MAX_MESSAGE_BODY_BYTES
-      : req.method === 'POST' && pathname === '/me/skin' ? MAX_SKIN_BODY_BYTES : MAX_BODY_BYTES;
+      : req.method === 'POST' && (pathname === '/me/skin' || pathname === '/me/cape') ? MAX_SKIN_BODY_BYTES : MAX_BODY_BYTES;
     const body = await readBody(req, limit);
     send(200, await route(req, body));
   } catch (e) {

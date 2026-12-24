@@ -130,6 +130,9 @@ pub struct Account {
     /// Timestamp of the last skin change (0 = default skin).
     #[serde(default)]
     pub skin_updated_at: u64,
+    /// Timestamp of the last cape change (0 = no custom cape).
+    #[serde(default)]
+    pub cape_updated_at: u64,
 }
 
 fn default_skin_model() -> String {
@@ -168,6 +171,8 @@ struct RawAccount {
     skin_model: Option<String>,
     #[serde(default)]
     skin_updated_at: Option<u64>,
+    #[serde(default)]
+    cape_updated_at: Option<u64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -209,6 +214,7 @@ impl Store {
                         minecraft_name,
                         skin_model: normalize_skin_model(acc.skin_model.as_deref()),
                         skin_updated_at: acc.skin_updated_at.unwrap_or(0),
+                        cape_updated_at: acc.cape_updated_at.unwrap_or(0),
                     });
                 }
                 "microsoft" => {
@@ -221,6 +227,7 @@ impl Store {
                         minecraft_name,
                         skin_model: normalize_skin_model(acc.skin_model.as_deref()),
                         skin_updated_at: acc.skin_updated_at.unwrap_or(0),
+                        cape_updated_at: acc.cape_updated_at.unwrap_or(0),
                     });
                 }
                 // v0.2 local profile ("offline") or any retired kind.
@@ -283,6 +290,9 @@ pub struct AccountView {
     pub skin_updated_at: u64,
     /// True when a skin PNG is cached locally for preview and launch injection.
     pub has_skin: bool,
+    pub cape_updated_at: u64,
+    /// True when a cape PNG is cached locally for preview and launch injection.
+    pub has_cape: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -345,6 +355,8 @@ fn view(app: &AppHandle, store: &Store, sessions: &Sessions) -> StoreView {
                 skin_model: normalize_skin_model(Some(&a.skin_model)),
                 skin_updated_at: a.skin_updated_at,
                 has_skin: account_has_skin(app, &a.id),
+                cape_updated_at: a.cape_updated_at,
+                has_cape: account_has_cape(app, &a.id),
             })
             .collect(),
         active: store.active.clone(),
@@ -381,6 +393,7 @@ pub(crate) fn account_from_name(name: &str) -> Account {
         minecraft_name: name.to_string(),
         skin_model: default_skin_model(),
         skin_updated_at: 0,
+        cape_updated_at: 0,
     }
 }
 
@@ -400,26 +413,35 @@ fn parse_skin_model_input(value: &str) -> Result<String, String> {
     }
 }
 
-/// Accepts only a base64-encoded 64x64 PNG up to 128 KB, returning the raw bytes.
-pub fn valid_skin_png(value: &str) -> Result<Vec<u8>, String> {
-    const ERR: &str = "Skins must be a 64x64 PNG image up to 128 KB.";
+/// Accepts only a base64-encoded PNG of the requested dimensions up to 128 KB.
+fn valid_png(value: &str, width: u32, height: u32, err: &str) -> Result<Vec<u8>, String> {
     let data = value.trim();
     if data.is_empty() || data.len() > MAX_SKIN_PNG_BYTES.div_ceil(3) * 4 + 4 {
-        return Err(ERR.into());
+        return Err(err.into());
     }
-    let bytes = BASE64.decode(data).map_err(|_| ERR.to_string())?;
+    let bytes = BASE64.decode(data).map_err(|_| err.to_string())?;
     if bytes.len() < 24 || bytes.len() > MAX_SKIN_PNG_BYTES {
-        return Err(ERR.into());
+        return Err(err.into());
     }
     if bytes[..8] != [137, 80, 78, 71, 13, 10, 26, 10] || &bytes[12..16] != b"IHDR" {
-        return Err(ERR.into());
+        return Err(err.into());
     }
-    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
-    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
-    if width != 64 || height != 64 {
-        return Err(ERR.into());
+    let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    if w != width || h != height {
+        return Err(err.into());
     }
     Ok(bytes)
+}
+
+/// Accepts only a base64-encoded 64x64 PNG up to 128 KB, returning the raw bytes.
+pub fn valid_skin_png(value: &str) -> Result<Vec<u8>, String> {
+    valid_png(value, 64, 64, "Skins must be a 64x64 PNG image up to 128 KB.")
+}
+
+/// Accepts only a base64-encoded 64x32 PNG up to 128 KB, returning the raw bytes.
+pub fn valid_cape_png(value: &str) -> Result<Vec<u8>, String> {
+    valid_png(value, 64, 32, "Capes must be a 64x32 PNG image up to 128 KB.")
 }
 
 fn skin_cache_path(app: &AppHandle, account_id: &str) -> Result<PathBuf, String> {
@@ -452,12 +474,40 @@ fn remove_cached_skin(app: &AppHandle, account_id: &str) {
     }
 }
 
+fn cape_cache_path(app: &AppHandle, account_id: &str) -> Result<PathBuf, String> {
+    if account_id.is_empty()
+        || account_id.len() > 64
+        || !account_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err("Account not found.".into());
+    }
+    Ok(root(app)?.join("capes").join(format!("{account_id}.png")))
+}
+
+/// Path to the cached cape PNG for an account, if one exists. Used at launch.
+pub fn account_cape_path_if_exists(app: &AppHandle, account_id: &str) -> Option<PathBuf> {
+    let path = cape_cache_path(app, account_id).ok()?;
+    path.is_file().then_some(path)
+}
+
+fn account_has_cape(app: &AppHandle, account_id: &str) -> bool {
+    account_cape_path_if_exists(app, account_id).is_some()
+}
+
+fn remove_cached_cape(app: &AppHandle, account_id: &str) {
+    if let Ok(path) = cape_cache_path(app, account_id) {
+        let _ = match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+        };
+    }
+}
+
 #[derive(Clone, Debug)]
 struct PublicSkin {
     data: String,
-    #[allow(dead_code)]
     model: String,
-    #[allow(dead_code)]
     updated_at: u64,
 }
 
@@ -499,6 +549,52 @@ async fn fetch_public_skin(name: &str) -> Result<Option<PublicSkin>, String> {
     Ok(Some(PublicSkin {
         data,
         model: normalize_skin_model(parsed["model"].as_str()),
+        updated_at: parsed["updatedAt"].as_u64().unwrap_or(0),
+    }))
+}
+
+#[derive(Clone, Debug)]
+struct PublicCape {
+    data: String,
+    updated_at: u64,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct CapeView {
+    pub data: String,
+    pub updated_at: u64,
+}
+
+async fn fetch_public_cape(name: &str) -> Result<Option<PublicCape>, String> {
+    let name = normalize_username(name)?;
+    let url = api_url(&format!("/capes/{name}"));
+    let response = net::client()
+        .get(&url)
+        .timeout(Duration::from_secs(20))
+        .header("accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach the FriendsMod backend. Check your internet connection. ({e})"))?;
+    let status = response.status();
+    if status.as_u16() == 404 {
+        return Ok(None);
+    }
+    let text = response.text().await.unwrap_or_default();
+    let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if !status.is_success() {
+        return Err(parsed["error"]
+            .as_str()
+            .unwrap_or("Could not load that cape.")
+            .to_string());
+    }
+    let data = parsed["data"]
+        .as_str()
+        .filter(|d| !d.is_empty())
+        .ok_or("The backend returned an invalid cape.")?
+        .to_string();
+    Ok(Some(PublicCape {
+        data,
         updated_at: parsed["updatedAt"].as_u64().unwrap_or(0),
     }))
 }
@@ -584,6 +680,13 @@ fn parse_skin_meta(value: &Value) -> (String, u64) {
     (model, updated)
 }
 
+fn parse_cape_meta(value: &Value) -> u64 {
+    value["capeUpdatedAt"]
+        .as_u64()
+        .or_else(|| value["cape_updated_at"].as_u64())
+        .unwrap_or(0)
+}
+
 fn parse_sign_in(value: &Value) -> Result<ApiSignIn, String> {
     let token = value["token"]
         .as_str()
@@ -605,6 +708,7 @@ fn parse_sign_in(value: &Value) -> Result<ApiSignIn, String> {
     let (skin_model, skin_updated_at) = parse_skin_meta(value);
     account.skin_model = skin_model;
     account.skin_updated_at = skin_updated_at;
+    account.cape_updated_at = parse_cape_meta(value);
     Ok(ApiSignIn {
         token: token.to_string(),
         account,
@@ -625,6 +729,25 @@ fn remember_account(store: &mut Store, account: &Account) {
     });
     store.accounts.push(account.clone());
     store.active = Some(account.id.clone());
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapPayload {
+    pub instances: Vec<crate::instances::Instance>,
+    pub accounts: StoreView,
+    pub settings: crate::settings::Settings,
+}
+
+/// One startup IPC call that returns everything the shell needs for the first
+/// paint: instances, accounts (with live session flags) and launcher settings.
+#[tauri::command]
+pub fn bootstrap(app: AppHandle, sessions: State<'_, Sessions>) -> Result<BootstrapPayload, String> {
+    let store = load_store(&app)?;
+    let accounts = view(&app, &store, &sessions);
+    let settings = crate::settings::load(&app)?;
+    let instances = crate::instances::load_all(&app)?;
+    Ok(BootstrapPayload { instances, accounts, settings })
 }
 
 #[tauri::command]
@@ -851,6 +974,7 @@ async fn sign_in_flow(
                 }
             }
             sync_skin_cache(app, &sign_in.account).await;
+            sync_cape_cache(app, &sign_in.account).await;
             let mut store = load_store(app)?;
             remember_account(&mut store, &sign_in.account);
             save_store(app, &store)?;
@@ -969,6 +1093,7 @@ pub async fn remove_account(
     }
     store.accounts.retain(|a| a.id != id);
     remove_cached_skin(&app, &id);
+    remove_cached_cape(&app, &id);
     if store.active.as_deref() == Some(id.as_str()) {
         store.active = store.accounts.first().map(|a| a.id.clone());
     }
@@ -992,6 +1117,31 @@ async fn sync_skin_cache(app: &AppHandle, account: &Account) {
     match fetch_public_skin(&account.minecraft_name).await {
         Ok(Some(skin)) => {
             if let Ok(bytes) = valid_skin_png(&skin.data) {
+                let _ = fsutil::write_atomic(&path, &bytes);
+            }
+        }
+        Ok(None) => {
+            let _ = fs::remove_file(path);
+        }
+        Err(_) => {}
+    }
+}
+
+/// Downloads the public cape PNG into the local cache after sign-in.
+async fn sync_cape_cache(app: &AppHandle, account: &Account) {
+    if account.kind != "mono" {
+        return;
+    }
+    let Ok(path) = cape_cache_path(app, &account.id) else {
+        return;
+    };
+    if account.cape_updated_at == 0 {
+        let _ = fs::remove_file(path);
+        return;
+    }
+    match fetch_public_cape(&account.minecraft_name).await {
+        Ok(Some(cape)) => {
+            if let Ok(bytes) = valid_cape_png(&cape.data) {
                 let _ = fsutil::write_atomic(&path, &bytes);
             }
         }
@@ -1034,6 +1184,125 @@ pub async fn get_public_skin(name: String) -> Result<Option<SkinView>, String> {
         })),
         None => Ok(None),
     }
+}
+
+/// Returns the cached 64x32 cape PNG for local preview/editing, if present.
+#[tauri::command]
+pub fn get_account_cape(app: AppHandle, id: String) -> Result<Option<CapeView>, String> {
+    let store = load_store(&app)?;
+    let account = store.account_by_id(&id).ok_or("Account not found.")?;
+    let path = cape_cache_path(&app, &id)?;
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Could not read the cached cape: {e}")),
+    };
+    if bytes.len() > MAX_SKIN_PNG_BYTES {
+        return Ok(None);
+    }
+    Ok(Some(CapeView {
+        data: BASE64.encode(bytes),
+        updated_at: account.cape_updated_at,
+    }))
+}
+
+/// Fetches a player's public cape from the account service (for friend previews).
+#[tauri::command]
+pub async fn get_public_cape(name: String) -> Result<Option<CapeView>, String> {
+    match fetch_public_cape(&name).await? {
+        Some(cape) => Ok(Some(CapeView {
+            data: cape.data,
+            updated_at: cape.updated_at,
+        })),
+        None => Ok(None),
+    }
+}
+
+/// Refreshes the active Mono account's cached skin from the public endpoint.
+///
+/// The in-game Mono menu can upload or remove a skin while Minecraft is
+/// running, so the launcher calls this when the game exits or the window
+/// regains focus. The cache is only rewritten when the backend metadata
+/// actually changed, so an in-game local skin saved while signed out isn't
+/// clobbered by a stale server copy.
+#[tauri::command]
+pub async fn sync_active_skin(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+) -> Result<StoreView, String> {
+    let mut store = load_store(&app)?;
+    let Some(account_id) = store.active.clone() else {
+        return Ok(view(&app, &store, &sessions));
+    };
+    let Some(account) = store.account_by_id(&account_id).cloned() else {
+        return Ok(view(&app, &store, &sessions));
+    };
+    if account.kind != "mono" {
+        return Ok(view(&app, &store, &sessions));
+    }
+    let mut changed = false;
+    match fetch_public_skin(&account.minecraft_name).await {
+        Ok(Some(skin)) => {
+            let model = normalize_skin_model(Some(&skin.model));
+            let unchanged = skin.updated_at == account.skin_updated_at
+                && model == normalize_skin_model(Some(&account.skin_model))
+                && account_has_skin(&app, &account.id);
+            if !unchanged {
+                if let Ok(bytes) = valid_skin_png(&skin.data) {
+                    let path = skin_cache_path(&app, &account.id)?;
+                    fsutil::write_atomic(&path, &bytes)?;
+                    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == account.id) {
+                        acc.skin_model = model;
+                        acc.skin_updated_at = skin.updated_at;
+                    }
+                    changed = true;
+                }
+            }
+        }
+        Ok(None) => {
+            // No skin on the server. Drop a cached copy left over from before an
+            // in-game removal; leave an already-default account untouched.
+            if account.skin_updated_at != 0 || account_has_skin(&app, &account.id) {
+                remove_cached_skin(&app, &account.id);
+                if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == account.id) {
+                    acc.skin_model = default_skin_model();
+                    acc.skin_updated_at = 0;
+                }
+                changed = true;
+            }
+        }
+        Err(_) => {}
+    }
+    match fetch_public_cape(&account.minecraft_name).await {
+        Ok(Some(cape)) => {
+            let unchanged = cape.updated_at == account.cape_updated_at
+                && account_has_cape(&app, &account.id);
+            if !unchanged {
+                if let Ok(bytes) = valid_cape_png(&cape.data) {
+                    let path = cape_cache_path(&app, &account.id)?;
+                    fsutil::write_atomic(&path, &bytes)?;
+                    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == account.id) {
+                        acc.cape_updated_at = cape.updated_at;
+                    }
+                    changed = true;
+                }
+            }
+        }
+        Ok(None) => {
+            if account.cape_updated_at != 0 || account_has_cape(&app, &account.id) {
+                remove_cached_cape(&app, &account.id);
+                if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == account.id) {
+                    acc.cape_updated_at = 0;
+                }
+                changed = true;
+            }
+        }
+        Err(_) => {}
+    }
+    if changed {
+        save_store(&app, &store)?;
+    }
+    Ok(view(&app, &store, &sessions))
 }
 
 /// Uploads a new 64x64 PNG skin to the account service and caches it locally.
@@ -1113,6 +1382,77 @@ pub async fn remove_account_skin(
         acc.skin_updated_at = 0;
     }
     remove_cached_skin(&app, &id);
+    save_store(&app, &store)?;
+    Ok(view(&app, &store, &sessions))
+}
+
+/// Uploads a new 64x32 PNG cape to the account service and caches it locally.
+#[tauri::command]
+pub async fn set_account_cape(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    id: String,
+    data: String,
+) -> Result<StoreView, String> {
+    let data = data.trim().to_string();
+    let bytes = valid_cape_png(&data)?;
+    let mut store = load_store(&app)?;
+    let account = store
+        .account_by_id(&id)
+        .cloned()
+        .ok_or("Account not found.")?;
+    if account.kind != "mono" {
+        return Err("Only Mono Accounts can use custom capes.".into());
+    }
+    let token = sessions.token(&id).ok_or_else(|| {
+        format!(
+            "Sign in to {} with Google before changing its cape.",
+            account.name
+        )
+    })?;
+    let value = api_request(
+        Method::POST,
+        "/me/cape",
+        Some(&token),
+        Some(json!({ "data": data })),
+    )
+    .await?;
+    let updated_at = parse_cape_meta(&value);
+    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == id) {
+        acc.cape_updated_at = updated_at;
+    }
+    let path = cape_cache_path(&app, &id)?;
+    fsutil::write_atomic(&path, &bytes)?;
+    save_store(&app, &store)?;
+    Ok(view(&app, &store, &sessions))
+}
+
+/// Removes the custom cape on the account service and deletes the local cache.
+#[tauri::command]
+pub async fn remove_account_cape(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    id: String,
+) -> Result<StoreView, String> {
+    let mut store = load_store(&app)?;
+    let account = store
+        .account_by_id(&id)
+        .cloned()
+        .ok_or("Account not found.")?;
+    if account.kind != "mono" {
+        return Err("Only Mono Accounts can use custom capes.".into());
+    }
+    let token = sessions.token(&id).ok_or_else(|| {
+        format!(
+            "Sign in to {} with Google before changing its cape.",
+            account.name
+        )
+    })?;
+    api_request(Method::DELETE, "/me/cape", Some(&token), None).await?;
+    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == id) {
+        acc.cape_updated_at = 0;
+    }
+    remove_cached_cape(&app, &id);
     save_store(&app, &store)?;
     Ok(view(&app, &store, &sessions))
 }
@@ -1211,7 +1551,7 @@ pub fn clear_sessions(sessions: &Sessions) {
 mod tests {
     use super::{
         account_from_name, authorize_launch, normalize_skin_model, normalize_username,
-        offline_uuid, parse_skin_model_input, parse_sign_in, remember_account, valid_skin_png,
+        offline_uuid, parse_skin_model_input, parse_sign_in, remember_account, valid_cape_png, valid_skin_png,
         Account, LegacyAccount, Sessions, Store,
     };
     use base64::Engine as _;

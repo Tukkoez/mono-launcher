@@ -8,13 +8,16 @@
  *   GET  /config                        -> { googleClientId, googleEnabled }
  *   POST /auth/google/exchange          { code, redirectUri, username? } -> { token, username, minecraftName }
  *   POST /logout                        Bearer -> { ok }
- *   GET  /me                            Bearer -> { username, minecraftName, provider, online, hosting, address, skinModel, skinUpdatedAt, hasSkin }
+ *   GET  /me                            Bearer -> { username, minecraftName, provider, online, hosting, address, skinModel, skinUpdatedAt, hasSkin, capeUpdatedAt, hasCape }
  *   POST /me/minecraft                  Bearer + { name } -> { ok, username, minecraftName }
  *   POST /me/skin                       Bearer + { data, model } -> { ok, username, minecraftName, skinModel, skinUpdatedAt }
  *   DELETE /me/skin                     Bearer -> { ok, username, minecraftName, skinModel, skinUpdatedAt }
+ *   POST /me/cape                       Bearer + { data } -> { ok, username, minecraftName, capeUpdatedAt }
+ *   DELETE /me/cape                     Bearer -> { ok, username, minecraftName, capeUpdatedAt }
  *   GET  /skins/:name                   public -> { ok, username, minecraftName, model, updatedAt, data }
+ *   GET  /capes/:name                   public -> { ok, username, minecraftName, updatedAt, data }
  *
- *   GET  /friends                       Bearer -> { friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt}], incoming:[name], outgoing:[name] }
+ *   GET  /friends                       Bearer -> { friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt,capeUpdatedAt}], incoming:[name], outgoing:[name] }
  *   POST /friends/add                   Bearer + { name } -> { status: "requested"|"friends" }
  *   POST /friends/accept                Bearer + { name } -> { status: "friends" }
  *   POST /friends/remove                Bearer + { name } -> { ok }
@@ -249,7 +252,7 @@ async function authenticate(request, env) {
   const row = await env.DB.prepare(
     `SELECT s.token_hash, s.expires_at, a.id, a.username, a.username_lower,
             a.minecraft_name, a.created_at, a.updated_at, a.last_seen, a.world,
-            a.auth_provider, a.skin_model, a.skin_updated_at
+            a.auth_provider, a.skin_model, a.skin_updated_at, a.cape_updated_at
      FROM sessions s JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = ?`,
   )
@@ -281,7 +284,8 @@ async function handleLogout(env, auth) {
 async function handleMe(env, auth) {
   const row = await env.DB.prepare(
     `SELECT username, minecraft_name, auth_provider, last_seen, world,
-            skin_model, skin_updated_at, (skin_png IS NOT NULL) AS has_skin
+            skin_model, skin_updated_at, (skin_png IS NOT NULL) AS has_skin,
+            cape_updated_at, (cape_png IS NOT NULL) AS has_cape
      FROM accounts WHERE id = ?`,
   )
     .bind(auth.account.id)
@@ -298,6 +302,8 @@ async function handleMe(env, auth) {
     address,
     ...skin,
     hasSkin: Boolean(row && (row.has_skin || row.skin_png)),
+    capeUpdatedAt: Math.max(0, Math.floor(Number(row && row.cape_updated_at) || 0)),
+    hasCape: Boolean(row && (row.has_cape || row.cape_png)),
   });
 }
 
@@ -312,8 +318,8 @@ function skinPayload(row) {
   };
 }
 
-/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
-function validSkinPng(value) {
+/** Accepts only a base64-encoded PNG of the requested dimensions up to 128 KB. */
+function validPng(value, width, height) {
   if (typeof value !== "string") return null;
   const data = value.trim();
   if (!data || data.length > Math.ceil(MAX_SKIN_PNG_BYTES / 3) * 4 + 4) return null;
@@ -331,7 +337,17 @@ function validSkinPng(value) {
   for (let i = 0; i < signature.length; i++) if (bytes[i] !== signature[i]) return null;
   if (bytes[12] !== 73 || bytes[13] !== 72 || bytes[14] !== 68 || bytes[15] !== 82) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return view.getUint32(16) === 64 && view.getUint32(20) === 64 ? data : null;
+  return view.getUint32(16) === width && view.getUint32(20) === height ? data : null;
+}
+
+/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
+function validSkinPng(value) {
+  return validPng(value, 64, 64);
+}
+
+/** Accepts only a base64-encoded 64x32 cape PNG up to 128 KB. */
+function validCapePng(value) {
+  return validPng(value, 64, 32);
 }
 
 /** Changes only the Minecraft player name. The Mono username is immutable. */
@@ -441,6 +457,73 @@ async function handlePublicSkin(env, rawName) {
   });
 }
 
+async function handleUpdateCape(request, env, auth) {
+  const body = await readBody(request, MAX_SKIN_BODY_BYTES);
+  if (!body) return fail(400, "bad_request", "Invalid or oversized cape upload.");
+  const data = validCapePng(body.data ?? body.png);
+  if (!data) {
+    return fail(400, "invalid_cape", "Capes must be a 64x32 PNG image up to 128 KB.");
+  }
+  const now = Date.now();
+  await env.DB.prepare(
+    `UPDATE accounts
+     SET cape_png = ?, cape_updated_at = ?, updated_at = ?
+     WHERE id = ?`,
+  )
+    .bind(data, now, now, auth.account.id)
+    .run();
+  return json({
+    ok: true,
+    username: auth.account.username,
+    minecraftName: auth.account.minecraft_name || auth.account.username,
+    capeUpdatedAt: now,
+  });
+}
+
+async function handleRemoveCape(env, auth) {
+  const now = Date.now();
+  await env.DB.prepare(
+    `UPDATE accounts
+     SET cape_png = NULL, cape_updated_at = 0, updated_at = ?
+     WHERE id = ?`,
+  )
+    .bind(now, auth.account.id)
+    .run();
+  return json({
+    ok: true,
+    username: auth.account.username,
+    minecraftName: auth.account.minecraft_name || auth.account.username,
+    capeUpdatedAt: 0,
+  });
+}
+
+async function handlePublicCape(env, rawName) {
+  let name = "";
+  try {
+    name = decodeURIComponent(rawName).replace(/\.png$/i, "");
+  } catch {
+    return fail(404, "not_found", "No such cape.");
+  }
+  if (!USERNAME_RE.test(name)) return fail(404, "cape_not_found", "No custom cape is set for that player.");
+  const lower = name.toLowerCase();
+  const row = await env.DB.prepare(
+    `SELECT username, minecraft_name, cape_png, cape_updated_at
+     FROM accounts
+     WHERE username_lower = ?1 OR minecraft_name_lower = ?1
+     LIMIT 1`,
+  )
+    .bind(lower)
+    .first();
+  if (!row || !row.cape_png) return fail(404, "cape_not_found", "No custom cape is set for that player.");
+  return json({
+    ok: true,
+    username: row.username,
+    minecraftName: row.minecraft_name || row.username,
+    updatedAt: Math.max(0, Math.floor(Number(row.cape_updated_at) || 0)),
+    data: row.cape_png,
+  });
+}
+
 /* ---------- Friends ---------- */
 
 async function resolveAccount(env, name) {
@@ -471,7 +554,7 @@ async function areFriends(env, a, b) {
 async function friendsPayload(env, me) {
   const rows = await env.DB.prepare(
     `SELECT f.status, f.requested_by, o.id, o.username, o.minecraft_name,
-            o.last_seen, o.world, o.skin_model, o.skin_updated_at
+            o.last_seen, o.world, o.skin_model, o.skin_updated_at, o.cape_updated_at
      FROM friends f
      JOIN accounts o ON o.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END
      WHERE f.a = ?1 OR f.b = ?1
@@ -494,6 +577,7 @@ async function friendsPayload(env, me) {
         host: online && row.world ? row.world : null,
         skinModel: skin.skinModel,
         skinUpdatedAt: skin.skinUpdatedAt,
+        capeUpdatedAt: Math.max(0, Math.floor(Number(row.cape_updated_at) || 0)),
       });
     } else if (row.requested_by === me.id) {
       outgoing.push(row.username);
@@ -858,7 +942,7 @@ async function handleGoogleExchange(request, env) {
   const now = Date.now();
   let account = await env.DB.prepare(
     `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider,
-            skin_model, skin_updated_at
+            skin_model, skin_updated_at, cape_updated_at
      FROM accounts WHERE google_sub = ?`,
   )
     .bind(info.sub)
@@ -922,6 +1006,7 @@ async function handleGoogleExchange(request, env) {
         auth_provider: "google",
         skin_model: "classic",
         skin_updated_at: 0,
+        cape_updated_at: 0,
       };
     } catch (e) {
       if (desired && String(e).includes("UNIQUE")) {
@@ -933,7 +1018,7 @@ async function handleGoogleExchange(request, env) {
       }
       account = await env.DB.prepare(
         `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider,
-                skin_model, skin_updated_at
+                skin_model, skin_updated_at, cape_updated_at
          FROM accounts WHERE google_sub = ?`,
       )
         .bind(info.sub)
@@ -950,6 +1035,7 @@ async function handleGoogleExchange(request, env) {
     minecraftName: account.minecraft_name || account.username,
     skinModel: skin.skinModel,
     skinUpdatedAt: skin.skinUpdatedAt,
+    capeUpdatedAt: Math.max(0, Math.floor(Number(account.cape_updated_at) || 0)),
   });
 }
 
@@ -968,6 +1054,9 @@ async function route(request, env) {
   if (method === "GET" && path.startsWith("/skins/")) {
     return handlePublicSkin(env, path.slice("/skins/".length));
   }
+  if (method === "GET" && path.startsWith("/capes/")) {
+    return handlePublicCape(env, path.slice("/capes/".length));
+  }
 
   const key = `${method} ${path}`;
   if (key === "POST /register" || key === "POST /login" || key === "POST /password") {
@@ -981,6 +1070,8 @@ async function route(request, env) {
     "POST /me/minecraft",
     "POST /me/skin",
     "DELETE /me/skin",
+    "POST /me/cape",
+    "DELETE /me/cape",
     "GET /friends",
     "POST /friends/add",
     "POST /friends/accept",
@@ -1008,6 +1099,10 @@ async function route(request, env) {
       return handleUpdateSkin(request, env, auth);
     case "DELETE /me/skin":
       return handleRemoveSkin(env, auth);
+    case "POST /me/cape":
+      return handleUpdateCape(request, env, auth);
+    case "DELETE /me/cape":
+      return handleRemoveCape(env, auth);
     case "GET /friends":
       return json(await friendsPayload(env, auth.account));
     case "POST /friends/add":

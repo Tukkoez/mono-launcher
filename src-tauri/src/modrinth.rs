@@ -86,6 +86,31 @@ pub const CURATED_MODS: &[CuratedMod] = &[
         role: "World generation",
     },
     CuratedMod {
+        slug: "c2me-fabric",
+        name: "C2ME",
+        role: "Parallel chunk generation & loading",
+    },
+    CuratedMod {
+        slug: "threadtweak",
+        name: "ThreadTweak",
+        role: "Smoother thread scheduling",
+    },
+    CuratedMod {
+        slug: "clumps",
+        name: "Clumps",
+        role: "Batches XP orbs",
+    },
+    CuratedMod {
+        slug: "ebe",
+        name: "Enhanced Block Entities",
+        role: "Faster chests & block entities",
+    },
+    CuratedMod {
+        slug: "cull-less-leaves",
+        name: "Cull Less Leaves",
+        role: "Skips hidden leaf faces",
+    },
+    CuratedMod {
         slug: "fabric-api",
         name: "Fabric API",
         role: "Required mod library",
