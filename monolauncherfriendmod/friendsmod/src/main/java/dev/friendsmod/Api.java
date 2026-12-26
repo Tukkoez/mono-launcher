@@ -12,7 +12,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
-/** Thin async HTTP/JSON client for the backend. */
+                                                   
 public final class Api {
     public static final class ApiException extends RuntimeException {
         public final int status;
@@ -37,7 +37,7 @@ public final class Api {
         });
     }
 
-    /** Human-readable message from a (possibly wrapped) failure. */
+                                                                    
     public static String describe(Throwable t) {
         while (t instanceof CompletionException && t.getCause() != null) t = t.getCause();
         if (t instanceof ApiException) return t.getMessage();

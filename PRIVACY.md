@@ -27,11 +27,14 @@ This policy explains the limited information involved.
   from the OS keychain and signs the session out on the backend. If no OS
   credential store is available, the token is kept in memory only for the
   current run. FriendsMod's config file stores only the backend URL, last
-  username and in-game UI preferences (theme, accent, backdrop dim, panel style,
-  HUD toggle/corner and setup completion); session tokens are never saved.
+  username and in-game UI preferences (theme, accent, backdrop dim, frosted blur,
+  rounded panels, HUD toggle/corner/widgets and setup completion); session tokens
+  are never saved.
 - The launcher keeps a small local record of which Mono Accounts you have used
-  on this PC (permanent Mono username, separate Minecraft player name, player
-  UUID, skin model/timestamp, cape timestamp and which account was active), plus
+  on this PC (permanent Mono username, Google account email used only to show a
+  masked address like `t••••@gmail.com` in the sidebar, separate Minecraft
+  player name, player UUID, skin model/timestamp, cape timestamp and which
+  account was active), plus
   cached copies of each account's custom skin PNG in `skins/<account-id>.png` and
   custom cape PNG in `capes/<account-id>.png` for preview and in-game use. The
   game's in-game Skin tab also keeps its own applied skin and cape copies in
@@ -45,7 +48,8 @@ This policy explains the limited information involved.
 
 Mono Accounts are Google-only. When you continue with Google, Google handles
 authentication in your browser and Mono receives your Google account ID and
-email address to create or match your Mono Account. Mono never receives your
+email address to create or match your Mono Account, and returns that address to
+the signed-in app so the sidebar can show it masked. Mono never receives your
 Google password. The backend stores:
 
 - your Google account ID and email address;
@@ -112,11 +116,13 @@ via router TCP port forwarding).
 Mono relies on Cloudflare (hosted accounts/friends backend and database), GitHub
 (releases, updates and the project website), Google (authentication when you
 sign in to a Mono Account) and, only when you choose to create an Optimized
-modpack or import/export a `.mrpack`, Modrinth (its API and CDN for mod metadata
-and file downloads). Creating an Optimized modpack asks Modrinth for compatible
-Fabric 1.21.1 versions and downloads the listed mod jars directly from
-Modrinth's CDN; those requests include normal web request data such as your IP
-address and Mono's launcher User-Agent, but not your Mono Account token,
+modpack, create or launch a Mono instance that needs the OneClient pack, or
+import/export a `.mrpack`, Modrinth (its API and CDN for mod metadata and file
+downloads). Creating an Optimized modpack asks Modrinth for compatible Fabric
+1.21.1 versions, and Mono instances first check a local `oneclientstuff/`
+folder for that Minecraft version before downloading the matching OneClient
+pack from Modrinth; those requests include normal web request data such as your
+IP address and Mono's launcher User-Agent, but not your Mono Account token,
 username or email. Imported `.mrpack` files may reference other download hosts
 listed inside the pack and fetch those files when you import the pack. Mono's
 update checker contacts GitHub to look for signed releases. We do not share data

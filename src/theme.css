@@ -1,12 +1,12 @@
-/* ==========================================================================
-   Mono Launcher appearance layer
-   Mono (default black & white) and Mono Glass interface styles, accent
-   palettes, custom themes and the glass shell (sidebar search, social rail,
-   tab shortcuts, command palette).
-   Loaded after styles.css / extras.css so it can refine the shared tokens.
-   ========================================================================== */
+                                                                             
+                                 
+                                                                       
+                                                                            
+                                   
+                                                                           
+                                                                                
 
-/* ---------- Mono (default): black glass, white accent ---------------------- */
+                                                                                 
 :root[data-theme="dark"] {
   --bg: #070708;
   --surface: #0d0d0f;
@@ -77,7 +77,7 @@
   color-scheme: light;
 }
 
-/* ---------- Mono Glass: frosted navy glass, ice text ----------------------- */
+                                                                                 
 :root[data-theme="dark"][data-theme-style="monoglass"] {
   --bg: #0a0f16;
   --surface: #0f151e;
@@ -146,8 +146,8 @@
   --glass-edge: rgba(20, 40, 90, .05);
 }
 
-/* ---------- Accent palettes ------------------------------------------------ */
-/* Monochrome is the default; colour presets are opt-in. */
+                                                                                 
+                                                           
 :root[data-accents="on"][data-accent="mono"][data-theme="dark"] {
   --play: #f1f1ee;
   --play-2: #c8c8c3;
@@ -294,7 +294,7 @@
   --ambient: rgba(184, 94, 32, .06);
 }
 
-/* Accents off keeps the interface monochrome, with readable status colors. */
+                                                                              
 :root[data-accents="off"] {
   --play: var(--fg);
   --play-2: var(--fg);
@@ -308,7 +308,7 @@
   --ambient: transparent;
 }
 
-/* ---------- Ambient canvas + glass shell ----------------------------------- */
+                                                                                 
 body {
   background:
     radial-gradient(900px 520px at 92% -12%, var(--ambient), transparent 62%),
@@ -420,7 +420,7 @@ body {
 .tab.on .tab-mark { display: none; }
 .tab-badge { background: var(--play); color: var(--play-ink); box-shadow: 0 0 12px var(--glow); }
 
-/* Social rail: sidebar friends */
+                                  
 .side-social {
   display: flex;
   flex-direction: column;
@@ -523,7 +523,7 @@ body {
   filter: brightness(1.06);
 }
 
-/* ---------- Glass surfaces + typography ------------------------------------ */
+                                                                                 
 .page-head h1 { color: var(--fg); }
 .kicker { color: var(--muted); }
 
@@ -584,7 +584,7 @@ body {
   -webkit-backdrop-filter: blur(14px) saturate(125%);
 }
 
-/* ---------- Controls ------------------------------------------------------- */
+                                                                                 
 button { border-radius: 11px; }
 button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
 button.soft {
@@ -706,7 +706,7 @@ input[type="range"]::-webkit-slider-thumb {
 .avatar.large { border-radius: 15px; }
 .avatar.small { border-radius: 10px; }
 
-/* ---------- Modal glass ---------------------------------------------------- */
+                                                                                 
 .modal::backdrop {
   background: color-mix(in srgb, var(--bg) 62%, rgba(2, 4, 8, .78));
   backdrop-filter: blur(12px) saturate(120%);
@@ -744,7 +744,7 @@ input[type="range"]::-webkit-slider-thumb {
 .skin-default .cape-preview-canvas { margin-top: 2px; }
 .skin-controls .segmented { align-self: flex-start; }
 
-/* ---------- Settings appearance: theme style + accent swatches ------------- */
+                                                                                 
 .appearance-block { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 18px; }
 .theme-style-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .theme-style-card {
@@ -811,7 +811,7 @@ input[type="range"]::-webkit-slider-thumb {
 .accent-chip[data-accent-choice="rose"] .accent-swatch { background: #ff9bb5; }
 .accent-chip[data-accent-choice="orange"] .accent-swatch { background: #ffa66b; }
 
-/* ---------- Command palette (Ctrl/Cmd+K global search) --------------------- */
+                                                                                 
 .cmdk-backdrop {
   position: fixed;
   inset: 0;
@@ -946,7 +946,7 @@ input[type="range"]::-webkit-slider-thumb {
 @keyframes cmdkIn { from { opacity: 0; transform: translateY(-8px) scale(.985); } to { opacity: 1; transform: none; } }
 
 
-/* ---------- Sidebar tab shortcuts ------------------------------------------ */
+                                                                                 
 .sidebar { gap: 14px; overflow-y: auto; scrollbar-width: none; }
 .sidebar::-webkit-scrollbar { display: none; }
 .side-shortcuts {
@@ -1074,7 +1074,7 @@ input[type="range"]::-webkit-slider-thumb {
   color: var(--muted-strong);
 }
 
-/* ---------- Theme presets + custom theme editor ---------------------------- */
+                                                                                 
 .theme-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .theme-preset {
   display: flex;
@@ -1154,7 +1154,7 @@ input[type="range"]::-webkit-slider-thumb {
 .custom-theme-pill button { padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: grid; place-items: center; }
 .custom-theme-pill button:hover:not(:disabled) { color: var(--danger); background: transparent; }
 
-/* ---------- 3D skin viewer -------------------------------------------------- */
+                                                                                  
 .skin3d-viewer { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
 .skin3d-stage {
   position: relative;
@@ -1228,7 +1228,7 @@ input[type="range"]::-webkit-slider-thumb {
 .skin3d-btn:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); color: var(--fg); }
 .skin3d-btn.on { border-color: color-mix(in srgb, var(--play) 60%, var(--line)); color: var(--fg); background: var(--glass); }
 
-/* Skin page */
+               
 .skin-page-grid { display: grid; grid-template-columns: minmax(280px, 1.05fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
 .skin-page-stage {
   position: relative;
@@ -1260,7 +1260,7 @@ input[type="range"]::-webkit-slider-thumb {
 .skin-look-thumb canvas { display: block; }
 .skin-page-note { font-size: 11px; line-height: 1.55; }
 
-/* Onboarding checklist */
+                          
 .setup-checklist {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1330,7 +1330,7 @@ button.setup-step:hover:not(:disabled) { border-color: var(--line-strong); filte
 }
 
 
-/* ---------- Launcher look page + viewer refinements ----------------------- */
+                                                                                
 .custom-theme-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .custom-theme-pill .custom-theme-apply {
   width: auto;
@@ -1356,7 +1356,7 @@ button.setup-step:hover:not(:disabled) { border-color: var(--line-strong); filte
   background: var(--glass);
 }
 
-/* skinview3d live WebGL viewer */
+                                  
 .skin3d-live {
   position: relative;
   width: 100%;
@@ -1454,7 +1454,7 @@ button.setup-step:hover:not(:disabled) { border-color: var(--line-strong); filte
   .skin-look-foot { flex-direction: column; align-items: flex-start; }
 }
 
-/* ---------- Responsive refinements ----------------------------------------- */
+                                                                                 
 @media (max-width: 980px) {
   .side-search { justify-content: center; padding: 9px 0; }
   .side-search span, .side-search kbd { display: none; }
@@ -1476,7 +1476,7 @@ button.setup-step:hover:not(:disabled) { border-color: var(--line-strong); filte
   .cmdk-backdrop, .cmdk { animation: none; }
 }
 
-/* ---------- Boot / loading menu -------------------------------------------- */
+                                                                                 
 .splash {
   position: fixed;
   inset: 0;

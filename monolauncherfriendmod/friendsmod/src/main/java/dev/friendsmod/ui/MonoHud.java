@@ -9,7 +9,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.RenderTickCounter;
 
-/** Mono frosted-glass HUD widgets: Mono status, FPS, coordinates, ping and keystrokes. */
 public final class MonoHud implements HudRenderCallback {
     @Override
     public void onHudRender(DrawContext ctx, RenderTickCounter tickCounter) {
@@ -37,8 +36,8 @@ public final class MonoHud implements HudRenderCallback {
         TextRenderer tr = mc.textRenderer;
         int pad = 8;
         int h = 18;
-        int monoW = tr.getWidth("MONO");
-        int detailW = tr.getWidth(detail);
+        int monoW = MonoFont.width(tr, "MONO", MonoFont.LOGO);
+        int detailW = MonoFont.width(tr, detail, MonoFont.SMALL);
         int w = pad + 8 + monoW + 8 + detailW + pad;
         int sw = ctx.getScaledWindowWidth();
         int sh = ctx.getScaledWindowHeight();
@@ -47,22 +46,20 @@ public final class MonoHud implements HudRenderCallback {
         int y = 6;
 
         int accent = UiTheme.accent();
-        int radius = UiConfig.rounded() ? h / 2 : 0;
-        // Compact drop shadow, then a dark glass pill (the HUD has no blurred world behind it).
-        UiDraw.roundRect(ctx, x - 1, y, w + 2, h + 2, radius > 0 ? radius + 1 : 0, 0x33000000);
-        UiDraw.drawGlassRect(ctx, x, y, w, h, radius, 0xE61A1A1D, 0xDB0E0E10, 0x52FFFFFF, true);
+        int radius = MonoDraw.radiusFor(h / 2);
+        MonoDraw.roundRect(ctx, x - 1, y, w + 2, h + 2, radius > 0 ? radius + 1 : 0, 0x33000000);
+        MonoDraw.panel(ctx, x, y, w, h, 0xF211171C, 0x33D5DBFF, 8);
 
-        // Accent halo + status dot.
         int dotX = x + pad + 2;
         int dotY = y + h / 2;
-        UiDraw.circle(ctx, dotX, dotY, 4, UiTheme.withAlpha(accent, 46));
-        UiDraw.circle(ctx, dotX, dotY, 2, accent);
+        MonoDraw.circle(ctx, dotX, dotY, 4, UiTheme.withAlpha(accent, 46));
+        MonoDraw.circle(ctx, dotX, dotY, 2, accent);
 
         int tx = x + pad + 8;
-        ctx.drawText(tr, "MONO", tx, y + (h - 8) / 2, UiTheme.TEXT, false);
+        MonoFont.draw(ctx, tr, "MONO", tx, y + (h - 9) / 2, UiTheme.TEXT, false, MonoFont.LOGO);
         int dx = tx + monoW + 8;
         ctx.fill(dx - 4, y + 5, dx - 3, y + h - 5, 0x33FFFFFF);
-        ctx.drawText(tr, detail, dx, y + (h - 8) / 2, detailColor, false);
+        MonoFont.draw(ctx, tr, detail, dx, y + (h - 8) / 2, detailColor, false, MonoFont.SMALL);
 
         int rowY = y + h + 4;
         if (UiConfig.hudFps()) {
@@ -75,28 +72,31 @@ public final class MonoHud implements HudRenderCallback {
         }
         if (UiConfig.hudPing()) {
             int ping = 0;
-            PlayerListEntry entry = mc.player.networkHandler.getPlayerListEntry(mc.player.getUuid());
-            if (entry != null) ping = Math.max(0, entry.getLatency());
+            try {
+                if (mc.player.networkHandler != null) {
+                    PlayerListEntry entry = mc.player.networkHandler.getPlayerListEntry(mc.player.getUuid());
+                    if (entry != null) ping = Math.max(0, entry.getLatency());
+                }
+            } catch (Throwable ignored) { }
             int pingColor = ping <= 80 ? UiTheme.SUCCESS : (ping <= 180 ? UiTheme.WARN : UiTheme.DANGER);
             pill(ctx, tr, sw, right, rowY, "PING", ping + " ms", pingColor);
         }
         if (UiConfig.hudKeys()) renderKeystrokes(ctx, tr, mc, sh);
     }
 
-    /** Draws a compact glass stat pill, right- or left-aligned, returning the pill's bottom y. */
     private static int pill(DrawContext ctx, TextRenderer tr, int sw, boolean right, int y, String label, String value, int valueColor) {
         int pad = 6;
         int h = 14;
-        int lw = tr.getWidth(label);
-        int vw = tr.getWidth(value);
+        int lw = MonoFont.width(tr, label, MonoFont.SMALL);
+        int vw = MonoFont.width(tr, value, MonoFont.SMALL);
         int w = pad + lw + 5 + vw + pad;
         int x = right ? sw - w - 6 : 6;
-        int r = UiConfig.rounded() ? 5 : 0;
-        UiDraw.roundRect(ctx, x, y + 1, w, h, r, 0x26000000);
-        UiDraw.drawGlassRect(ctx, x, y, w, h, r, 0xD6202023, 0xD0141416, 0x30FFFFFF, false);
-        ctx.drawText(tr, label, x + pad, y + (h - 8) / 2, UiTheme.accentBright(), false);
+        int r = MonoDraw.radiusFor(5);
+        MonoDraw.roundRect(ctx, x, y + 1, w, h, r, 0x26000000);
+        MonoDraw.panel(ctx, x, y, w, h, 0xE6141B21, 0x2ED5DBFF, 5);
+        MonoFont.draw(ctx, tr, label, x + pad, y + (h - 7) / 2, UiTheme.accentBright(), false, MonoFont.SMALL);
         int vx = x + pad + lw + 5;
-        ctx.drawText(tr, value, vx, y + (h - 8) / 2, valueColor, false);
+        MonoFont.draw(ctx, tr, value, vx, y + (h - 7) / 2, valueColor, false, MonoFont.SMALL);
         return y + h;
     }
 
@@ -120,16 +120,14 @@ public final class MonoHud implements HudRenderCallback {
     }
 
     private static void key(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String label, boolean active) {
-        int r = UiConfig.rounded() ? 4 : 0;
+        int r = MonoDraw.radiusFor(4);
         if (active) {
-            UiDraw.drawGlassRect(ctx, x, y, w, h, r,
-                    UiTheme.lighten(UiTheme.accent(), 0.18f), UiTheme.accent(), UiTheme.accentBorder(), true);
-            int fg = UiTheme.onAccent();
-            ctx.drawText(tr, label, x + (w - tr.getWidth(label)) / 2, y + (h - 8) / 2, fg, false);
+            MonoDraw.panel(ctx, x, y, w, h, UiTheme.accent(), UiTheme.accentBorder(), 4);
+            MonoFont.centered(ctx, tr, label, x + w / 2, y + (h - 7) / 2, UiTheme.onAccent(), MonoFont.SMALL);
         } else {
-            UiDraw.roundRect(ctx, x, y + 1, w, h, r, 0x26000000);
-            UiDraw.drawGlassRect(ctx, x, y, w, h, r, 0xD61C2128, 0xD012161B, 0x30FFFFFF, false);
-            ctx.drawText(tr, label, x + (w - tr.getWidth(label)) / 2, y + (h - 8) / 2, UiTheme.MUTED, false);
+            MonoDraw.roundRect(ctx, x, y + 1, w, h, r, 0x26000000);
+            MonoDraw.panel(ctx, x, y, w, h, 0xE6192229, 0x2ED5DBFF, 4);
+            MonoFont.centered(ctx, tr, label, x + w / 2, y + (h - 7) / 2, UiTheme.MUTED, MonoFont.SMALL);
         }
     }
 }

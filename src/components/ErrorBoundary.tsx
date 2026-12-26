@@ -9,7 +9,7 @@ interface State {
   error: Error | null;
 }
 
-/** Keeps a rendering error in one page from blanking the whole launcher. */
+                                                                            
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
 

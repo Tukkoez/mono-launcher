@@ -1,5 +1,5 @@
-//! Minecraft news feed, fetched and cached in Rust. Java Edition stories lead,
-//! matching the launcher's Home page focus.
+                                                                               
+                                            
 use crate::{cache, net};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

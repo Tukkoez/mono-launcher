@@ -1,6 +1,6 @@
-//! Create Mono's curated Optimized modpack: a Fabric 1.21.1 instance with
-//! verified Modrinth performance mods and MonoOptimise tuned for a high render
-//! distance.
+                                                                          
+                                                                               
+             
 use crate::{
     boost, fsutil,
     instances::{self, Instance},
@@ -57,7 +57,7 @@ pub struct OptimizedPackResult {
     pub jvm_args: String,
 }
 
-/// Metadata the Optimized modpack dialog shows before anything is downloaded.
+                                                                              
 #[tauri::command]
 pub fn optimized_pack_info() -> OptimizedPackInfo {
     OptimizedPackInfo {
@@ -67,9 +67,9 @@ pub fn optimized_pack_info() -> OptimizedPackInfo {
     }
 }
 
-/// Resolve the curated mod list from Modrinth, create a Fabric 1.21.1 instance,
-/// download every jar with SHA-1 verification, and apply Mono Boost + the
-/// instance's chosen render/simulation distances.
+                                                                                
+                                                                          
+                                                  
 #[tauri::command]
 pub async fn create_optimized_modpack(
     app: AppHandle,

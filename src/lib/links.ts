@@ -1,7 +1,7 @@
-/**
- * Public links shown in Settings. The website uses its own copy in
- * `website/app.js`, because it is plain static JS.
- */
+   
+                                                                   
+                                                   
+   
 export const LINKS = {
   website: "https://tukkoez.github.io/mono-launcher/",
   github: "https://github.com/Tukkoez/mono-launcher",

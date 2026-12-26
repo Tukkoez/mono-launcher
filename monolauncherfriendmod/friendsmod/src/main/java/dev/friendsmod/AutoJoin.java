@@ -3,7 +3,7 @@ package dev.friendsmod;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.TitleScreen;
 
-/** Joins a friend's world once their address arrives, when the launcher passed -Dfriendsmod.autoJoin=&lt;name&gt;. */
+                                                                                                                      
 final class AutoJoin {
     private static boolean started = false;
     private static boolean attempted = false;
@@ -23,8 +23,8 @@ final class AutoJoin {
             Chat.error("Couldn't join " + target + ": they aren't hosting a world right now.");
             return;
         }
-        // Wait until no world is loaded and the title screen is ready (or no
-        // screen is open). Avoid interrupting a world or a menu the player uses.
+                                                                             
+                                                                                 
         if (mc.world != null) return;
         if (mc.currentScreen != null && !(mc.currentScreen instanceof TitleScreen)) return;
         for (Social.Friend f : Social.friends().friends()) {

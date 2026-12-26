@@ -1,11 +1,11 @@
-//! In-app updates through the Tauri updater plugin, with a GitHub Releases
-//! fallback for package formats that cannot replace themselves safely (for
-//! example Arch/CachyOS pacman packages or MSI installs).
-//!
-//! Release builds publish a signed `latest.json` and signed updater artifacts
-//! next to the normal installers. The updater verifies the minisign signature
-//! before installing anything. When self-update is unavailable, Settings still
-//! detects newer releases and opens the release page.
+                                                                           
+                                                                           
+                                                          
+   
+                                                                              
+                                                                              
+                                                                               
+                                                      
 use crate::net;
 use serde::Serialize;
 use std::sync::{
@@ -15,8 +15,8 @@ use std::sync::{
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_updater::UpdaterExt;
 
-/// Release builds pass `MONO_GITHUB_REPO=owner/repo`; local builds use the
-/// project's own repository so update checks still work.
+                                                                           
+                                                         
 fn repo() -> &'static str {
     option_env!("MONO_GITHUB_REPO").unwrap_or("Tukkoez/mono-launcher")
 }
@@ -34,7 +34,7 @@ pub struct UpdateInfo {
     pub url: String,
     pub notes: String,
     pub published_at: String,
-    /// True when this build can download, verify and install updates itself.
+                                                                             
     pub self_update: bool,
 }
 
@@ -46,12 +46,12 @@ pub struct UpdateProgress {
     pub total: u64,
 }
 
-/// Guards against starting two in-app installs at once.
+                                                        
 #[derive(Default)]
 pub struct Updating(AtomicBool);
 
 fn numeric(value: &str) -> Vec<u64> {
-    // Ignore pre-release/build metadata: 1.0.0-beta.2 is not newer than 1.0.0.
+                                                                               
     let release = value
         .trim()
         .trim_start_matches(['v', 'V'])
@@ -82,9 +82,9 @@ fn newer(latest: &str, current: &str) -> bool {
     false
 }
 
-/// The running bundle can replace itself in place when the Tauri updater knows
-/// how to install this bundle type. Pacman/unknown bundles (and MSI installs
-/// where Windows needs an installer prompt) use the release-page fallback.
+                                                                               
+                                                                             
+                                                                           
 pub fn self_update_supported() -> bool {
     use tauri::utils::config::BundleType;
     matches!(
@@ -132,8 +132,8 @@ async fn github_latest() -> Result<UpdateInfo, String> {
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
-    // Formats the updater cannot replace in place are checked against the
-    // GitHub Releases API so Settings can still offer the release page.
+                                                                          
+                                                                        
     if !self_update_supported() {
         return github_latest().await;
     }
@@ -167,14 +167,14 @@ pub async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
             published_at: String::new(),
             self_update: true,
         }),
-        // No published latest.json yet, an unsupported target or an offline
-        // endpoint: fall back to the GitHub release metadata.
+                                                                            
+                                                              
         Err(_) => github_latest().await,
     }
 }
 
-/// Re-check, download with signature verification, emit progress and install.
-/// The caller asks the user to restart (or the Windows installer does it).
+                                                                              
+                                                                           
 #[tauri::command]
 pub async fn install_update(app: AppHandle, updating: State<'_, Updating>) -> Result<(), String> {
     if !self_update_supported() {
@@ -300,7 +300,7 @@ fn friendly_install_error(raw: &str) -> String {
     }
 }
 
-/// Relaunch into the newly installed version.
+                                              
 #[tauri::command]
 pub fn restart_app(app: AppHandle) {
     app.restart();

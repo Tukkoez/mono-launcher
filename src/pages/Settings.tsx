@@ -370,7 +370,7 @@ export function Settings({ c }: { c: Ctx }) {
                 <div className="custom-theme-row">
                   <label className="field">Theme name
                     <input value={themeName} maxLength={28} onChange={(e) => setThemeName(e.target.value)}
-                      placeholder="Midnight Mirror" />
+                      placeholder="My custom theme" />
                   </label>
                   <label className="field">Base
                     <Select value={themeBase} onChange={(e) => setThemeBase(e.target.value as Theme)}>
@@ -647,9 +647,9 @@ export function Settings({ c }: { c: Ctx }) {
                     {draft.performanceProfile && <span className="tag boost-tag"><span className="tag-dot ok-dot" />Active</span>}
                   </strong>
                   <p className="muted small-text">
-                    One click applies tuned G1GC JVM flags and the bundled MonoOptimise high-distance preset for
-                    Minecraft 1.21.1 on Vanilla, Fabric or Quilt. Existing mods stay untouched. For a full FPS stack
-                    with Sodium, Lithium, C2ME, Entity Culling and more, build an Optimized modpack from Instances.
+                    One click applies tuned G1GC JVM flags and the bundled MonoOptimise high-distance preset on
+                    supported instances. Existing mods stay untouched. For a full FPS stack with Sodium, Lithium,
+                    C2ME, Entity Culling and more, build an Optimized modpack from Instances.
                   </p>
                 </div>
                 <button
@@ -665,7 +665,7 @@ export function Settings({ c }: { c: Ctx }) {
               <div className="boost-highlights">
                 <div><AnyIcon name="bolt" size={15} /><span><strong>High-distance preset</strong><em>MonoOptimise keeps visuals sharp while trimming hidden-entity and particle work.</em></span></div>
                 <div><AnyIcon name="memory" size={15} /><span><strong>Tuned G1GC flags</strong><em>Shorter pauses, string deduplication and steadier frame times without changing your mods.</em></span></div>
-                <div><AnyIcon name="shield" size={15} /><span><strong>Zero downloads</strong><em>Bundled MonoOptimise applies instantly on supported 1.21.1 instances. For the full mod stack use the Optimized modpack.</em></span></div>
+                <div><AnyIcon name="shield" size={15} /><span><strong>Zero downloads</strong><em>Bundled MonoOptimise applies instantly on compatible instances. For the full mod stack use the Optimized modpack.</em></span></div>
               </div>
               <div className="opt-presets" role="group" aria-label="Performance distance presets">
                 {[
@@ -721,7 +721,7 @@ export function Settings({ c }: { c: Ctx }) {
                   <span className="muted small-text">
                     JVM arguments were tuned for {draft.mcVersion}. The next launch starts with those flags; the
                     bundled MonoOptimise mod applies its in-game tweaks at {draft.viewDistance} chunk render /{" "}
-                    {draft.simulationDistance} simulation distance when Minecraft 1.21.1 launches through Mono.
+                    {draft.simulationDistance} simulation distance when Minecraft launches through Mono.
                   </span>
                 </div>
               ) : draft.performanceProfile && (
@@ -743,8 +743,8 @@ export function Settings({ c }: { c: Ctx }) {
           </>
         ) : (
           <EmptyState icon="box" title="No active instance"
-            action={<button className="solid with-icon" onClick={() => c.navigate("Instances")}><Icon name="plus" size={16} />Create an instance</button>}>
-            Select or create an instance to edit its Java, memory and JVM arguments.
+            action={<button className="solid with-icon" onClick={() => c.navigate("Instances")}><Icon name="plus" size={16} />Create</button>}>
+            Select or create your instance to edit its Java, memory and JVM arguments.
           </EmptyState>
         )}
       </div>

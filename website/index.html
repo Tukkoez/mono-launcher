@@ -12,7 +12,7 @@
         const stored = localStorage.getItem("mono-theme");
         const light = window.matchMedia("(prefers-color-scheme: light)").matches;
         document.documentElement.dataset.theme = stored || (light ? "light" : "dark");
-      } catch { /* keep the default dark theme */ }
+      } catch { }
     })();
   </script>
   <meta property="og:title" content="Mono Launcher" />
@@ -385,7 +385,7 @@
                       <small>Classic or 3-pixel slim arms.</small>
                     </div>
                     <button type="button" class="pv-toggle is-on" id="pv-cape-toggle" aria-pressed="true">
-                      <span><strong>Cape</strong><small>Midnight Mirror · 64×32</small></span>
+                      <span><strong>Cape</strong><small>Custom cape · 64×32</small></span>
                       <i aria-hidden="true"></i>
                     </button>
                     <div class="pv-field-card">
@@ -476,7 +476,7 @@
                     <span class="pv-chip">Sidebar tab shortcuts</span>
                     <span class="pv-chip">Alt + 1…9</span>
                     <span class="pv-chip">Ctrl K command palette</span>
-                    <span class="pv-chip">Midnight Mirror panorama</span>
+                    <span class="pv-chip">Custom themes</span>
                   </div>
                 </div>
               </section>
@@ -517,7 +517,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Google accounts</h3>
-          <button class="info" type="button" data-tip="Mono Accounts are Google-only: sign in on any PC with no Mono password. The backend stores your Google account ID, email, permanent Mono username, separate editable Minecraft player name and its UUID, an optional public 64x64 classic or slim custom skin and 64x32 cape, plus hashed session tokens. Your active raw token stays in memory while Mono runs and is saved in your OS keychain so you stay signed in across restarts; signing out removes it." aria-label="More about Google Mono Accounts" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="Mono Accounts are Google-only: sign in on any PC with no Mono password. The sidebar shows your Mono username above a masked Google email like t••••@gmail.com — the full address is never displayed. The backend stores your Google account ID, email, permanent Mono username, separate editable Minecraft player name and its UUID, an optional public 64x64 classic or slim custom skin and 64x32 cape, plus hashed session tokens. Your active raw token stays in memory while Mono runs and is saved in your OS keychain so you stay signed in across restarts; signing out removes it." aria-label="More about Google Mono Accounts" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -557,7 +557,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
           </span>
           <h3>Bundled mods</h3>
-          <button class="info" type="button" data-tip="FriendsMod, MonoOptimise and Fabric API ship with Mono and load on Minecraft 1.21.1 Vanilla, Fabric and Quilt. Nothing extra to download. FriendsMod adds the Mono in-game menu with Home, Friends, Skin, Appearance and Boost tabs." aria-label="More about bundled mods" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="FriendsMod, MonoOptimise and Fabric API ship with Mono and load on Minecraft 1.21.1 Vanilla, Fabric and Quilt. Nothing extra to download. FriendsMod adds the Mono in-game menu with Home, Friends, Skin, Appearance and Boost tabs: a rounded dark glass window over the blurred vanilla panorama or world, with a sidebar, grouped navigation, header search, category chips, cards, toggle rows, skin/cape editing and a first-run setup plus optional corner HUD." aria-label="More about bundled mods" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>
@@ -627,7 +627,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9 6.3 6.3m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Themes</h3>
-          <button class="info" type="button" data-tip="Mono black glass with white accents by default. 10 presets including Mono Glass, Mono Light, Ocean, Forest, Violet Glass, Rose Glass and Amber Light, 8 accents, custom themes saved locally, the Midnight Mirror panorama, sidebar tab shortcuts with Alt + 1…9, Ctrl K command palette and an interactive first-run tour." aria-label="More about themes and customization" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="Mono black glass with white accents by default. 10 presets including Mono Glass, Mono Light, Ocean, Forest, Violet Glass, Rose Glass and Amber Light, 8 accents, custom themes saved locally, sidebar tab shortcuts with Alt + 1…9, Ctrl K command palette and an interactive first-run tour." aria-label="More about themes and customization" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>

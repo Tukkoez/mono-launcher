@@ -1,8 +1,8 @@
-//! Mono instance backup import/export and Modrinth `.mrpack` import/export.
-//!
-//! Creating the Optimized modpack downloads curated performance mods from
-//! Modrinth (see `modpack.rs`); this module handles portable backups and
-//! importing/exporting user-supplied `.mrpack` files.
+                                                                            
+   
+                                                                          
+                                                                         
+                                                      
 use crate::{
     instances::{self, Instance},
     net,
@@ -69,7 +69,7 @@ fn task(app: &AppHandle, id: &str, label: &str, done: u64, total: u64) {
     );
 }
 
-// ---------------------------------------------------------------- Modrinth (.mrpack)
+                                                                                      
 
 fn read_mrpack_index(path: &Path) -> Result<Value, String> {
     let file = fs::File::open(path).map_err(|e| format!("Could not open the modpack: {e}"))?;
@@ -220,7 +220,7 @@ async fn import_mrpack_file(
     .await;
 
     if let Err(err) = result {
-        // A failed import must not leave a half-populated instance in the library.
+                                                                                   
         if let Ok(dir) = instance_dir(app, &inst.id) {
             let _ = fs::remove_dir_all(dir);
         }
@@ -229,8 +229,8 @@ async fn import_mrpack_file(
     Ok(inst)
 }
 
-/// Loader dependency values for a shared `.mrpack`. A pinned loader version
-/// from an imported pack is preserved instead of silently upgrading it.
+                                                                            
+                                                                        
 async fn loader_dependency(loader: &str, mc: &str, pinned: &str) -> Option<(&'static str, String)> {
     if !pinned.trim().is_empty() {
         let key = match loader {
@@ -241,8 +241,8 @@ async fn loader_dependency(loader: &str, mc: &str, pinned: &str) -> Option<(&'st
             _ => return None,
         };
         let value = pinned.trim();
-        // Forge's own coordinate is "1.20.1-47.2.0", but Modrinth stores just
-        // the loader build ("47.2.0").
+                                                                              
+                                       
         let value = if loader == "forge" {
             value.strip_prefix(&format!("{mc}-")).unwrap_or(value)
         } else {
@@ -310,7 +310,7 @@ async fn loader_dependency(loader: &str, mc: &str, pinned: &str) -> Option<(&'st
     }
 }
 
-// ---------------------------------------------------------------- Mono backups
+                                                                                
 
 fn probe_archive(path: &Path) -> Result<&'static str, String> {
     let file = fs::File::open(path).map_err(|e| format!("Could not read the file: {e}"))?;
@@ -422,8 +422,8 @@ fn zip_options(rel: &str) -> zip::write::SimpleFileOptions {
     })
 }
 
-/// format: "zip" (everything, restorable by Mono) or "mrpack" (Modrinth modpack,
-/// files stored as overrides and worlds/logs excluded).
+                                                                                 
+                                                        
 #[tauri::command]
 pub async fn export_instance(
     app: AppHandle,
@@ -524,7 +524,7 @@ pub async fn export_instance(
             writer
                 .start_file(rel.as_str(), zip_options(&rel))
                 .map_err(e2s)?;
-            io::copy(&mut source, &mut writer).map_err(e2s)?; // streaming, no per-file buffer
+            io::copy(&mut source, &mut writer).map_err(e2s)?;                                 
         }
         writer.finish().map_err(e2s)?;
         crate::fsutil::replace(&tmp2, &out2)

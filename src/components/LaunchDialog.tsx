@@ -30,10 +30,11 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
   const [joinFriend, setJoinFriend] = useState("");
   const [launchErr, setLaunchErr] = useState<string | null>(null);
   const modSupported = supportsBundledMods(active);
-  // Launching requires an active, signed-in hosted Mono Account. The active
-  // session is restored from the OS keychain on startup; if it was signed out
-  // or could not be restored, continue with Google through the hosted
-  // FriendsMod account service.
+  const oneClient = active?.loader === "mono";
+                                                                            
+                                                                              
+                                                                      
+                                
   const locked = Boolean(player && !player.signedIn);
   const working = busy || signingIn;
 
@@ -63,7 +64,7 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
     let friend: string | null = null;
     if (joinFriend.trim()) {
       if (!modSupported) {
-        setLaunchErr("Joining a friend's world needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.");
+        setLaunchErr("Joining a friend's world uses FriendsMod, which needs Minecraft 1.21.1 (Vanilla, Fabric, Quilt or Mono).");
         return;
       }
       const typed = joinFriend.trim();
@@ -132,11 +133,11 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
       open={open}
       onClose={onClose}
       title="Launch Minecraft"
-      sub={active ? `${active.name} · Minecraft ${active.mcVersion} · ${loaderName(active.loader)}` : "Create an instance to start playing"}
+      sub={active ? `${active.name} · Minecraft ${active.mcVersion} · ${loaderName(active.loader)}` : "Create your instance to start playing"}
       size="lg"
       footer={
         !active ? (
-          <button className="solid with-icon" onClick={createInstance}><Icon name="plus" size={16} />Create an instance</button>
+          <button className="solid with-icon" onClick={createInstance}><Icon name="plus" size={16} />Create</button>
         ) : !player ? (
           <>
             <button className="ghost" onClick={onClose}>Close</button>
@@ -174,10 +175,15 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
 
       {active && (
         <div className="launch-features">
-          <span className={modSupported ? "tag feature-tag" : "tag warn-tag"}>
-            <AnyIcon name="shield" size={12} />
-            {modSupported ? "FriendsMod + MonoOptimise ready" : "Bundled mods not available here"}
-          </span>
+          {oneClient && (
+            <span className="tag feature-tag"><AnyIcon name="shield" size={12} />OneClient modpack ready</span>
+          )}
+          {modSupported && (
+            <span className="tag feature-tag"><AnyIcon name="shield" size={12} />FriendsMod + MonoOptimise ready</span>
+          )}
+          {!modSupported && !oneClient && (
+            <span className="tag warn-tag"><AnyIcon name="info" size={12} />Launches without FriendsMod</span>
+          )}
           {modSupported && (
             <span className="tag feature-tag"><AnyIcon name="bolt" size={12} />Optimizations included</span>
           )}
@@ -243,13 +249,25 @@ export function LaunchDialog({ c, open, onClose }: { c: Ctx; open: boolean; onCl
         </div>
       )}
 
-      {active && !modSupported && (
+      {active && oneClient && !modSupported && (
+        <div className="notice host-note">
+          <span className="notice-icon"><AnyIcon name="shield" size={18} /></span>
+          <div>
+            <strong>OneClient {active.mcVersion} included</strong>
+            <p>
+              Mono installs the OneClient modpack for Minecraft {active.mcVersion} into this instance and launches it on Fabric. Friends, chat and voice notes stay in the launcher on every version; in-game world hosting uses FriendsMod on 1.21.1.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {active && !modSupported && !oneClient && (
         <div className="notice warn-note">
           <span className="notice-icon"><Icon name="info" size={18} /></span>
           <div>
-            <strong>Bundled mods need Minecraft 1.21.1 on Vanilla, Fabric or Quilt</strong>
+            <strong>FriendsMod is available on Minecraft 1.21.1</strong>
             <p>
-              {loaderName(active.loader)} {active.mcVersion} starts normally without FriendsMod/MonoOptimise. Launcher accounts, friends and messaging still work.
+              {loaderName(active.loader)} {active.mcVersion} starts normally. Launcher accounts, friends, chat and voice notes work on every version.
             </p>
           </div>
         </div>

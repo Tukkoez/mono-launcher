@@ -60,7 +60,7 @@ const EXTRA = {
 
 export type ExtraIconName = keyof typeof EXTRA;
 
-/** Renders any icon from the base set or the extras added for the launch and content features. */
+                                                                                                  
 export function AnyIcon({ name, size = 18, className }: { name: IconName | ExtraIconName; size?: number; className?: string }) {
   if (name in EXTRA) {
     return (

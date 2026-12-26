@@ -1,7 +1,7 @@
-//! Minecraft launch pipeline: version resolution, loaders, Java, libraries, assets, arguments, process.
-//!
-//! Everything here runs in Rust. The webview only receives progress, log lines and
-//! exit events, so a launch never holds the full asset/library manifest in JS memory.
+                                                                                                        
+   
+                                                                                   
+                                                                                      
 use crate::{
     fsutil, instances::Instance,
     net::{self, Job},
@@ -25,9 +25,9 @@ use tokio::{
 
 const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
-/// One slot per instance. A reserved-but-not-yet-spawned launch must still block
-/// duplicate/delete/second-launch operations, otherwise two Java processes can
-/// be started for the same instance.
+                                                                                 
+                                                                               
+                                     
 #[derive(Default)]
 pub struct Running(Mutex<HashMap<String, RunEntry>>);
 
@@ -106,8 +106,8 @@ fn safe_id(value: &str) -> bool {
         && value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
-/// Loader versions can contain a plus sign (Maven metadata), unlike Minecraft
-/// version ids, but they are still restricted to a single path component.
+                                                                              
+                                                                          
 fn safe_version(value: &str) -> bool {
     (1..=96).contains(&value.len())
         && value != "."
@@ -122,7 +122,7 @@ fn valid_player_name(name: &str) -> bool {
     (1..=16).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Mojang rule semantics: with rules present the item is denied until an applicable rule allows it.
+                                                                                                    
 fn rules_allow(rules: &Value) -> bool {
     let Some(arr) = rules.as_array() else { return true };
     if arr.is_empty() {
@@ -145,7 +145,7 @@ fn rules_allow(rules: &Value) -> bool {
             }
         }
         if let Some(f) = r.get("features").and_then(|f| f.as_object()) {
-            // Mono never enables demo mode, custom resolution or quick play.
+                                                                             
             if f.values().any(|v| v.as_bool() == Some(true)) {
                 applies = false;
             }
@@ -184,7 +184,7 @@ fn lib_key(l: &Value) -> String {
     format!("{g}:{a}:{c}")
 }
 
-/// Child entries override the parent; libraries and arguments are combined.
+                                                                            
 fn merge(mut p: Value, c: Value) -> Value {
     let Some(co) = c.as_object() else { return p };
     for (k, v) in co {
@@ -242,7 +242,7 @@ async fn load_one(shared: &Path, id: &str) -> Result<Value, String> {
         Ok(text) => match serde_json::from_str(&text) {
             Ok(value) => Ok(value),
             Err(_) => {
-                // A truncated download must not wedge every future launch.
+                                                                           
                 let _ = tokio::fs::remove_file(&path).await;
                 fetch_version_json(id, &path).await
             }
@@ -251,7 +251,7 @@ async fn load_one(shared: &Path, id: &str) -> Result<Value, String> {
     }
 }
 
-/// Loads a version and everything it inherits from, merged into one document.
+                                                                              
 async fn load_version(shared: &Path, id: &str) -> Result<Value, String> {
     let mut chain = vec![];
     let mut cur = id.to_string();
@@ -272,7 +272,7 @@ async fn load_version(shared: &Path, id: &str) -> Result<Value, String> {
     Ok(acc)
 }
 
-// ---------------------------------------------------------------- Java
+                                                                        
 
 fn find_bin(dir: &Path, depth: u32, exe: &str) -> Option<PathBuf> {
     if depth == 0 {
@@ -319,7 +319,7 @@ async fn java_major(path: &Path) -> Option<u32> {
 }
 
 fn usable(path: &Path) -> bool {
-    // A bare command name ("java") is resolved through PATH by the OS.
+                                                                       
     path.exists() || path.components().count() == 1
 }
 
@@ -450,7 +450,7 @@ async fn install_java(app: &AppHandle, shared: &Path, major: u32, id: &str) -> R
         let _ = tokio::fs::remove_dir_all(&unpack).await;
         return Err(format!("Could not install Java {major}: {err}"));
     }
-    // The extracted path still points inside the temp folder; point it at the final one.
+                                                                                         
     let relative = binary.strip_prefix(&unpack).unwrap_or(Path::new(exe)).to_path_buf();
     let final_binary = dest.join(relative);
     if !final_binary.exists() {
@@ -464,7 +464,7 @@ async fn find_java(app: &AppHandle, inst: &Instance, shared: &Path, major: u32) 
     let exe = if cfg!(windows) { "java.exe" } else { "java" };
     if !inst.java_path.trim().is_empty() {
         let raw = PathBuf::from(inst.java_path.trim().trim_matches('"'));
-        // People often paste JAVA_HOME or a JDK folder instead of the binary.
+                                                                              
         let configured = if raw.is_dir() { raw.join("bin").join(exe) } else { raw };
         if !usable(&configured) {
             return Err(format!(
@@ -505,7 +505,7 @@ async fn find_java(app: &AppHandle, inst: &Instance, shared: &Path, major: u32) 
     Ok(path)
 }
 
-// ---------------------------------------------------------------- Loaders
+                                                                           
 
 fn read_cache(path: &Path, inst: &Instance, shared: &Path) -> Option<String> {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
@@ -559,8 +559,8 @@ async fn install_forge_like(
                 .ok_or_else(|| format!("Forge has no build for Minecraft {mc}"))?;
             format!("{mc}-{ver}")
         } else {
-            // Imported instances may store just the Forge build ("47.2.0");
-            // Forge's maven uses the full "1.20.1-47.2.0" coordinate. Accept either form.
+                                                                            
+                                                                                          
             if pinned.starts_with(&format!("{mc}-")) {
                 pinned.to_string()
             } else {
@@ -649,11 +649,11 @@ async fn resolve_version_id(app: &AppHandle, inst: &Instance, shared: &Path, jav
     let cache = instance_dir(app, &inst.id)?.join("launch.json");
     match inst.loader.as_str() {
         "vanilla" => Ok(mc.clone()),
-        "fabric" | "quilt" => {
+        "fabric" | "quilt" | "mono" => {
             if let Some(id) = read_cache(&cache, inst, shared) {
                 return Ok(id);
             }
-            let base = if inst.loader == "fabric" { "https://meta.fabricmc.net/v2" } else { "https://meta.quiltmc.org/v3" };
+            let base = if inst.loader == "quilt" { "https://meta.quiltmc.org/v3" } else { "https://meta.fabricmc.net/v2" };
             let pinned = inst.loader_version.trim();
             let fetched = async {
                 let lv = if pinned.is_empty() {
@@ -700,12 +700,26 @@ async fn resolve_version_id(app: &AppHandle, inst: &Instance, shared: &Path, jav
     }
 }
 
-// ---------------------------------------------------------------- Libraries, assets, arguments
+                                                                                                
 
 struct Libs {
     jobs: Vec<Job>,
     classpath: Vec<PathBuf>,
     natives: Vec<PathBuf>,
+}
+
+fn is_native_classifier(name: &str) -> bool {
+    let Some(classifier) = name.split(':').nth(3) else {
+        return false;
+    };
+    let base = format!("natives-{}", os_name());
+    if cfg!(target_arch = "aarch64") {
+        return classifier == format!("{base}-arm64");
+    }
+    if cfg!(target_arch = "x86") {
+        return classifier == format!("{base}-x86");
+    }
+    classifier == base
 }
 
 fn collect_libs(v: &Value, shared: &Path) -> Libs {
@@ -716,6 +730,7 @@ fn collect_libs(v: &Value, shared: &Path) -> Libs {
         if !rules_allow(&lib["rules"]) {
             continue;
         }
+        let native_name = lib["name"].as_str().is_some_and(is_native_classifier);
         if let Some(nat) = lib["natives"][os_name()].as_str() {
             let classifier = nat.replace("${arch}", if cfg!(target_pointer_width = "64") { "64" } else { "32" });
             let a = &lib["downloads"]["classifiers"][classifier.as_str()];
@@ -735,9 +750,12 @@ fn collect_libs(v: &Value, shared: &Path) -> Libs {
         let a = &lib["downloads"]["artifact"];
         if let Some(path) = a["path"].as_str() {
             let dest = lib_dir.join(path);
+            if native_name {
+                out.natives.push(dest.clone());
+            }
             if queued.insert(dest.clone()) {
-                // Some loader profiles provide an artifact path and a base
-                // repository URL but omit downloads.artifact.url.
+                                                                           
+                                                                  
                 let url = a["url"]
                     .as_str()
                     .filter(|u| !u.is_empty())
@@ -766,6 +784,9 @@ fn collect_libs(v: &Value, shared: &Path) -> Libs {
                 let base = lib["url"].as_str().unwrap_or("https://libraries.minecraft.net/");
                 let base = if base.ends_with('/') { base.to_string() } else { format!("{base}/") };
                 let dest = lib_dir.join(&path);
+                if native_name {
+                    out.natives.push(dest.clone());
+                }
                 if queued.insert(dest.clone()) {
                     out.jobs.push(Job { url: format!("{base}{path}"), dest: dest.clone(), sha1: None, size: None });
                 }
@@ -778,7 +799,16 @@ fn collect_libs(v: &Value, shared: &Path) -> Libs {
 
 fn extract_natives(jars: Vec<PathBuf>, dest: PathBuf) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&dest);
-    std::fs::create_dir_all(&dest).map_err(e2s)?;
+    let targets = [
+        dest.clone(),
+        dest.join("java"),
+        dest.join("jna"),
+        dest.join("lwjgl"),
+        dest.join("netty"),
+    ];
+    for target in &targets {
+        std::fs::create_dir_all(target).map_err(e2s)?;
+    }
     for jar in jars {
         let Ok(f) = std::fs::File::open(&jar) else { continue };
         let Ok(mut z) = zip::ZipArchive::new(f) else { continue };
@@ -791,12 +821,21 @@ fn extract_natives(jars: Vec<PathBuf>, dest: PathBuf) -> Result<(), String> {
             if rel.starts_with("META-INF") {
                 continue;
             }
-            let out = dest.join(rel);
-            if let Some(parent) = out.parent() {
-                std::fs::create_dir_all(parent).map_err(e2s)?;
+            let Some(name) = rel.file_name() else { continue };
+            let lower = name.to_string_lossy().to_ascii_lowercase();
+            let is_native = lower.ends_with(".so")
+                || lower.contains(".so.")
+                || lower.ends_with(".dll")
+                || lower.ends_with(".dylib")
+                || lower.ends_with(".jnilib");
+            if !is_native && rel.components().count() > 1 {
+                continue;
             }
-            let mut file = std::fs::File::create(&out).map_err(e2s)?;
-            std::io::copy(&mut e, &mut file).map_err(e2s)?;
+            let mut data = Vec::new();
+            std::io::Read::read_to_end(&mut e, &mut data).map_err(e2s)?;
+            for target in &targets {
+                std::fs::write(target.join(name), &data).map_err(e2s)?;
+            }
         }
     }
     Ok(())
@@ -837,8 +876,8 @@ async fn prepare_assets(
     let index: Value = match serde_json::from_str(&text) {
         Ok(index) => index,
         Err(_) => {
-            // Retry once from a clean download; a cached file with the right
-            // byte count can still be corrupted by a crash or disk error.
+                                                                             
+                                                                          
             let _ = tokio::fs::remove_file(&index_path).await;
             net::download(index_url, &index_path, ai["sha1"].as_str(), ai["size"].as_u64()).await?;
             let text = tokio::fs::read_to_string(&index_path).await.map_err(e2s)?;
@@ -863,7 +902,7 @@ async fn prepare_assets(
         .collect();
     net::download_all(jobs, 24, |d, t| progress(app, id, "Downloading assets", d, t)).await?;
 
-    // Very old versions read loose files instead of the hashed object store.
+                                                                             
     let virtual_dir = assets.join("virtual").join(&index_id);
     let to_resources = index["map_to_resources"].as_bool() == Some(true);
     if index["virtual"].as_bool() == Some(true) || to_resources {
@@ -903,8 +942,8 @@ fn collect_args(v: &Value, part: &str) -> Vec<String> {
     out
 }
 
-/// Splits a user-supplied argument string the way a shell would, while keeping
-/// backslashes in Windows paths intact. Quotes are removed.
+                                                                               
+                                                            
 fn split_args(input: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
@@ -950,10 +989,10 @@ fn read_instance(app: &AppHandle, id: &str) -> Result<Instance, String> {
     serde_json::from_str(&text).map_err(e2s)
 }
 
-// ---------------------------------------------------------------- Bundled mods
+                                                                                
 
-/// Locates a bundled jar in the resource directory. During development the
-/// jars are read from `src-tauri/resources`; release builds copy them there.
+                                                                           
+                                                                             
 fn bundled_jar(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(dir) = app.path().resource_dir() {
@@ -968,8 +1007,8 @@ fn bundled_jar(app: &AppHandle, name: &str) -> Option<PathBuf> {
     candidates.into_iter().find(|path| path.is_file())
 }
 
-/// Finds Fabric mod ids already present in an instance's own `mods` folder so
-/// the launcher does not inject a duplicate copy (Fabric rejects duplicate ids).
+                                                                              
+                                                                                 
 fn existing_mod_ids(app: &AppHandle, instance_id: &str) -> HashSet<String> {
     let mut ids = HashSet::new();
     let Ok(game) = game_dir(app, instance_id) else { return ids };
@@ -1010,7 +1049,7 @@ fn pick_control_port() -> Result<u16, String> {
     Ok(port)
 }
 
-// ---------------------------------------------------------------- Running state
+                                                                                 
 
 fn reserve(app: &AppHandle, id: &str) -> Result<(), String> {
     let state = app.state::<Running>();
@@ -1052,7 +1091,7 @@ pub fn is_busy(state: &State<'_, Running>, id: &str) -> bool {
     state.0.lock().map(|map| map.contains_key(id)).unwrap_or(true)
 }
 
-// ---------------------------------------------------------------- Commands
+                                                                            
 
 fn spawn_reader<R: AsyncRead + Unpin + Send + 'static>(app: AppHandle, id: String, stream: &'static str, reader: R) {
     tauri::async_runtime::spawn(async move {
@@ -1101,15 +1140,49 @@ async fn launch_inner(
         return Err("Launch cancelled.".into());
     }
 
-    // FriendsMod and MonoOptimise are bundled with the launcher and injected
-    // into Fabric via `-Dfabric.addMods=<jar>`. Vanilla instances get a
-    // launch-time Fabric layer without changing their files on disk. User
-    // mods in the instance's mods folder (for example from the Optimized
-    // modpack) are loaded normally by Fabric alongside them.
+                                                                             
+                                                                        
+                                                                          
+                                                                         
+                                                             
+    let mut pack_loader_version: Option<String> = None;
+    if inst.loader == "mono" {
+        progress(app, id, "Preparing OneClient", 0, 1);
+        match crate::clientpack::prepare(app, &inst.mc_version, &shared, &game).await {
+            Ok(Some(status)) => {
+                pack_loader_version = status.loader_version;
+                let _ = app.emit(
+                    "game-log",
+                    LogLine { instance_id: id.to_string(), stream: "sys".into(), line: status.note },
+                );
+            }
+            Ok(None) => {
+                let line = format!(
+                    "OneClient has no build for Minecraft {}; launching {} on Fabric instead.",
+                    inst.mc_version,
+                    inst.mc_version
+                );
+                let _ = app.emit(
+                    "game-log",
+                    LogLine { instance_id: id.to_string(), stream: "sys".into(), line },
+                );
+            }
+            Err(err) => {
+                let line = format!("Could not prepare OneClient mods ({err}); launching without them.");
+                eprintln!("{line}");
+                let _ = app.emit(
+                    "game-log",
+                    LogLine { instance_id: id.to_string(), stream: "sys".into(), line },
+                );
+            }
+        }
+        progress(app, id, "OneClient ready", 1, 1);
+    }
+
     let friendsmod_jar = bundled_jar(app, "friendsmod.jar");
     let monooptimise_jar = bundled_jar(app, "monooptimise.jar");
     let fabric_api_jar = bundled_jar(app, "fabric-api.jar");
-    let loader_supports_mods = matches!(inst.loader.as_str(), "vanilla" | "fabric" | "quilt");
+    let loader_supports_mods = matches!(inst.loader.as_str(), "vanilla" | "fabric" | "quilt" | "mono");
     let version_supports_mods = inst.mc_version == "1.21.1";
     let existing = existing_mod_ids(app, id);
     let mut mod_jars: Vec<PathBuf> = Vec::new();
@@ -1135,6 +1208,11 @@ async fn launch_inner(
     }
 
     let mut launch_inst = inst.clone();
+    if launch_inst.loader_version.trim().is_empty() {
+        if let Some(version) = pack_loader_version {
+            launch_inst.loader_version = version;
+        }
+    }
     let mut fabric_fallback_ok = false;
     if use_mods && inst.loader == "vanilla" {
         progress(app, id, "Preparing Fabric layer", 0, 1);
@@ -1145,7 +1223,7 @@ async fn launch_inner(
     if !use_mods {
         let reason = if !version_supports_mods {
             format!(
-                "FriendsMod and MonoOptimise currently need Minecraft 1.21.1; this instance is {}.",
+                "Bundled FriendsMod and MonoOptimise load on Minecraft 1.21.1; Minecraft {} launches normally without them.",
                 inst.mc_version
             )
         } else if !loader_supports_mods {
@@ -1169,8 +1247,8 @@ async fn launch_inner(
     let version_id = match resolve_version_id(app, &launch_inst, &shared, &java).await {
         Ok(id) => id,
         Err(err) if fabric_fallback_ok => {
-            // Fabric has no build for this Minecraft version, or the network is
-            // down. Still start the game instead of failing the launch.
+                                                                                
+                                                                        
             eprintln!("Fabric layer unavailable, launching vanilla without bundled mods: {err}");
             progress(app, id, "Fabric layer unavailable - launching vanilla", 0, 1);
             use_mods = false;
@@ -1385,10 +1463,10 @@ pub async fn launch_game(
     if !valid_player_name(&player_name) {
         return Err("Select a valid account before launching".into());
     }
-    // Credentials are enforced in Rust: only a saved, active hosted Mono
-    // Account with a live session created by a successful Google sign-in can
-    // start a game, even if the webview is bypassed. `player_name`/`player_uuid`
-    // are the Minecraft player identity; FriendsMod uses the Mono username.
+                                                                         
+                                                                             
+                                                                                 
+                                                                            
     let account = crate::accounts::verify_launch_credentials(&app, &player_name, &player_uuid)?;
     let join_friend = match join_friend {
         Some(raw) if !raw.trim().is_empty() => Some(crate::accounts::normalize_username(&raw)?),

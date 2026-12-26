@@ -1,49 +1,49 @@
-/**
- * FriendsMod backend on Cloudflare Workers + D1.
- *
- * Google-only accounts with friends, direct messages, direct world hosting
- * presence and the non-destructive chat/session extensions Mono Launcher needs:
- *
- *   GET  /                              health text
- *   GET  /config                        -> { googleClientId, googleEnabled }
- *   POST /auth/google/exchange          { code, redirectUri, username? } -> { token, username, minecraftName }
- *   POST /logout                        Bearer -> { ok }
- *   GET  /me                            Bearer -> { username, minecraftName, provider, online, hosting, address, skinModel, skinUpdatedAt, hasSkin, capeUpdatedAt, hasCape }
- *   POST /me/minecraft                  Bearer + { name } -> { ok, username, minecraftName }
- *   POST /me/skin                       Bearer + { data, model } -> { ok, username, minecraftName, skinModel, skinUpdatedAt }
- *   DELETE /me/skin                     Bearer -> { ok, username, minecraftName, skinModel, skinUpdatedAt }
- *   POST /me/cape                       Bearer + { data } -> { ok, username, minecraftName, capeUpdatedAt }
- *   DELETE /me/cape                     Bearer -> { ok, username, minecraftName, capeUpdatedAt }
- *   GET  /skins/:name                   public -> { ok, username, minecraftName, model, updatedAt, data }
- *   GET  /capes/:name                   public -> { ok, username, minecraftName, updatedAt, data }
- *
- *   GET  /friends                       Bearer -> { friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt,capeUpdatedAt}], incoming:[name], outgoing:[name] }
- *   POST /friends/add                   Bearer + { name } -> { status: "requested"|"friends" }
- *   POST /friends/accept                Bearer + { name } -> { status: "friends" }
- *   POST /friends/remove                Bearer + { name } -> { ok }
- *
- *   POST /messages                      Bearer + { to, kind, body, durationMs }
- *                                       or legacy { to, text } -> { ok, message }
- *   GET  /messages                      Bearer -> { messages:[{id,from,text,ts}] } (destructive mod inbox)
- *   GET  /messages/history?with=&after= Bearer -> { messages:[...] } (non-destructive launcher history)
- *   GET  /messages/unread               Bearer -> { counts:{username:n}, total }
- *   POST /messages/read                 Bearer + { with } -> { ok }
- *
- *   POST /host                          Bearer + { port } | { address } -> { address }
- *   DELETE /host                        Bearer -> { ok }
- *
- * Password sign-in has been removed. Old /register, /login and /password
- * routes return 410 Gone. Accounts are created or matched through Google
- * OAuth; the backend verifies Google's ID token and stores your Google
- * account ID (sub) and email, never a password. Session tokens are 256-bit
- * random values and only their SHA-256 hash is stored. Text sent through
- * /messages is stored in history and queued for FriendsMod's destructive
- * GET /messages inbox (max 256 characters per inbox entry).
- *
- * The Mono username is permanent and identifies the account to friends. The
- * Minecraft player name is separate and editable through POST /me/minecraft;
- * it can never match another Mono user's username or Minecraft name.
- */
+   
+                                                 
+  
+                                                                           
+                                                                                
+  
+                                                    
+                                                                             
+                                                                                                                      
+                                                         
+                                                                                                                                                                                    
+                                                                                             
+                                                                                                                              
+                                                                                                            
+                                                                                                            
+                                                                                                 
+                                                                                                          
+                                                                                                   
+  
+                                                                                                                                                                         
+                                                                                               
+                                                                                   
+                                                                    
+  
+                                                                                
+                                                                                  
+                                                                                                           
+                                                                                                        
+                                                                                 
+                                                                    
+  
+                                                                                       
+                                                         
+  
+                                                                         
+                                                                         
+                                                                       
+                                                                           
+                                                                         
+                                                                         
+                                                            
+  
+                                                                            
+                                                                             
+                                                                     
+   
 
 const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -105,7 +105,7 @@ async function sha256Hex(text) {
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text))));
 }
 
-/* ---------- MD5 (for Java offline UUIDs; WebCrypto has no MD5) ---------- */
+                                                                              
 
 function md5Bytes(input) {
   const bytes = enc.encode(input);
@@ -172,7 +172,7 @@ function offlineUuid(name) {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/* ---------- Validation & request helpers ---------- */
+                                                        
 
 function normalizeUsername(value) {
   if (typeof value !== "string") return null;
@@ -180,7 +180,7 @@ function normalizeUsername(value) {
   return USERNAME_RE.test(name) ? name : null;
 }
 
-/** Default Mono username from a Google email local part. */
+                                                            
 function deriveUsername(email) {
   const local = (typeof email === "string" ? email : "").split("@")[0] || "player";
   const base = local.replace(/[^A-Za-z0-9_]/g, "").slice(0, 16) || "player";
@@ -192,8 +192,8 @@ function validHostAddress(value) {
   return typeof value === "string" && ADDRESS_RE.test(value);
 }
 
-/** True when any account uses this lowercase name as its Mono username or
- * Minecraft player name. */
+                                                                          
+                            
 async function nameClaimed(env, nameLower) {
   const row = await env.DB.prepare(
     "SELECT id FROM accounts WHERE username_lower = ?1 OR minecraft_name_lower = ?1 LIMIT 1",
@@ -244,7 +244,7 @@ async function createSession(env, accountId) {
   return token;
 }
 
-/** Returns { account, tokenHash } or null. Updates last_seen for the online window. */
+                                                                                       
 async function authenticate(request, env) {
   const token = bearer(request);
   if (!token) return null;
@@ -252,7 +252,7 @@ async function authenticate(request, env) {
   const row = await env.DB.prepare(
     `SELECT s.token_hash, s.expires_at, a.id, a.username, a.username_lower,
             a.minecraft_name, a.created_at, a.updated_at, a.last_seen, a.world,
-            a.auth_provider, a.skin_model, a.skin_updated_at, a.cape_updated_at
+            a.auth_provider, a.email, a.skin_model, a.skin_updated_at, a.cape_updated_at
      FROM sessions s JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = ?`,
   )
@@ -271,7 +271,7 @@ async function authenticate(request, env) {
   return { account: row, tokenHash };
 }
 
-/* ---------- Accounts ---------- */
+                                    
 
 async function handleLogout(env, auth) {
   await env.DB.batch([
@@ -283,7 +283,7 @@ async function handleLogout(env, auth) {
 
 async function handleMe(env, auth) {
   const row = await env.DB.prepare(
-    `SELECT username, minecraft_name, auth_provider, last_seen, world,
+    `SELECT username, minecraft_name, email, auth_provider, last_seen, world,
             skin_model, skin_updated_at, (skin_png IS NOT NULL) AS has_skin,
             cape_updated_at, (cape_png IS NOT NULL) AS has_cape
      FROM accounts WHERE id = ?`,
@@ -296,6 +296,7 @@ async function handleMe(env, auth) {
   return json({
     username,
     minecraftName: row && row.minecraft_name ? row.minecraft_name : username,
+    email: (row && row.email) || auth.account.email || "",
     provider: "google",
     online: Boolean(row && Date.now() - (row.last_seen || 0) <= ONLINE_WINDOW_MS),
     hosting: Boolean(address),
@@ -318,7 +319,7 @@ function skinPayload(row) {
   };
 }
 
-/** Accepts only a base64-encoded PNG of the requested dimensions up to 128 KB. */
+                                                                                  
 function validPng(value, width, height) {
   if (typeof value !== "string") return null;
   const data = value.trim();
@@ -340,17 +341,17 @@ function validPng(value, width, height) {
   return view.getUint32(16) === width && view.getUint32(20) === height ? data : null;
 }
 
-/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
+                                                                                              
 function validSkinPng(value) {
   return validPng(value, 64, 64);
 }
 
-/** Accepts only a base64-encoded 64x32 cape PNG up to 128 KB. */
+                                                                 
 function validCapePng(value) {
   return validPng(value, 64, 32);
 }
 
-/** Changes only the Minecraft player name. The Mono username is immutable. */
+                                                                              
 async function handleUpdateMinecraftName(request, env, auth) {
   const body = await readBody(request);
   if (!body) return fail(400, "bad_request", "Invalid request body.");
@@ -524,7 +525,7 @@ async function handlePublicCape(env, rawName) {
   });
 }
 
-/* ---------- Friends ---------- */
+                                   
 
 async function resolveAccount(env, name) {
   if (typeof name !== "string" || !name.trim()) return null;
@@ -637,7 +638,7 @@ async function handleFriendRemove(request, env, auth) {
   return json({ ok: true });
 }
 
-/* ---------- Messages ---------- */
+                                    
 
 async function pruneMessages(env) {
   await env.DB.prepare("DELETE FROM messages WHERE created_at < ?")
@@ -710,7 +711,7 @@ async function handleMessageSend(request, env, auth) {
       }
     }
   } else {
-    // Legacy FriendsMod call: { to, text }.
+                                            
     const raw = typeof body.text === "string" ? body.text.trim() : "";
     if (!raw) return fail(400, "invalid_message", raw ? "Empty message." : "Missing text.");
     kind = "text";
@@ -744,7 +745,7 @@ async function handleMessageSend(request, env, auth) {
   });
 }
 
-/** Destructive FriendsMod inbox poll. */
+                                         
 async function handleModInbox(env, auth) {
   const rows = await env.DB.prepare(
     "SELECT id, sender_name, text, ts FROM mod_inbox WHERE recipient_id = ? ORDER BY id ASC LIMIT 500",
@@ -835,7 +836,7 @@ async function handleMessagesRead(request, env, auth) {
   return json({ ok: true });
 }
 
-/* ---------- Hosting presence ---------- */
+                                            
 
 async function handleHost(request, env, auth) {
   const body = await readBody(request);
@@ -863,7 +864,7 @@ async function handleUnhost(env, auth) {
   return json({ ok: true });
 }
 
-/* ---------- Google sign-in ---------- */
+                                          
 
 async function handleConfig(env) {
   return json({
@@ -941,7 +942,7 @@ async function handleGoogleExchange(request, env) {
 
   const now = Date.now();
   let account = await env.DB.prepare(
-    `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider,
+    `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider, email,
             skin_model, skin_updated_at, cape_updated_at
      FROM accounts WHERE google_sub = ?`,
   )
@@ -1004,6 +1005,7 @@ async function handleGoogleExchange(request, env) {
         minecraft_name: candidate,
         created_at: now,
         auth_provider: "google",
+        email,
         skin_model: "classic",
         skin_updated_at: 0,
         cape_updated_at: 0,
@@ -1017,7 +1019,7 @@ async function handleGoogleExchange(request, env) {
         );
       }
       account = await env.DB.prepare(
-        `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider,
+        `SELECT id, username, username_lower, minecraft_name, created_at, auth_provider, email,
                 skin_model, skin_updated_at, cape_updated_at
          FROM accounts WHERE google_sub = ?`,
       )
@@ -1033,6 +1035,7 @@ async function handleGoogleExchange(request, env) {
     token,
     username: account.username,
     minecraftName: account.minecraft_name || account.username,
+    email: account.email || (typeof info.email === "string" ? info.email : ""),
     skinModel: skin.skinModel,
     skinUpdatedAt: skin.skinUpdatedAt,
     capeUpdatedAt: Math.max(0, Math.floor(Number(account.cape_updated_at) || 0)),

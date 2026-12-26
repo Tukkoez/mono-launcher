@@ -9,13 +9,13 @@ import net.minecraft.text.Text;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
-/**
- * /mono boost  -> apply the FPS preset.   /mono restore -> put your old settings back.
- * When Mono Launcher enables the instance's performance profile it passes
- * -Dmonooptimise.autoBoost=true plus optional viewDistance/simulationDistance
- * properties, which applies the same preset once the client has finished
- * loading its options (render distance defaults to 16 chunks).
- */
+   
+                                                                                       
+                                                                          
+                                                                              
+                                                                         
+                                                               
+   
 public class MonoOptimise implements ClientModInitializer {
     private static boolean pendingAutoBoost = false;
 

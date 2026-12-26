@@ -20,28 +20,35 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   touching the others. Open the resource pack, mods, worlds, config or instance
   folder straight from Instances or Settings — missing folders are created for
   you.
-- **A real launch pipeline.** Java discovery or managed runtime install, loader
-  setup for Vanilla, Fabric, Quilt, Forge and NeoForge, native extraction, asset
-  indexing, classpath construction, live logs, stop/cancel and clean
-  process-tree shutdown.
+- **A real launch pipeline for every Minecraft version.** Java discovery or
+  managed runtime install (including Java 25 for 26.x), loader setup for Mono
+  (OneClient on Fabric), Vanilla, Fabric, Quilt, Forge and NeoForge, native
+  extraction, asset indexing, classpath construction, live logs, stop/cancel and
+  clean process-tree shutdown.
+- **OneClient on Mono.** Create a **Mono** instance for any Minecraft version:
+  Mono resolves Fabric for that version and installs the OneClient modpack
+  matching it — from a local `oneclientstuff/` folder when present for that
+  version (for example Minecraft 26.3), otherwise straight from Modrinth's
+  OneClient pack — including its mods, shaderpacks and config overrides.
 - **Two first-party bundled mods.** Mono ships
   [FriendsMod](monolauncherfriendmod/friendsmod/) and
   [MonoOptimise](monolauncherfriendmod/monooptimise/) (plus Fabric API) and
   injects them on Minecraft 1.21.1 Vanilla, Fabric and Quilt instances. FriendsMod
-  adds a Mono black-and-white glass in-game menu (Home, Friends, Skin, Appearance,
-  Boost — Right Shift, `/mono ui`, or the first-run setup screen) over a custom
-  "Midnight Mirror" panorama, restyles vanilla screens/widgets, tooltips and the
-  hotbar to match, and the launcher supplies the accounts, chat and world-hosting
-  pages using FriendsMod's own backend contract. Home shows the player's live
-  avatar plus friend requests, pending invites and online/offline friends with
-  actions. The dedicated Skin tab has a drag-to-rotate 3D-style selector preview,
+  adds a centered Mono in-game menu (Home, Friends, Skin, Appearance, Boost —
+  Right Shift, `/mono ui`, or the first-run setup screen): a rounded dark glass
+  window over the blurred vanilla panorama or world with a sidebar, grouped
+  navigation, header search, category chips, cards and toggle rows. Home shows the
+  player's live avatar, hosting controls plus friend requests and online/offline
+  friends with actions. The dedicated Skin tab has a live player preview,
   front/back flip, classic/slim toggle and 64x64 skin + 64x32 cape import from a
   file picker, drag-and-drop or path. Appearance includes Mono B&W / Mono Glass
-  themes and eight accents. Both mods are skipped when
+  themes, eight accents, backdrop dim, blur, rounded panels and HUD widgets, and a
+  first-run setup replays from there. Both mods are skipped when
   the instance's `mods` folder already supplies the same mod id. Unsupported
-  versions and loaders start normally with Mono's in-game features disabled and
-  an explanation in the log. Mono downloads nothing from third-party mod hosts
-  unless you explicitly create an Optimized modpack or import a `.mrpack`.
+  versions and loaders launch normally with Mono's in-game features disabled and
+  an explanation in the log. Mono installs OneClient from `oneclientstuff/` or
+  Modrinth for Mono instances; it downloads nothing else from third-party mod
+  hosts unless you explicitly create an Optimized modpack or import a `.mrpack`.
 - **Hosted Mono Accounts with Google sign-in only.** Accounts live on Mono's
   FriendsMod-compatible backend (Cloudflare Worker + D1; the canonical
   zero-dependency Node backend is included in the repository). There are no Mono
@@ -58,7 +65,9 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   never in `accounts.json`, so you stay signed in after restarting the launcher.
   Signing out or removing the account clears the stored token and invalidates
   the session on the backend; if no OS keychain is available, sign-in works for
-  the current run and you continue with Google again after restarting.
+  the current run and you continue with Google again after restarting. The
+  sidebar shows your Mono username above a masked Google email (for example
+  `t••••@gmail.com`); the address itself is never displayed in full by the UI.
   The backend also stores an optional custom Minecraft skin: a 64x64 PNG (up to
   128 KB) with a `classic` or `slim` model, plus an optional 64x32 PNG cape (up to
   128 KB). Skins and capes are cached locally, injected into FriendsMod in-game,
@@ -84,16 +93,17 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   are retained for up to 30 days. Friend lists, requests, presence, text chat
   and voice notes work from Mono Launcher on every Minecraft version; the same
   account/session is passed to FriendsMod in memory at launch, so in-game
-  commands work on 1.21.1 Vanilla, Fabric and Quilt too. Only world hosting and
-  joining inside Minecraft is limited to those 1.21.1 loaders (see Limitations).
+  commands work on 1.21.1 Vanilla, Fabric, Quilt and Mono too. Only world
+  hosting and joining inside Minecraft is limited to those 1.21.1 loaders (see
+  Limitations).
 - **Direct friend world hosting.** From the Friends page (or in-game `/host`),
   open a loaded singleplayer world to LAN and publish its direct host address
   (`IP:port`) to your accepted friends. Friends join by username from their
   Friends page (or `/joinf <name>`), and Minecraft connects directly from the
   joining player's PC to the host. Gameplay traffic does not pass through Mono's
   servers or any relay; the host may need to forward the Minecraft TCP port or
-  use a reachable address. Requires Minecraft 1.21.1 on Vanilla, Fabric or
-  Quilt.
+  use a reachable address. Requires Minecraft 1.21.1 on Vanilla, Fabric, Quilt
+  or Mono.
 - **Mono Optimise performance profile.** Mono Boost applies tuned G1GC JVM
   flags (including `-XX:+UseStringDeduplication`) and turns on MonoOptimise's
   high-distance FPS preset at launch
@@ -118,6 +128,10 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   `.deb`, `.rpm`, NSIS installers and macOS `.app` bundles can download, verify,
   install and restart in place. Arch/CachyOS pacman packages, MSI installs and
   other formats detect updates and open the release page instead.
+- **First-run setup and in-game HUD.** FriendsMod opens a short setup on first
+  use to pick a theme, accent, backdrop dim/blur/panels and HUD widgets, then
+  stays out of the way. Right Shift toggles the menu and the optional HUD can show
+  FPS, coordinates, ping and keystrokes in a corner inside worlds.
 - **Instant loading screen.** The native window stays hidden until the boot
   page has painted and then reveals the loading menu immediately, so there is no
   blank black window before Mono appears. A single bootstrap IPC call loads
@@ -357,6 +371,7 @@ src/                  React UI (pages are lazy-loaded)
   components/         titlebar, dialogs, onboarding, toasts, avatar, error boundary
 src-tauri/src/        Rust core
   launch.rs           Java, loader, mod injection, assets, process lifecycle
+  clientpack.rs       OneClient modpack staging for Mono instances
   boost.rs            Mono Boost JVM flags and instance tuning
   modpack.rs          Optimized modpack creation and progress events
   modrinth.rs         Modrinth resolution for curated performance mods
@@ -381,13 +396,14 @@ LICENSE               Creative Commons Attribution 4.0 International
 
 ## Limitations
 
-- **The bundled mods support Minecraft 1.21.1 only** on Vanilla, Fabric and
-  Quilt. Other versions and Forge/NeoForge launch normally without Mono's
-  in-game features; the launcher writes an explanation to the game log. Friend
-  lists, requests, presence, text chat and voice notes still work from the
-  launcher on every version, but in-game world hosting/joining requires
-  FriendsMod on Minecraft 1.21.1 Vanilla, Fabric or Quilt. Matching
-  FriendsMod/MonoOptimise builds would be needed to extend in-game support.
+- **FriendsMod and MonoOptimise are Minecraft 1.21.1 mods** and load on
+  Vanilla, Fabric, Quilt and Mono instances for 1.21.1. Every other Minecraft
+  version and Forge/NeoForge launch normally; the launcher writes an explanation
+  to the game log. Friend lists, requests, presence, text chat and voice notes
+  work from the launcher on every version, and Mono instances load the OneClient
+  modpack for their Minecraft version (from `oneclientstuff/` or Modrinth), but
+  in-game FriendsMod world hosting/joining still requires 1.21.1. Matching
+  FriendsMod/MonoOptimise builds would be needed to extend that in-game support.
 - **Optimized modpack targets Fabric 1.21.1 and needs internet.** The curated
   mod list is resolved from Modrinth's API when you create the pack; if Modrinth
   is unreachable the dialog reports the error and leaves no partial instance

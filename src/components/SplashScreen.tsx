@@ -7,10 +7,10 @@ const STEPS = [
   "Polishing the interface",
 ];
 
-/**
- * Boot / loading menu shown while the launcher's first IPC calls resolve.
- * Mirrors the static loader in index.html so the hand-off is seamless.
- */
+   
+                                                                          
+                                                                       
+   
 export function SplashScreen({ visible, error }: { visible: boolean; error?: boolean }) {
   const [step, setStep] = useState(0);
 

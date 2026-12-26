@@ -2,7 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Tab, Theme } from "../lib/ctx";
 import { AnyIcon } from "./icons-extra";
 
-/** Custom window frame so the title bar follows the launcher theme instead of the OS theme. */
+                                                                                               
 export function TitleBar({ theme, tab, onToggleTheme }: {
   theme: Theme;
   tab: Tab;

@@ -12,13 +12,13 @@ export const THEME_STYLE_IDS: ThemeStyle[] = ["mono", "monoglass"];
 
 export function parseAccent(value: string | null): Accent {
   if (value && (ACCENT_IDS as string[]).includes(value)) return value as Accent;
-  // Older builds defaulted to blue. Mono's signature look is black & white.
+                                                                            
   return "mono";
 }
 
 export function parseThemeStyle(value: string | null): ThemeStyle {
-  if (value === "monoglass" || value === "polyglass") return "monoglass";
-  if (value === "mono" || value === "essentials") return "mono";
+  if (value === "monoglass") return "monoglass";
+  if (value === "mono") return "mono";
   return "mono";
 }
 
@@ -27,9 +27,9 @@ export interface CustomTheme {
   name: string;
   base: Theme;
   style: ThemeStyle;
-  /** Primary accent colour as #rrggbb. */
+                                          
   accent: string;
-  /** Secondary accent colour as #rrggbb (gradient end). */
+                                                           
   accent2: string;
 }
 

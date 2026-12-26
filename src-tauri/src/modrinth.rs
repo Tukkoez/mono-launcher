@@ -1,9 +1,9 @@
-//! Modrinth API access for Mono's curated Optimized modpack.
-//!
-//! Everything happens in Rust: Modrinth is only contacted when the user
-//! explicitly creates an optimized modpack, downloads are limited to
-//! `https://` URLs with a published SHA-1 hash, and the webview never receives
-//! arbitrary download links.
+                                                             
+   
+                                                                        
+                                                                     
+                                                                               
+                             
 use crate::net;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -21,9 +21,9 @@ pub struct CuratedMod {
     pub role: &'static str,
 }
 
-/// Hand-picked Fabric 1.21.1 performance stack. The order is also the order
-/// shown in the launcher; required dependencies (such as Fabric API and Cloth
-/// Config) are resolved and added automatically.
+                                                                            
+                                                                              
+                                                 
 pub const CURATED_MODS: &[CuratedMod] = &[
     CuratedMod {
         slug: "sodium",
@@ -165,8 +165,8 @@ async fn versions_for(project: &str, mc: &str, loader: &str) -> Result<Vec<Value
     Ok(value.as_array().cloned().unwrap_or_default())
 }
 
-/// Prefer a pinned dependency build if it is compatible, otherwise the newest
-/// release, and finally the newest build of any channel.
+                                                                              
+                                                         
 fn pick_version<'a>(versions: &'a [Value], wanted: Option<&str>) -> Option<&'a Value> {
     if let Some(id) = wanted {
         if let Some(found) = versions.iter().find(|v| v["id"].as_str() == Some(id)) {
@@ -249,11 +249,11 @@ fn to_pack_mod(
     })
 }
 
-/// Resolve every curated mod plus required dependencies for Fabric 1.21.1.
+                                                                           
 pub async fn resolve_optimized_pack() -> Result<Vec<PackMod>, String> {
     let mut resolved: Vec<Option<PackMod>> = vec![None; CURATED_MODS.len()];
     let mut versions: Vec<Result<Vec<Value>, String>> = Vec::with_capacity(CURATED_MODS.len());
-    // Resolve independent curated projects in parallel so the dialog opens fast.
+                                                                                 
     let futs = CURATED_MODS
         .iter()
         .map(|c| versions_for(c.slug, OPTIMIZED_MC, OPTIMIZED_LOADER));
@@ -336,14 +336,14 @@ pub async fn resolve_optimized_pack() -> Result<Vec<PackMod>, String> {
     }
 
     let mut out = Vec::new();
-    // Keep the curated order first, then any dependencies appended above.
+                                                                          
     let curated_count = CURATED_MODS.len();
     for slot in resolved.iter_mut().take(curated_count) {
         if let Some(m) = slot.take() {
             out.push(m);
         }
     }
-    // Dependencies were pushed past the curated slots during resolution.
+                                                                         
     for slot in resolved.into_iter().skip(curated_count).flatten() {
         out.push(slot);
     }

@@ -25,7 +25,7 @@ const PAGES: { name: Tab; icon: IconKey; detail: string }[] = [
   { name: "Settings", icon: "sliders", detail: "Appearance, updates and performance" },
 ];
 
-/** Unified launcher search (Ctrl/Cmd+K). */
+                                            
 export function CommandPalette({ open, onClose, navigate, instances, activeId, onSelectInstance, onLaunch, friends }: {
   open: boolean;
   onClose: () => void;
@@ -113,7 +113,7 @@ export function CommandPalette({ open, onClose, navigate, instances, activeId, o
     el?.scrollIntoView({ block: "nearest" });
   }, [index, open]);
 
-  // Escape closes the palette even if focus moved outside the input.
+                                                                     
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

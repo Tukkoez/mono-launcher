@@ -1,9 +1,9 @@
-/*
- * Mono Launcher website — plain static JS, no dependencies.
- *
- * Set FALLBACK_REPO to "owner/repo" for local previews and custom domains.
- * On GitHub Pages the owner/repo can also be inferred from the URL.
- */
+  
+                                                            
+  
+                                                                           
+                                                                    
+   
 const FALLBACK_REPO = "Tukkoez/mono-launcher";
 const ASSET_EXT = {
   windows: [".exe", ".msi"],
@@ -34,7 +34,7 @@ const RELEASES_URL = `https://github.com/${REPO}/releases`;
 const LATEST_URL = `${RELEASES_URL}/latest`;
 const API_URL = `https://api.github.com/repos/${REPO}/releases?per_page=4`;
 
-/* ---------- Platform detection ---------- */
+                                              
 
 function detectPlatform() {
   const ua = navigator.userAgent.toLowerCase();
@@ -55,7 +55,7 @@ function markPlatform() {
   if (card) card.classList.add("detected");
 }
 
-/* ---------- Links ---------- */
+                                 
 
 function applyLinks() {
   const github = `https://github.com/${REPO}`;
@@ -76,7 +76,7 @@ function applyLinks() {
   $$(".platform-link").forEach((a) => { a.href = CONFIGURED ? LATEST_URL : "#download"; });
 }
 
-/* ---------- Theme ---------- */
+                                 
 
 function initTheme() {
   const toggle = $("#theme-toggle");
@@ -84,12 +84,12 @@ function initTheme() {
   toggle.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem("mono-theme", next); } catch { /* storage blocked */ }
+    try { localStorage.setItem("mono-theme", next); } catch {                       }
     document.dispatchEvent(new CustomEvent("mono-theme-change", { detail: next }));
   });
 }
 
-/* ---------- Scroll effects ---------- */
+                                          
 
 function initScroll() {
   const nav = $("#nav");
@@ -99,7 +99,7 @@ function initScroll() {
   window.addEventListener("scroll", onScroll, { passive: true });
 }
 
-/* ---------- Info tooltips ---------- */
+                                         
 
 function initTips() {
   const layer = $("#tip-layer");
@@ -205,7 +205,7 @@ function initTips() {
   window.addEventListener("resize", hide);
 }
 
-/* ---------- Releases ---------- */
+                                    
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -290,7 +290,7 @@ async function initReleases() {
 }
 
 
-/* ---------- Interactive launcher preview ---------- */
+                                                        
 
 function initPreview() {
   const mock = $("#launcher-preview");
@@ -428,7 +428,7 @@ function initPreview() {
     if (goto && mock.contains(goto)) setTab(goto.dataset.pvGoto);
   });
 
-  /* Instances -> Home */
+                         
   function selectInstance(id) {
     const info = INSTANCES[id];
     if (!info) return;
@@ -471,7 +471,7 @@ function initPreview() {
     row.addEventListener("click", () => selectInstance(row.dataset.pvInstance));
   }
 
-  /* Home: launch + boost */
+                            
   function updateLaunch() {
     const btn = q("#pv-launch-btn");
     if (!btn) return;
@@ -558,7 +558,7 @@ function initPreview() {
     });
   }
 
-  /* Friends */
+               
   function renderChat() {
     const friend = FRIENDS[state.friend];
     if (!friend) return;
@@ -636,7 +636,7 @@ function initPreview() {
     });
   }
 
-  /* Skin 3D preview */
+                       
   const model = q("#pv-model");
   const stage = q("#pv-skin-stage");
 
@@ -687,7 +687,7 @@ function initPreview() {
     stage.addEventListener("pointerdown", (event) => {
       if (event.button !== undefined && event.button !== 0) return;
       event.preventDefault();
-      try { stage.setPointerCapture?.(event.pointerId); } catch { /* synthetic pointer */ }
+      try { stage.setPointerCapture?.(event.pointerId); } catch {                         }
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw: state.yaw, pitch: state.pitch };
       stage.classList.add("is-dragging");
     });
@@ -702,7 +702,7 @@ function initPreview() {
     const endDrag = (event) => {
       if (!drag) return;
       if (event && event.pointerId !== undefined && event.pointerId !== drag.id) return;
-      try { stage.releasePointerCapture?.(drag.id); } catch { /* already released */ }
+      try { stage.releasePointerCapture?.(drag.id); } catch {                        }
       drag = null;
       stage.classList.remove("is-dragging");
     };
@@ -726,7 +726,7 @@ function initPreview() {
     });
   }
 
-  /* Accounts */
+                
   function updateAccountUI() {
     const signed = state.signedIn;
     const status = q("#pv-account-status");
@@ -772,7 +772,7 @@ function initPreview() {
     });
   }
 
-  /* Settings: preview themes + accents */
+                                          
   function syncSettingsUI() {
     for (const btn of qa("[data-pv-preset]")) {
       const on = btn.dataset.pvPreset === state.preset;
@@ -822,7 +822,7 @@ function initPreview() {
     applyPreset(event.detail === "light" ? "mono-light" : "mono");
   });
 
-  /* Start */
+             
   selectInstance("fabric");
   const initialTheme = document.documentElement.dataset.theme;
   applyPreset(initialTheme === "light" ? "mono-light" : "mono");
@@ -831,7 +831,7 @@ function initPreview() {
   setTab("home");
 }
 
-/* ---------- Start ---------- */
+                                 
 
 markPlatform();
 applyLinks();

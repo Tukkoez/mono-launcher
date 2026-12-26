@@ -10,9 +10,9 @@ import net.minecraft.world.GameMode;
 
 import java.util.concurrent.CompletableFuture;
 
-/** Open your current singleplayer world to friends, and join theirs. Call on the client thread. */
+                                                                                                   
 public final class Hosting {
-    /** Read by MinecraftServerMixin. When true the opened world accepts offline-mode (non-Mojang-session) players. */
+                                                                                                                      
     public static volatile boolean offlineMode = false;
 
     private static volatile String address;
@@ -28,7 +28,7 @@ public final class Hosting {
         return joining && System.currentTimeMillis() < joiningUntil;
     }
 
-    /** Opens the current world and publishes its address. Returns an error message or null on success. */
+                                                                                                          
     public static String host(boolean offline) {
         MinecraftClient mc = MinecraftClient.getInstance();
         IntegratedServer server = mc.getServer();
@@ -57,7 +57,7 @@ public final class Hosting {
         return null;
     }
 
-    /** Client-thread wrapper used by the launcher control bridge; completes with the published address. */
+                                                                                                           
     public static CompletableFuture<String> hostAsync(boolean offline) {
         CompletableFuture<String> out = new CompletableFuture<>();
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -87,7 +87,7 @@ public final class Hosting {
         Social.unpublishHost();
     }
 
-    /** Joins a friend's published world. Returns an error message or null if the connection started. */
+                                                                                                        
     public static String join(String friendName) {
         MinecraftClient mc = MinecraftClient.getInstance();
         for (Social.Friend f : Social.friends().friends()) {
@@ -103,7 +103,7 @@ public final class Hosting {
         return "No friend named " + friendName + " is online and hosting.";
     }
 
-    /** Called each client tick to clear the joining flag once a world loads or the attempt times out. */
+                                                                                                         
     public static void tick() {
         if (joining && (MinecraftClient.getInstance().world != null || System.currentTimeMillis() >= joiningUntil)) {
             joining = false;

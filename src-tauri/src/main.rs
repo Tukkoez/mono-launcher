@@ -3,6 +3,7 @@
 mod accounts;
 mod boost;
 mod cache;
+mod clientpack;
 mod content;
 mod friends;
 mod fsutil;
@@ -25,8 +26,8 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_page_load(|webview, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                // The window starts hidden to avoid a black/white flash. Reveal
-                // it as soon as the boot loader page has finished parsing.
+                                                                                
+                                                                           
                 let _ = webview.window().show();
             }
         })
@@ -38,9 +39,9 @@ fn main() {
         .setup(|app| {
             accounts::migrate_legacy_profiles(app.handle());
             accounts::restore_session(app.handle());
-            // Fallback reveal: if the dev server is unreachable or a page load
-            // event never arrives, still show the window instead of leaving an
-            // invisible process running.
+                                                                               
+                                                                               
+                                         
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(1600));
@@ -63,6 +64,7 @@ fn main() {
             updates::restart_app,
             accounts::bootstrap,
             accounts::list_accounts,
+            accounts::refresh_account_profile,
             accounts::logout_account,
             accounts::remove_account,
             accounts::google_sign_in,

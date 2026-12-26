@@ -22,7 +22,7 @@ export function Modal({ open, onClose, title, sub, children, footer, size = "md"
     if (open && !dialog.open) {
       restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
-      // Move focus past the close button to the first real control, if any.
+                                                                            
       const first = dialog.querySelector<HTMLElement>(
         "[data-autofocus], .modal-body input:not([disabled]), .modal-body select:not([disabled]), .modal-body textarea:not([disabled])",
       );

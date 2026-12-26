@@ -1,5 +1,5 @@
-//! Shared HTTP helpers: JSON/bytes fetching, streamed verified downloads and
-//! bounded-concurrency batches. Files are never buffered in memory.
+                                                                             
+                                                                    
 use crate::fsutil;
 use futures_util::{stream, StreamExt};
 use serde::de::DeserializeOwned;
@@ -96,10 +96,10 @@ async fn hash_file_sha1(path: &Path) -> Option<String> {
     Some(hex::encode(hasher.finalize()))
 }
 
-/// Fast path: a file with the expected size is trusted without re-hashing, so
-/// later launches don't read every asset and library again. When size is not
-/// published, fall back to a streamed SHA-1 check. `verify` forces a hash check
-/// even when the size matches, which content downloads use.
+                                                                              
+                                                                             
+                                                                                
+                                                            
 async fn existing_ok(dest: &Path, sha1: Option<&str>, size: Option<u64>, verify: bool) -> bool {
     let Ok(meta) = tokio::fs::metadata(dest).await else {
         return false;
@@ -203,9 +203,9 @@ async fn stream_to_file_inner(
     Ok(())
 }
 
-/// Downloads `url` to `dest`, reusing an existing file when its size (or hash)
-/// matches. Writes to a unique temporary file and renames it into place, so an
-/// interrupted download never leaves a damaged jar or asset in the library.
+                                                                               
+                                                                               
+                                                                            
 pub async fn download(
     url: &str,
     dest: &Path,
@@ -215,8 +215,8 @@ pub async fn download(
     download_inner(url, dest, sha1, size, false).await
 }
 
-/// Like [`download`], but an existing file is only reused after its SHA-1 hash
-/// (when published) has been verified. Used for downloaded mods and content.
+                                                                               
+                                                                             
 pub async fn download_verified(
     url: &str,
     dest: &Path,
@@ -273,8 +273,8 @@ pub struct Job {
     pub size: Option<u64>,
 }
 
-/// Runs the downloads `conc` at a time. `on` is called with (done, total) as
-/// files finish. A failing file aborts the batch and drops the remaining work.
+                                                                             
+                                                                               
 pub async fn download_all(
     jobs: Vec<Job>,
     conc: usize,
@@ -283,8 +283,8 @@ pub async fn download_all(
     download_batch(jobs, conc, on, false).await
 }
 
-/// Like [`download_all`], but verifies every downloaded file against its
-/// published SHA-1 and re-checks reused files on disk.
+                                                                         
+                                                       
 pub async fn download_all_verified(
     jobs: Vec<Job>,
     conc: usize,

@@ -109,8 +109,8 @@
   color-scheme: light;
 }
 
-/* Accent palettes. Only active while colored accents are on; the default
-   "green" palette uses the base --play values above. */
+                                                                         
+                                                        
 :root[data-accents="on"][data-accent="aqua"][data-theme="dark"] {
   --play: #56dbe8;
   --play-2: #1da7bd;
@@ -179,6 +179,7 @@
 
 [data-loader] { --loader: var(--muted-strong); --loader-soft: var(--raised); }
 [data-loader="vanilla"] { --loader: var(--ldr-vanilla); --loader-soft: var(--ldr-vanilla-soft); }
+[data-loader="mono"] { --loader: var(--ldr-fabric); --loader-soft: var(--ldr-fabric-soft); }
 [data-loader="fabric"] { --loader: var(--ldr-fabric); --loader-soft: var(--ldr-fabric-soft); }
 [data-loader="quilt"] { --loader: var(--ldr-quilt); --loader-soft: var(--ldr-quilt-soft); }
 [data-loader="forge"] { --loader: var(--ldr-forge); --loader-soft: var(--ldr-forge-soft); }
@@ -209,7 +210,7 @@ h3 { font-size: 14px; font-weight: 700; letter-spacing: 0; }
 a { color: inherit; }
 code, .mono { font-family: var(--mono); }
 
-/* ---------- shell ---------- */
+                                 
 .app {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -346,7 +347,7 @@ main { min-width: 0; overflow-x: hidden; overflow-y: auto; }
 }
 .page-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
-/* ---------- atoms ---------- */
+                                 
 button {
   padding: 9px 14px;
   border: 1px solid var(--line);
@@ -536,7 +537,7 @@ select option { background: var(--bg); color: var(--fg); }
 .avatar.large { width: 54px; height: 54px; border-radius: 14px; }
 .spin { animation: spin 1s linear infinite; }
 
-/* ---------- panels & empty ---------- */
+                                          
 .panel { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .panel-head p { margin-top: 3px; }
@@ -568,7 +569,7 @@ select option { background: var(--bg); color: var(--fg); }
 .empty > span:not(.empty-icon) { max-width: 400px; font-size: 12.5px; line-height: 1.6; }
 .empty-action { margin-top: 10px; }
 
-/* ---------- home hero ---------- */
+                                     
 .hero {
   position: relative;
   display: grid;
@@ -772,7 +773,7 @@ select option { background: var(--bg); color: var(--fg); }
 .step-card strong { font-size: 14px; }
 .step-arrow { position: absolute; top: 18px; right: 16px; color: var(--muted); }
 
-/* ---------- instances ---------- */
+                                     
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 20px; }
 .search-box { position: relative; display: flex; flex: 1 1 220px; align-items: center; max-width: 300px; }
 .search-box > svg { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
@@ -941,7 +942,7 @@ select option { background: var(--bg); color: var(--fg); }
 .loader-tile .tag-dot { background: var(--loader); }
 .loader-blurb { color: var(--muted); font-size: 10.5px; line-height: 1.4; }
 
-/* ---------- accounts ---------- */
+                                    
 .accounts-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 14px; margin-bottom: 30px; }
 .account-add { display: flex; flex-direction: column; gap: 14px; }
 .account-preview { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 12px; background: var(--surface-2); }
@@ -965,7 +966,7 @@ select option { background: var(--bg); color: var(--fg); }
 .uuid { overflow: hidden; color: var(--muted); font-family: var(--mono); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
 .account-actions { display: flex; flex: none; gap: 2px; padding-right: 4px; }
 
-/* ---------- settings ---------- */
+                                    
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, .8fr); gap: 14px; }
 .settings-grid .panel { margin: 0; }
 .theme-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 2px 0 18px; }
@@ -1034,7 +1035,7 @@ select option { background: var(--bg); color: var(--fg); }
 .save-state.ok { color: var(--success); }
 .save-actions { display: flex; gap: 8px; margin-left: auto; }
 
-/* ---------- modal ---------- */
+                                 
 .modal {
   width: min(560px, calc(100vw - 28px));
   max-width: 560px;
@@ -1086,7 +1087,7 @@ select option { background: var(--bg); color: var(--fg); }
 .setup-hints p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .setup-hints strong { color: var(--fg); }
 
-/* ---------- toasts ---------- */
+                                  
 .toast-stack { position: fixed; right: 20px; bottom: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 40px)); pointer-events: none; }
 .toast {
   display: flex;
@@ -1112,7 +1113,7 @@ select option { background: var(--bg); color: var(--fg); }
 .toast-close { display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
 .toast-close:hover:not(:disabled) { border-color: transparent; background: var(--hover); color: var(--fg); }
 
-/* ---------- minecraft news ---------- */
+                                          
 .news-block { margin-top: 34px; }
 .news-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .news-card {
@@ -1168,7 +1169,7 @@ select option { background: var(--bg); color: var(--fg); }
 .news-fallback-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 9px; background: var(--raised); color: var(--play); }
 .news-fallback > svg { margin-left: auto; color: var(--muted); }
 
-/* ---------- skeletons ---------- */
+                                     
 .skeleton {
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -1181,7 +1182,7 @@ select option { background: var(--bg); color: var(--fg); }
 .skeleton-card { height: 120px; }
 .skeleton-inst { height: 280px; }
 
-/* ---------- motion ---------- */
+                                  
 @keyframes pageIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
 @keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -1192,7 +1193,7 @@ select option { background: var(--bg); color: var(--fg); }
 :focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 button:focus-visible, .inst-select:focus-visible { outline-offset: 2px; }
 
-/* ---------- responsive ---------- */
+                                      
 @media (max-width: 1120px) {
   .page { padding: 32px 32px 64px; }
   .settings-grid { grid-template-columns: minmax(0, 1.3fr) minmax(250px, .8fr); }

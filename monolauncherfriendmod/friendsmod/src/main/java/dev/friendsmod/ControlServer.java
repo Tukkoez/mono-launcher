@@ -17,10 +17,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Loopback HTTP bridge for Mono Launcher: /status, /host, /unhost, /join.
- * Only listens on 127.0.0.1 with the random bearer token the launcher supplies.
- */
+   
+                                                                          
+                                                                                
+   
 public final class ControlServer {
     private static HttpServer server;
 

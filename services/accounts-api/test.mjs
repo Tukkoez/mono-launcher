@@ -35,7 +35,7 @@ assert.equal(normalizeUsername("ab"), null);
 assert.equal(normalizeUsername("bad name"), null);
 assert.equal(normalizeUsername("a_very_long_username"), null);
 
-// Default usernames come from Google email local parts, sanitized to 3-16 chars.
+                                                                                 
 assert.equal(deriveUsername("alice@example.com"), "alice");
 assert.equal(deriveUsername("a@example.com"), "player_a");
 assert.equal(deriveUsername("some.name+tag@example.com"), "somenametag");
@@ -48,7 +48,7 @@ assert.equal(validHostAddress("192.168.1.20"), true);
 assert.equal(validHostAddress("not a host"), false);
 assert.equal(validHostAddress("https://example.com"), false);
 
-// Password routes are retired; old clients get an explicit 410.
+                                                                
 for (const path of ["/register", "/login", "/password"]) {
   const response = await worker.fetch(
     new Request(`https://backend.test${path}`, {
@@ -63,7 +63,7 @@ for (const path of ["/register", "/login", "/password"]) {
   assert.equal(data.code, "password_disabled");
 }
 
-// Google routes report the missing configuration clearly instead of crashing.
+                                                                              
 const configResponse = await worker.fetch(new Request("https://backend.test/config"), {});
 assert.equal(configResponse.status, 200);
 assert.deepEqual(await configResponse.json(), { googleClientId: "", googleEnabled: false });
@@ -79,7 +79,7 @@ const exchangeResponse = await worker.fetch(
 assert.equal(exchangeResponse.status, 503);
 assert.equal((await exchangeResponse.json()).code, "google_not_configured");
 
-// Minimal in-memory D1 double for exercising the Google exchange SQL path.
+                                                                           
 function makeDb() {
   const accounts = new Map();
   const bySub = new Map();
@@ -127,18 +127,20 @@ function makeDb() {
             last_seen: acc.last_seen,
             world: acc.world,
             auth_provider: acc.auth_provider,
+            email: acc.email,
             minecraft_name: acc.minecraft_name,
             skin_model: acc.skin_model,
             skin_updated_at: acc.skin_updated_at,
             cape_updated_at: acc.cape_updated_at,
           };
         }
-        if (q.startsWith("SELECT username, minecraft_name, auth_provider, last_seen, world")) {
+        if (q.startsWith("SELECT username, minecraft_name, email, auth_provider, last_seen, world")) {
           const acc = accounts.get(args[0]);
           return acc
             ? {
                 username: acc.username,
                 minecraft_name: acc.minecraft_name,
+                email: acc.email,
                 auth_provider: acc.auth_provider,
                 last_seen: acc.last_seen,
                 world: acc.world,
@@ -423,6 +425,7 @@ r = await exchange({ code: "alice" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "alice");
 assert.equal(r.data.minecraftName, "alice");
+assert.equal(r.data.email, "alice@example.com");
 assert.equal(r.data.skinModel, "classic");
 assert.equal(r.data.skinUpdatedAt, 0);
 assert.ok(r.data.token);
@@ -436,6 +439,7 @@ assert.equal(r.status, 200);
 const me = await r.json();
 assert.equal(me.username, "alice");
 assert.equal(me.minecraftName, "alice");
+assert.equal(me.email, "alice@example.com");
 assert.equal(me.provider, "google");
 assert.equal(me.online, true);
 assert.equal(me.hosting, false);
@@ -445,7 +449,7 @@ assert.equal(me.hasSkin, false);
 assert.equal(me.capeUpdatedAt, 0);
 assert.equal(me.hasCape, false);
 
-// Existing Google account matches by sub; a mismatched requested username is rejected.
+                                                                                       
 r = await exchange({ code: "alice" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "alice");
@@ -453,23 +457,24 @@ r = await exchange({ code: "alice", username: "someone" });
 assert.equal(r.status, 409);
 assert.equal(r.data.code, "google_account_exists");
 
-// Optional username creates that exact username once.
+                                                      
 r = await exchange({ code: "bob", username: "custom_bob" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "custom_bob");
 assert.equal(r.data.minecraftName, "custom_bob");
+assert.equal(r.data.email, "bob@example.com");
 const bobToken = r.data.token;
 r = await exchange({ code: "bob" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "custom_bob");
 assert.equal(r.data.minecraftName, "custom_bob");
 
-// A different Google account cannot claim an existing username.
+                                                                
 r = await exchange({ code: "carol", username: "custom_bob" });
 assert.equal(r.status, 409);
 assert.equal(r.data.code, "username_taken");
 
-// Same email local part for a new Google account gets a numeric suffix.
+                                                                        
 r = await exchange({ code: "carol" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "carol");
@@ -479,8 +484,8 @@ r = await exchange({ code: "carol2" });
 assert.equal(r.status, 200);
 assert.match(r.data.username, /^carol\d{4}$/);
 
-// Minecraft player name is separate from the immutable Mono username and must
-// not collide with another Mono user's username or Minecraft name.
+                                                                              
+                                                                   
 const updateMc = async (token, name) => {
   const response = await worker.fetch(
     new Request("https://backend.test/me/minecraft", {
@@ -526,7 +531,7 @@ mc = await updateMc(carolToken, "bad name");
 assert.equal(mc.status, 400);
 assert.equal(mc.data.code, "invalid_username");
 
-// A user may keep their own Mono username as their Minecraft name.
+                                                                   
 mc = await updateMc(aliceToken, "Alice");
 assert.equal(mc.status, 200);
 assert.equal(mc.data.minecraftName, "Alice");
@@ -535,18 +540,18 @@ mc = await updateMc(carolToken, "CarolMC");
 assert.equal(mc.status, 200);
 assert.deepEqual(mc.data, { ok: true, username: "carol", minecraftName: "CarolMC" });
 
-// Signing in again restores the Mono username and its edited Minecraft name.
+                                                                             
 r = await exchange({ code: "carol" });
 assert.equal(r.status, 200);
 assert.equal(r.data.username, "carol");
 assert.equal(r.data.minecraftName, "CarolMC");
 
-// A new Mono username cannot take another user's Minecraft name either.
+                                                                        
 r = await exchange({ code: "dave", username: "SkyMiner" });
 assert.equal(r.status, 409);
 assert.equal(r.data.code, "username_taken");
 
-// Skins: 64x64 PNG base64 up to 128 KB, public lookup by Mono or Minecraft name.
+                                                                                 
 const jsonRequest = async (path, token, method = "POST", body) => {
   const response = await worker.fetch(
     new Request(`https://backend.test${path}`, {
@@ -618,7 +623,7 @@ assert.equal(r.data.skinModel, "classic");
 assert.equal(r.data.username, "alice");
 assert.equal(r.data.minecraftName, "Alice");
 
-// Friends payload includes Minecraft name and skin metadata.
+                                                             
 r = await jsonRequest("/friends/add", aliceToken, "POST", { name: "custom_bob" });
 assert.equal(r.status, 200);
 assert.equal(r.data.status, "requested");
@@ -639,13 +644,13 @@ assert.equal(aliceFriends.friends[0].skinUpdatedAt, bobSkinAt);
 assert.equal(aliceFriends.friends[0].online, true);
 assert.equal(aliceFriends.friends[0].host, null);
 
-// Signing in again returns the current skin metadata.
+                                                      
 r = await exchange({ code: "bob" });
 assert.equal(r.status, 200);
 assert.equal(r.data.skinModel, "slim");
 assert.equal(r.data.skinUpdatedAt, bobSkinAt);
 
-// Removing a skin clears it everywhere.
+                                        
 r = await jsonRequest("/me/skin", bobToken, "DELETE");
 assert.equal(r.status, 200);
 assert.equal(r.data.ok, true);
@@ -671,7 +676,7 @@ const afterRemove = await r.json();
 assert.equal(afterRemove.friends[0].skinModel, "classic");
 assert.equal(afterRemove.friends[0].skinUpdatedAt, 0);
 
-// Capes: 64x32 PNG base64 up to 128 KB, public lookup by Mono or Minecraft name.
+                                                                                 
 r = await jsonRequest("/me/cape", null, "POST", { data: skinPng(64, 32) });
 assert.equal(r.status, 401);
 for (const bad of [
@@ -737,7 +742,7 @@ bobMe = await r.json();
 assert.equal(bobMe.hasCape, false);
 assert.equal(bobMe.capeUpdatedAt, 0);
 
-// Ensure our fake D1 really stored the shared session hash and account rows.
+                                                                             
 const tokenHash = createHash("sha256").update(aliceToken).digest("hex");
 assert.ok(db.sessions.has(tokenHash));
 assert.equal(db.byName.get("alice").google_sub, "sub-alice");

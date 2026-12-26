@@ -1,38 +1,38 @@
 'use strict';
-// FriendsMod backend: Google-only accounts, friends, direct messages and
-// hosted-world presence. Zero dependencies.
-// Run: node server.js   (PORT, DB_FILE, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
-//                         TRUST_PROXY=1 are optional env vars)
-//
-// Accounts are created or matched by Google OAuth; there is no password
-// sign-in. Old /register, /login and /password routes return 410 Gone.
-//
-//   GET  /config -> {googleClientId,googleEnabled}
-//   POST /auth/google/exchange {code,redirectUri,username?} -> {token,username,minecraftName}
-//   POST /logout (Bearer) -> {ok:true}
-//   GET  /me (Bearer) -> {username,minecraftName,provider,online,hosting,address,skinModel,skinUpdatedAt,hasSkin,capeUpdatedAt,hasCape}
-//   POST /me/minecraft (Bearer) + {name} -> {ok:true,username,minecraftName}
-//   POST /me/skin (Bearer) + {data,model} -> {ok:true,username,minecraftName,skinModel,skinUpdatedAt}
-//   DELETE /me/skin (Bearer) -> {ok:true,username,minecraftName,skinModel,skinUpdatedAt}
-//   POST /me/cape (Bearer) + {data} -> {ok:true,username,minecraftName,capeUpdatedAt}
-//   DELETE /me/cape (Bearer) -> {ok:true,username,minecraftName,capeUpdatedAt}
-//   GET  /skins/:name -> {ok:true,username,minecraftName,model,updatedAt,data}
-//   GET  /capes/:name -> {ok:true,username,minecraftName,updatedAt,data}
-//
-// The Mono username is permanent and identifies you to friends. The Minecraft
-// player name is separate and editable, but cannot match another Mono user's
-// username or Minecraft name.
-//
-//   GET  /friends -> {friends:[{name,minecraftName,online,host,skinModel,skinUpdatedAt,capeUpdatedAt}],incoming:[name],outgoing:[name]}
-//   POST /friends/add|accept|remove {name} -> {status}|{ok}
-//   POST /messages {to,text} -> {ok:true,message}   (delivers text to the mod inbox)
-//   GET  /messages -> {messages:[{id,from,text,ts}]}  (destructive mod inbox)
-//   POST /messages {to,kind:"text"|"voice",body,durationMs} -> {ok:true,message}
-//   GET  /messages/history?with=<name>&after=<ms> (Bearer) -> {messages:[...]}
-//   GET  /messages/unread (Bearer) -> {counts:{name:n},total}
-//   POST /messages/read {with} (Bearer) -> {ok:true}
-//   POST /host {port}|{address} -> {address}
-//   DELETE /host -> {ok:true}
+                                                                         
+                                            
+                                                                                
+                                                               
+  
+                                                                        
+                                                                       
+  
+                                                   
+                                                                                                    
+                                       
+                                                                                                                                              
+                                                                             
+                                                                                                      
+                                                                                         
+                                                                                      
+                                                                               
+                                                                               
+                                                                         
+  
+                                                                              
+                                                                             
+                              
+  
+                                                                                                                                        
+                                                            
+                                                                                     
+                                                                              
+                                                                                 
+                                                                               
+                                                              
+                                                     
+                                             
+                              
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -42,7 +42,7 @@ const PORT = Number(process.env.PORT) || 8080;
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data.json');
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const GOOGLE_OAUTH_BASE = (process.env.GOOGLE_OAUTH_BASE || 'https://oauth2.googleapis.com').replace(/\/+$/, '');
-const ONLINE_MS = 15000; // a user counts as online if they hit the API within this window
+const ONLINE_MS = 15000;                                                                  
 const MAX_TEXT_CHARS = 4000;
 const MAX_LEGACY_TEXT_CHARS = 256;
 const MAX_VOICE_BYTES = 1200000;
@@ -59,14 +59,14 @@ let db = { users: {}, tokens: {}, inbox: {}, messages: [], nextMsgId: 1 };
 try {
   const loaded = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
   if (loaded && typeof loaded === 'object') db = Object.assign(db, loaded);
-} catch { /* fresh db */ }
+} catch {                }
 if (!db.users || typeof db.users !== 'object') db.users = {};
 if (!db.tokens || typeof db.tokens !== 'object') db.tokens = {};
 if (!db.inbox || typeof db.inbox !== 'object') db.inbox = {};
 if (!Array.isArray(db.messages)) db.messages = [];
 if (!Number.isInteger(db.nextMsgId)) db.nextMsgId = 1;
 for (const [k, u] of Object.entries(db.users)) {
-  // Password auth is removed; discard any legacy password fields on load.
+                                                                          
   delete u.salt;
   delete u.hash;
   if (!Array.isArray(u.friends)) u.friends = [];
@@ -74,11 +74,11 @@ for (const [k, u] of Object.entries(db.users)) {
   if (!Array.isArray(u.outgoing)) u.outgoing = [];
   if (u.host === undefined) u.host = null;
   if (!u.googleSub) {
-    // Old password-only accounts can no longer authenticate.
+                                                             
     delete db.users[k];
     continue;
   }
-  // Existing accounts start with their Mono username as the Minecraft name.
+                                                                            
   if (typeof u.minecraftName !== 'string' || !NAME_RE.test(u.minecraftName)) {
     u.minecraftName = u.name;
   }
@@ -96,7 +96,7 @@ for (const [k, u] of Object.entries(db.users)) {
   if (!Number.isFinite(u.capeUpdatedAt) || u.capeUpdatedAt < 0) u.capeUpdatedAt = 0;
   u.provider = 'google';
 }
-// Drop tokens belonging to removed legacy accounts.
+                                                    
 for (const [hash, owner] of Object.entries(db.tokens)) {
   if (!db.users[owner]) delete db.tokens[hash];
 }
@@ -208,7 +208,7 @@ function deriveUsername(email) {
   return NAME_RE.test(candidate) ? candidate : 'player';
 }
 
-/** True when a username or Minecraft name belongs to another Mono user. */
+                                                                           
 function nameClaimed(name, exceptUser) {
   const k = key(name);
   if (db.users[k] && db.users[k] !== exceptUser) return true;
@@ -228,7 +228,7 @@ function skinPayload(u) {
   };
 }
 
-/** Accepts only a base64-encoded PNG of the requested dimensions up to 128 KB. */
+                                                                                  
 function validPng(value, width, height) {
   if (typeof value !== 'string') return null;
   const data = value.trim();
@@ -247,12 +247,12 @@ function validPng(value, width, height) {
   return bytes.readUInt32BE(16) === width && bytes.readUInt32BE(20) === height ? data : null;
 }
 
-/** Accepts only a base64-encoded 64x64 PNG up to 128 KB. Returns canonical base64 or null. */
+                                                                                              
 function validSkinPng(value) {
   return validPng(value, 64, 64);
 }
 
-/** Accepts only a base64-encoded 64x32 cape PNG up to 128 KB. */
+                                                                 
 function validCapePng(value) {
   return validPng(value, 64, 32);
 }
@@ -272,6 +272,7 @@ const routes = {
     return {
       username: me.name,
       minecraftName: me.minecraftName || me.name,
+      email: typeof me.email === 'string' ? me.email : '',
       provider: 'google',
       online: true,
       hosting: Boolean(me.host),
@@ -283,7 +284,7 @@ const routes = {
     };
   },
 
-  // Changes only the Minecraft player name. The Mono username is permanent.
+                                                                            
   'POST /me/minecraft': (req, b) => {
     const me = authed(req);
     const raw = b.name ?? b.minecraftName;
@@ -411,7 +412,7 @@ const routes = {
     const mk = key(me.name), tk = key(t.name);
     if (mk === tk) throw new HttpError(400, "You can't add yourself");
     if (me.friends.includes(tk)) throw new HttpError(409, 'Already friends');
-    if (me.incoming.includes(tk)) { // they already asked me -> accept
+    if (me.incoming.includes(tk)) {                                   
       remove(me.incoming, tk); remove(t.outgoing, mk);
       add(me.friends, tk); add(t.friends, mk); save();
       return { status: 'friends' };
@@ -478,8 +479,8 @@ const routes = {
         }
       }
     } else {
-      // Mod/legacy call: {to,text}. Keep the original 256-character inbox limit
-      // while also recording the message in launcher chat history.
+                                                                                
+                                                                   
       const raw = typeof b.text === 'string' ? b.text.trim() : '';
       if (!raw) throw new HttpError(400, raw ? 'Empty message' : 'Missing text');
       kind = 'text';
@@ -503,7 +504,7 @@ const routes = {
     return { ok: true, message: messageView(message) };
   },
 
-  // Returns and clears undelivered messages. Offline messages are delivered on next poll.
+                                                                                          
   'GET /messages': (req) => {
     const me = authed(req);
     const q = db.inbox[key(me.name)] || [];
@@ -559,7 +560,7 @@ const routes = {
     return { ok: true };
   },
 
-  // Publish "my world is open". Body: {port} (address = caller's IP:port) or {address}.
+                                                                                        
   'POST /host': (req, b) => {
     const me = authed(req);
     let addr;
@@ -672,6 +673,7 @@ const routes = {
       token: newToken(key(u.name)),
       username: u.name,
       minecraftName: u.minecraftName || u.name,
+      email: typeof u.email === 'string' ? u.email : '',
       provider: 'google',
       ...skinPayload(u),
       capeUpdatedAt: Math.max(0, Math.floor(Number(u.capeUpdatedAt) || 0)),
@@ -731,7 +733,7 @@ const server = http.createServer(async (req, res) => {
       let name = '';
       try {
         name = decodeURIComponent(pathname.slice('/skins/'.length)).replace(/\.png$/i, '');
-      } catch { /* invalid encoding falls through to 404 */ }
+      } catch {                                             }
       if (!NAME_RE.test(name)) throw new HttpError(404, 'No custom skin is set for that player.');
       const u = publicUserSkin(name);
       if (!u || !u.skinPng) throw new HttpError(404, 'No custom skin is set for that player.');
@@ -749,7 +751,7 @@ const server = http.createServer(async (req, res) => {
       let name = '';
       try {
         name = decodeURIComponent(pathname.slice('/capes/'.length)).replace(/\.png$/i, '');
-      } catch { /* invalid encoding falls through to 404 */ }
+      } catch {                                             }
       if (!NAME_RE.test(name)) throw new HttpError(404, 'No custom cape is set for that player.');
       const u = publicUserSkin(name);
       if (!u || !u.capePng) throw new HttpError(404, 'No custom cape is set for that player.');

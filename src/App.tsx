@@ -11,7 +11,7 @@ import {
   parseShortcuts,
   themePreset,
 } from "./lib/theme";
-import { errorText } from "./lib/format";
+import { errorText, maskEmail } from "./lib/format";
 import { useGame } from "./lib/game";
 import { markInstanceUsed } from "./lib/recent";
 import { LaunchDialog } from "./components/LaunchDialog";
@@ -27,7 +27,7 @@ import { AnyIcon, type ExtraIconName } from "./components/icons-extra";
 import { useToast } from "./components/Toasts";
 import { Icon, type IconName } from "./components/ui";
 
-// Each page is a separate chunk.
+                                 
 const Home = lazy(() => import("./pages/Home").then((m) => ({ default: m.Home })));
 const Instances = lazy(() => import("./pages/Instances").then((m) => ({ default: m.Instances })));
 const Friends = lazy(() => import("./pages/Friends").then((m) => ({ default: m.Friends })));
@@ -56,7 +56,7 @@ function readInitialTheme() {
   const style = parseThemeStyle(localStorage.getItem("themeStyle"));
   const accent = parseAccent(localStorage.getItem("accent"));
   const accounts = localStorage.getItem("accents") !== "off";
-  // Migrate old style names and the old default blue accent on disk.
+                                                                     
   localStorage.setItem("themeStyle", style);
   localStorage.setItem("accent", accent);
   return {
@@ -109,7 +109,7 @@ export default function App() {
     try {
       setAccounts(await api.listAccounts());
     } catch {
-      /* Background refresh must not interrupt the current screen. */
+                                                                     
     }
   }, []);
 
@@ -117,12 +117,12 @@ export default function App() {
     try {
       setAccounts(await api.syncActiveSkin());
     } catch {
-      /* Skin sync is best-effort; the cached skin stays until the next launch. */
+                                                                                  
     }
   }, []);
 
-  // The in-game Mono home screen can upload, replace or remove the player's
-  // skin. Sync that back into the launcher cache once the game exits.
+                                                                            
+                                                                      
   useEffect(() => {
     const justExited = gameWasRunning.current && !gameRunning;
     gameWasRunning.current = gameRunning;
@@ -134,8 +134,8 @@ export default function App() {
     const started = performance.now();
     (async () => {
       try {
-        // One combined IPC call avoids serialising three startup round-trips
-        // before the boot menu can hand off to the launcher.
+                                                                             
+                                                             
         const data = await api.bootstrap();
         if (cancelled) return;
         setInstances(data.instances);
@@ -149,8 +149,8 @@ export default function App() {
         }
       } finally {
         if (!cancelled) {
-          // Keep the boot splash on screen just long enough to avoid a flash
-          // while still revealing the app as fast as possible.
+                                                                             
+                                                               
           const wait = Math.max(0, 240 - (performance.now() - started));
           window.setTimeout(() => { if (!cancelled) setLoading(false); }, wait);
         }
@@ -159,10 +159,10 @@ export default function App() {
     return () => { cancelled = true; };
   }, [toast]);
 
-  // Returning from the browser (or any other app) must reflect the account
-  // state the backend exchange actually saved, even if the sign-in promise
-  // resolved or failed while Mono was unfocused. While a game is running, also
-  // pick up any skin changed from the in-game Mono menu.
+                                                                           
+                                                                           
+                                                                               
+                                                         
   useEffect(() => {
     const onFocus = () => {
       void refreshAccounts();
@@ -334,13 +334,37 @@ export default function App() {
 
   const active = instances.find((i) => i.id === activeId) ?? instances[0];
   const player = accounts.accounts.find((a) => a.id === accounts.active);
+  const missingEmailId = player?.kind === "mono" && player.signedIn && !player.email ? player.id : null;
   const onlineFriends = (friends?.friends ?? []).filter((f) => f.online);
   const activeRunning = Boolean(active && game.running[active.id]);
   const signedInId = player?.signedIn ? player.id : null;
 
-  // Friends and unread counts sync through the hosted FriendsMod backend.
-  // Polling every 25s also acts as the online heartbeat (friends show online
-  // for a short window after their last request).
+                                                                           
+                                                                             
+                                                                   
+  useEffect(() => {
+    if (!missingEmailId) return;
+    let cancelled = false;
+    const sync = async () => {
+      try {
+        const store = await api.refreshAccountProfile(missingEmailId);
+        if (!cancelled) setAccounts(store);
+      } catch {
+                                                                                
+      }
+    };
+    void sync();
+    const onFocus = () => { void sync(); };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [missingEmailId]);
+
+                                                                          
+                                                                             
+                                                  
   useEffect(() => {
     setFriends(null);
     setUnread({});
@@ -382,12 +406,12 @@ export default function App() {
       const view = await api.unreadMessages();
       setUnread(view.counts);
     } catch {
-      /* polling retries later */
+                                 
     }
   }, [signedInId]);
 
-  // Detect a new signed release once per app start and nudge the user to
-  // Settings, where the Tauri updater verifies and installs it in place.
+                                                                         
+                                                                         
   useEffect(() => {
     if (loading) return;
     let alive = true;
@@ -398,7 +422,7 @@ export default function App() {
         setUpdateNotice(info);
         toast(`Mono ${info.latest} is available — open Settings to install it.`, "info");
       } catch {
-        /* offline or no release yet */
+                                       
       }
     }, 2500);
     return () => {
@@ -585,7 +609,7 @@ export default function App() {
               <AccountAvatar account={player} />
               <span className="col profile-copy">
                 <strong>{player?.name ?? "No account"}</strong>
-                <span className="muted tiny">{player ? `MC: ${player.minecraftName}` : active?.name ?? "No instance"}</span>
+                <span className="muted tiny">{player ? maskEmail(player.email) : active?.name ?? "No instance"}</span>
               </span>
               <button className="quick-play" onClick={() => openLaunch()} aria-label={activeRunning ? "Open game console" : "Launch Minecraft"}
                 title={activeRunning ? "Game running — open console" : "Launch Minecraft"}>

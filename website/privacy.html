@@ -12,7 +12,7 @@
         const stored = localStorage.getItem("mono-theme");
         const light = window.matchMedia("(prefers-color-scheme: light)").matches;
         document.documentElement.dataset.theme = stored || (light ? "light" : "dark");
-      } catch { /* keep the default dark theme */ }
+      } catch { }
     })();
   </script>
   <link rel="icon" href="assets/icon.png" type="image/png" />
@@ -60,12 +60,13 @@
     <h2>What stays on your PC</h2>
     <ul>
       <li>Instances, worlds, screenshots, settings and launcher logs stay in Mono's local app data folder. They are not uploaded; hosting a world only publishes its address to your accepted friends, and the world itself stays on your PC. Mods downloaded for an Optimized modpack or imported <code>.mrpack</code> stay inside that instance's <code>mods</code> folder.</li>
-      <li>Mono Account session tokens are stored in your operating system's secure credential store (for example Secret Service/KWallet on Linux, Keychain on macOS, or Credential Manager on Windows) so you stay signed in when you restart Mono Launcher. They are never written to <code>accounts.json</code> or any plain launcher file, and are loaded into the launcher's (and the launched game's) memory only at runtime. Signing out or removing the account deletes the token from the OS keychain and signs the session out on the backend. If no OS credential store is available, the token is kept in memory only for the current run. FriendsMod's config file stores only the backend URL, last username and in-game UI preferences (theme, accent, backdrop dim, panel style, HUD toggle/corner and setup completion).</li>
+      <li>Mono Account session tokens are stored in your operating system's secure credential store (for example Secret Service/KWallet on Linux, Keychain on macOS, or Credential Manager on Windows) so you stay signed in when you restart Mono Launcher. They are never written to <code>accounts.json</code> or any plain launcher file, and are loaded into the launcher's (and the launched game's) memory only at runtime. Signing out or removing the account deletes the token from the OS keychain and signs the session out on the backend. If no OS credential store is available, the token is kept in memory only for the current run. FriendsMod's config file stores only the backend URL, last username and in-game UI preferences (theme, accent, backdrop dim, frosted blur, rounded panels, HUD toggle/corner/widgets and setup completion).</li>
+      <li>The launcher's local <code>accounts.json</code> records which Mono Accounts you have used on this PC: permanent Mono username, Google account email used only to show a masked address such as <code>t••••@gmail.com</code> in the sidebar (never displayed in full), separate Minecraft player name, player UUID, skin model/timestamp, cape timestamp and the active account.</li>
       <li>The launcher keeps a small local record of which Mono Accounts you have used on this PC (permanent Mono username, separate Minecraft player name, player UUID, skin model/timestamp, cape timestamp and which account was active), plus cached copies of each account's custom skin PNG in <code>skins/&lt;account-id&gt;.png</code> and custom cape PNG in <code>capes/&lt;account-id&gt;.png</code> for preview and in-game use. The in-game Skin tab also keeps its own applied skin and cape copies in <code>&lt;instance&gt;/.minecraft/config/friendsmod-skin.png</code> and <code>config/friendsmod-cape.png</code> with model sidecars and clear markers, so a look applied or removed while signed out persists on this PC. Changing a Minecraft name updates that local record and UUID; removing a skin, cape or account deletes the cached files.</li>
     </ul>
 
     <h2>Hosted Mono Accounts</h2>
-    <p>Mono Accounts are Google-only. When you continue with Google, Google handles authentication in your browser and Mono receives your Google account ID and email address to create or match your Mono Account. Mono never receives your Google password. The backend stores:</p>
+    <p>Mono Accounts are Google-only. When you continue with Google, Google handles authentication in your browser and Mono receives your Google account ID and email address to create or match your Mono Account, and returns that address to the signed-in app so the sidebar can show it masked. Mono never receives your Google password. The backend stores:</p>
     <ul>
       <li>your Google account ID and email address;</li>
       <li>your permanent Mono username (derived from the local part of your Google email, or the requested username when moving a legacy profile);</li>
@@ -114,7 +115,7 @@
     if (themeToggle) themeToggle.addEventListener("click", () => {
       const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
-      try { localStorage.setItem("mono-theme", next); } catch { /* storage blocked */ }
+      try { localStorage.setItem("mono-theme", next); } catch { }
     });
   </script>
 </body>

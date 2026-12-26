@@ -1,8 +1,8 @@
-//! Friends, chat history and unread counts through the FriendsMod backend.
-//!
-//! The launcher uses the same account token as FriendsMod and the backend's
-//! non-destructive `/messages/history|unread|read` extensions. The mod's own
-//! destructive `GET /messages` inbox is left untouched for the in-game mod.
+                                                                           
+   
+                                                                            
+                                                                             
+                                                                            
 use crate::accounts::{self, Sessions};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -156,8 +156,8 @@ pub async fn accept_friend(
     fetch_friends(&token).await
 }
 
-/// Removes a friend, or declines/cancels a pending request (the backend's
-/// `/friends/remove` clears the relationship in either direction).
+                                                                          
+                                                                   
 #[tauri::command]
 pub async fn remove_friend(
     app: AppHandle,

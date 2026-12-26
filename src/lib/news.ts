@@ -12,10 +12,10 @@ export interface NewsItem {
 
 let cached: NewsItem[] | null = null;
 
-/**
- * The latest Minecraft news, Java Edition stories first. Rust fetches and
- * caches the feed; the webview only receives the three items it renders.
- */
+   
+                                                                          
+                                                                         
+   
 export async function loadNews(): Promise<NewsItem[]> {
   if (cached?.length) return cached;
   const items = await api.minecraftNews<NewsItem>();

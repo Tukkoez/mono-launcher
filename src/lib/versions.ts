@@ -12,11 +12,11 @@ const FALLBACK: GameVersion[] = VERSION_SUGGESTIONS.map((id) => ({ id, type: "re
 
 let cached: GameVersion[] | null = null;
 
-/**
- * Every Minecraft version published in Mojang's manifest, newest first.
- * The manifest is fetched and cached by the Rust core so the webview never
- * downloads or retains it; localStorage is only a last-resort offline list.
- */
+   
+                                                                        
+                                                                           
+                                                                            
+   
 export async function loadGameVersions(): Promise<GameVersion[]> {
   if (cached?.length) return cached;
   try {
@@ -26,7 +26,7 @@ export async function loadGameVersions(): Promise<GameVersion[]> {
       return versions;
     }
   } catch {
-    // A failed refresh should never make the New Instance dialog unusable.
+                                                                           
   }
   return cached ?? FALLBACK;
 }

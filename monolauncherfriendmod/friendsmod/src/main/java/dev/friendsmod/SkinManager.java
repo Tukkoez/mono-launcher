@@ -30,17 +30,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Renders Mono Account skins and capes in-game.
- *
- * The local player's 64x64 skin and 64x32 cape PNGs are injected by Mono Launcher
- * as in-memory file paths (-Dfriendsmod.skin / -Dfriendsmod.skinModel /
- * -Dfriendsmod.cape / -Dfriendsmod.minecraftName). Other players' skins and
- * capes are fetched from the public backend endpoints GET /skins/:name and
- * GET /capes/:name and cached for the session. Players can also change their
- * own look from the in-game Mono home screen, which uploads to POST /me/skin
- * and POST /me/cape.
- */
+   
+                                                
+  
+                                                                                  
+                                                                        
+                                                                            
+                                                                           
+                                                                             
+                                                                             
+                     
+   
 public final class SkinManager {
     public record Preview(Identifier texture, String model) { }
 
@@ -112,7 +112,7 @@ public final class SkinManager {
         Identifier cape = resolveCape(name, key, isLocal);
         if (skin == null && cape == null) return null;
         if (skin == null) {
-            // A cape without a custom skin still needs a base player texture.
+                                                                              
             String model = isLocal ? localModel() : "classic";
             Identifier base = "slim".equals(model) ? DEFAULT_SLIM : DEFAULT_WIDE;
             return new SkinTextures(base, null, cape, null, modelEnum(model), false);
@@ -129,8 +129,8 @@ public final class SkinManager {
             ensureLocalLoaded();
             Entry entry = localEntry;
             if (entry != null && entry.texture != null) return entry;
-            // A cleared local skin must stay default even if an old copy is
-            // still on the backend (e.g. removed while signed out).
+                                                                            
+                                                                    
             if (markerPresent()) return null;
         }
         long now = System.currentTimeMillis();
@@ -145,8 +145,8 @@ public final class SkinManager {
             ensureLocalCapeLoaded();
             Identifier cape = localCapeId;
             if (cape != null) return cape;
-            // Same semantics as skins: removing a cape locally suppresses an
-            // older cached copy injected by the launcher.
+                                                                             
+                                                          
             if (capeMarkerPresent()) return null;
         }
         long now = System.currentTimeMillis();
@@ -261,7 +261,7 @@ public final class SkinManager {
         }
     }
 
-    /** True after a local skin removal until a newer local skin is applied. */
+                                                                               
     private static boolean markerPresent() {
         return fileStamp(clearMarkerPath()) > 0L;
     }
@@ -270,7 +270,7 @@ public final class SkinManager {
         return fileStamp(localCapeClearedPath()) > 0L;
     }
 
-    /** A preview of the local player's skin (custom uploaded skin, or the default Steve/Alex). */
+                                                                                                  
     public static Preview displayPreview() {
         Preview local = localPreview();
         if (local != null) return local;
@@ -292,7 +292,7 @@ public final class SkinManager {
         return new Preview(entry.texture, localModel());
     }
 
-    /** Resolves a face/doll preview for any player name, falling back to the default skin. */
+                                                                                              
     public static Preview previewForName(String name) {
         if (name == null || name.isBlank()) return defaultPreview("classic");
         String local = localName();
@@ -337,23 +337,23 @@ public final class SkinManager {
         return localModel();
     }
 
-    // ------------------------------------------------------------------ capes
+                                                                               
 
     public static boolean hasLocalCustomCape() {
         ensureLocalCapeLoaded();
         return localCapeId != null;
     }
 
-    /** Registered texture for the local cape preview, or null when none is active. */
+                                                                                      
     public static Identifier localCapeTexture() {
         ensureLocalCapeLoaded();
         return localCapeId;
     }
 
-    /**
-     * Active cape for the local player's UI previews: the local/injected cape if
-     * present, otherwise a cape synced from the account, unless it was cleared locally.
-     */
+       
+                                                                                 
+                                                                                        
+       
     public static Identifier displayCapeTexture() {
         Identifier local = localCapeTexture();
         if (local != null) return local;
@@ -370,12 +370,12 @@ public final class SkinManager {
         return bytes == null ? null : bytes.clone();
     }
 
-    /** Loads and registers a resource texture once (mod panorama, default player skins). */
+                                                                                            
     public static void ensureResource(Identifier id) {
         ensureResource(id, false);
     }
 
-    /** Same as {@link #ensureResource(Identifier)}; {@code smooth} enables linear filtering. */
+                                                                                                
     public static void ensureResource(Identifier id, boolean smooth) {
         if (id == null || !REGISTERED_TEXTURES.add(id)) return;
         MinecraftClient client = MinecraftClient.getInstance();
@@ -401,7 +401,7 @@ public final class SkinManager {
         }
     }
 
-    /** Validates a 64x64 PNG skin file and returns its bytes. */
+                                                                 
     public static byte[] readSkinFile(Path path) {
         if (path == null) throw new IllegalArgumentException("Choose a PNG file first.");
         try {
@@ -435,7 +435,7 @@ public final class SkinManager {
         }
     }
 
-    /** Validates a 64x32 PNG cape file and returns its bytes. */
+                                                                 
     public static byte[] readCapeFile(Path path) {
         if (path == null) throw new IllegalArgumentException("Choose a PNG file first.");
         try {
@@ -469,21 +469,21 @@ public final class SkinManager {
         }
     }
 
-    /** Registers an in-memory preview texture for a pending skin upload. */
+                                                                            
     public static Identifier previewTexture(byte[] bytes, String model) {
         String m = normalizeModel(model);
         return registerSkin("preview_" + m, bytes);
     }
 
-    /** Registers an in-memory preview texture for a pending cape upload. */
+                                                                            
     public static Identifier previewCapeTexture(byte[] bytes) {
         return registerCape("preview", bytes);
     }
 
-    /**
-     * Applies a new local skin (after an upload) so the player, previews and
-     * subsequent lookups use it for the rest of this game session.
-     */
+       
+                                                                             
+                                                                   
+       
     public static boolean applyLocalSkin(byte[] bytes, String model) {
         String m = normalizeModel(model);
         Identifier texture = registerSkin("local_" + m, bytes);
@@ -503,7 +503,7 @@ public final class SkinManager {
         return true;
     }
 
-    /** Restores the default Minecraft skin for the rest of this session. */
+                                                                            
     public static void clearLocalSkin() {
         localEntry = null;
         localBytes = null;
@@ -519,7 +519,7 @@ public final class SkinManager {
         try { Files.deleteIfExists(localModelPath()); } catch (Throwable ignored) { }
     }
 
-    /** Applies a new local cape (after an upload) for the rest of this game session. */
+                                                                                        
     public static boolean applyLocalCape(byte[] bytes) {
         Identifier texture = registerCape("local", bytes);
         if (texture == null) return false;
@@ -536,7 +536,7 @@ public final class SkinManager {
         return true;
     }
 
-    /** Removes the custom cape for this session and suppresses older injected caches. */
+                                                                                         
     public static void clearLocalCape() {
         localCapeId = null;
         localCapeBytes = null;
@@ -550,7 +550,7 @@ public final class SkinManager {
         try { Files.deleteIfExists(localCapeConfigPath()); } catch (Throwable ignored) { }
     }
 
-    /** Uploads a 64x64 PNG to the signed-in Mono Account (POST /me/skin). */
+                                                                             
     public static CompletableFuture<JsonObject> uploadSkin(byte[] bytes, String model) {
         JsonObject body = new JsonObject();
         body.addProperty("data", Base64.getEncoder().encodeToString(bytes));
@@ -558,19 +558,19 @@ public final class SkinManager {
         return Api.call("POST", "/me/skin", body);
     }
 
-    /** Removes the Mono Account's custom skin (DELETE /me/skin). */
+                                                                    
     public static CompletableFuture<JsonObject> removeSkin() {
         return Api.call("DELETE", "/me/skin", null);
     }
 
-    /** Uploads a 64x32 PNG to the signed-in Mono Account (POST /me/cape). */
+                                                                             
     public static CompletableFuture<JsonObject> uploadCape(byte[] bytes) {
         JsonObject body = new JsonObject();
         body.addProperty("data", Base64.getEncoder().encodeToString(bytes));
         return Api.call("POST", "/me/cape", body);
     }
 
-    /** Removes the Mono Account's custom cape (DELETE /me/cape). */
+                                                                    
     public static CompletableFuture<JsonObject> removeCape() {
         return Api.call("DELETE", "/me/cape", null);
     }

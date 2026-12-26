@@ -32,9 +32,9 @@ export interface SkinPreviewHandle {
 }
 
 interface Props {
-  /** Base64 64x64 PNG (or data URL). Falls back to the built-in default skin. */
+                                                                                 
   skinData?: string | null;
-  /** Base64 64x32 PNG cape (or data URL). */
+                                             
   capeData?: string | null;
   model?: string;
   elytra?: boolean;
@@ -63,7 +63,7 @@ function applyOuterLayers(viewer: SkinViewer, layers: Record<Layer, boolean>) {
   });
 }
 
-/** skinview3d reads elytra wings from the 24x22 block starting at (22,0). */
+                                                                             
 function hasElytraTexture(img: HTMLImageElement) {
   const probe = document.createElement("canvas");
   probe.width = 64;
@@ -79,14 +79,14 @@ function hasElytraTexture(img: HTMLImageElement) {
     for (let i = 3; i < data.length; i += 4) {
       if (data[i] > 8) opaque += 1;
     }
-    // A cape-only 64x32 PNG is completely transparent in this region.
+                                                                      
     return opaque > 20;
   } catch {
     return false;
   }
 }
 
-/** A dark folded-wing fallback so the Elytra toggle always shows wings. */
+                                                                           
 function drawDefaultElytra(ctx: CanvasRenderingContext2D) {
   const gradient = ctx.createLinearGradient(22, 0, 46, 22);
   gradient.addColorStop(0, "#4a4e5a");
@@ -104,13 +104,13 @@ function drawDefaultElytra(ctx: CanvasRenderingContext2D) {
   ctx.fillRect(40, 4, 1, 16);
 }
 
-/**
- * Builds a 64x32 elytra-format texture. Uploaded capes normally use the
- * 22x17 cape block at the top-left; skinview3d reads elytra wings from a
- * 24x22 block starting at (22,0). Combined Mojang-style capes already carry
- * wing art there, so keep them. Otherwise map every cape face onto the
- * matching elytra face so the wings show the uploaded cape design.
- */
+   
+                                                                        
+                                                                         
+                                                                            
+                                                                       
+                                                                   
+   
 async function prepareElytraTexture(capeData?: string | null): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = 64;
@@ -124,35 +124,35 @@ async function prepareElytraTexture(capeData?: string | null): Promise<string> {
       const img = await loadImageElement(skinDataUrl(capeData));
       if (hasElytraTexture(img)) return skinDataUrl(capeData);
       drawDefaultElytra(ctx);
-      // [sx, sy, sw, sh, dx, dy, dw, dh] cape face -> elytra face.
-      // skinview3d rotates the cape 180° around Y, so the cape's visible
-      // outer panel is its "front" face while the elytra's visible outer panel
-      // is its "back" face: map front -> back, back -> front, and swap sides.
+                                                                   
+                                                                         
+                                                                               
+                                                                              
       const faces: Array<[number, number, number, number, number, number, number, number]> = [
-        [1, 0, 10, 1, 24, 0, 10, 2],   // top
-        [11, 0, 10, 1, 34, 0, 10, 2],  // bottom
-        [0, 1, 1, 16, 34, 2, 2, 20],   // cape left -> wing right
-        [1, 1, 10, 16, 36, 2, 10, 20], // cape outside -> elytra outside
-        [11, 1, 1, 16, 22, 2, 2, 20],  // cape right -> wing left
-        [12, 1, 10, 16, 24, 2, 10, 20], // cape inside -> elytra inside
+        [1, 0, 10, 1, 24, 0, 10, 2],         
+        [11, 0, 10, 1, 34, 0, 10, 2],           
+        [0, 1, 1, 16, 34, 2, 2, 20],                             
+        [1, 1, 10, 16, 36, 2, 10, 20],                                  
+        [11, 1, 1, 16, 22, 2, 2, 20],                            
+        [12, 1, 10, 16, 24, 2, 10, 20],                                
       ];
       faces.forEach(([sx, sy, sw, sh, dx, dy, dw, dh]) => {
         ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
       });
       return canvas.toDataURL("image/png");
     } catch {
-      /* fall through to the built-in elytra texture */
+                                                       
     }
   }
   drawDefaultElytra(ctx);
   return canvas.toDataURL("image/png");
 }
 
-/**
- * Crisp skinview3d (three.js/WebGL) Minecraft skin viewer with walking and
- * idle animations, outer-layer toggles, cape/elytra preview, drag rotation and
- * scroll zoom.
- */
+   
+                                                                           
+                                                                               
+               
+   
 export const SkinPreview = forwardRef<SkinPreviewHandle, Props>(function SkinPreview(
   {
     skinData,

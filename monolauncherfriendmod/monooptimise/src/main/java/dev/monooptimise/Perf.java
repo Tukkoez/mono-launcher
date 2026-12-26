@@ -10,12 +10,12 @@ import net.minecraft.client.option.SimpleOption;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Applies the vanilla settings that cost the most FPS while keeping a high render distance,
- * remembering the previous values so they can be restored.
- * This is a settings preset, not a new renderer: for large gains also install Sodium, Lithium,
- * FerriteCore and the other recommended renderer mods (Mono's Optimized modpack does this automatically).
- */
+   
+                                                                                            
+                                                           
+                                                                                               
+                                                                                                          
+   
 public final class Perf {
     private static final List<Runnable> UNDO = new ArrayList<>();
 
@@ -37,7 +37,7 @@ public final class Perf {
     public static void boost() {
         MinecraftClient mc = MinecraftClient.getInstance();
         GameOptions o = mc.options;
-        if (UNDO.isEmpty()) { // only remember the user's original settings, not a previous boost
+        if (UNDO.isEmpty()) {                                                                    
             int viewDistance = intProperty("monooptimise.viewDistance", 16, 4, 32);
             int simulationDistance = intProperty("monooptimise.simulationDistance", 12, 4, 32);
             set(o.getViewDistance(), viewDistance);

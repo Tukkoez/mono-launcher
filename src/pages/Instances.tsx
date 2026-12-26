@@ -5,6 +5,7 @@ import { api, type Instance, type Loader, type OptimizedPackInfo, type TaskProgr
 import type { Ctx } from "../lib/ctx";
 import { errorText, gb } from "../lib/format";
 import { LOADERS, initials, loaderName } from "../lib/palette";
+import { supportsBundledMods } from "../lib/mono";
 import { groupVersions, loadGameVersions, type GameVersion } from "../lib/versions";
 import { instanceUsedAt } from "../lib/recent";
 import { ConfirmModal, Modal } from "../components/Modal";
@@ -25,13 +26,13 @@ export function Instances({ c }: { c: Ctx }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("recent");
   const [name, setName] = useState("");
-  const [version, setVersion] = useState("1.21.1");
+  const [version, setVersion] = useState("");
   const [versions, setVersions] = useState<GameVersion[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(true);
   const [showSnapshots, setShowSnapshotsState] = useState(flag("mono:show-snapshots"));
   const [showOld, setShowOldState] = useState(flag("mono:show-old"));
   const [versionQuery, setVersionQuery] = useState("");
-  const [loader, setLoader] = useState<Loader>("fabric");
+  const [loader, setLoader] = useState<Loader>("mono");
   const [formErr, setFormErr] = useState("");
   const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Instance | null>(null);
@@ -83,7 +84,7 @@ export function Instances({ c }: { c: Ctx }) {
 
   const optionCount = useMemo(() => allowedGroups.reduce((n, g) => n + g.versions.length, 0), [allowedGroups]);
 
-  // Turning a group off must not leave a hidden version selected.
+                                                                  
   useEffect(() => {
     if (versionsLoading || !versions.length) return;
     const stillVisible = allowedGroups.some((g) => g.versions.some((v) => v.id === version));
@@ -114,21 +115,21 @@ export function Instances({ c }: { c: Ctx }) {
 
   const openCreate = () => {
     setName("");
-    setVersion(latestRelease ?? "1.21.1");
+    setVersion(latestRelease ?? "26.3");
     setVersionQuery("");
-    setLoader("fabric");
+    setLoader("mono");
     setFormErr("");
     c.setCreateOpen(true);
   };
 
-  // A Play click elsewhere can open the create form before this page mounts.
+                                                                             
   const wasCreateOpen = useRef(false);
   useEffect(() => {
     if (c.createOpen && !wasCreateOpen.current) {
       setName("");
-      setVersion(latestRelease ?? "1.21.1");
+      setVersion(latestRelease ?? "26.3");
       setVersionQuery("");
-      setLoader("fabric");
+      setLoader("mono");
       setFormErr("");
     }
     wasCreateOpen.current = c.createOpen;
@@ -210,7 +211,7 @@ export function Instances({ c }: { c: Ctx }) {
     setCreating(true);
     setFormErr("");
     try {
-      const inst = await api.createInstance(name.trim(), version || latestRelease || "1.21.1", loader);
+      const inst = await api.createInstance(name.trim(), version || latestRelease || "26.3", loader);
       await c.refresh();
       c.setActiveId(inst.id);
       c.setCreateOpen(false);
@@ -408,7 +409,10 @@ export function Instances({ c }: { c: Ctx }) {
                     <p className="muted small-text">{loaderName(i.loader)} · {gb(i.ramMb)} RAM</p>
                     <div className="inst-tags">
                       <span className="tag loader-tag" data-loader={i.loader}><span className="tag-dot" />{loaderName(i.loader)}</span>
-                      {i.mcVersion === "1.21.1" && (i.loader === "vanilla" || i.loader === "fabric" || i.loader === "quilt") && (
+                      {i.loader === "mono" && (
+                        <span className="tag">OneClient modpack</span>
+                      )}
+                      {supportsBundledMods(i) && i.loader !== "mono" && (
                         <span className="tag">Bundled mods</span>
                       )}
                       {i.optimizedPack ? (
@@ -515,7 +519,7 @@ export function Instances({ c }: { c: Ctx }) {
 
           <div className="form-summary">
             <span className="summary-label">Summary</span>
-            <span><strong>{name.trim() || "Untitled instance"}</strong> · Minecraft <span className="mono">{version || latestRelease || "1.21.1"}</span> · {loaderName(loader)}</span>
+            <span><strong>{name.trim() || "Untitled instance"}</strong> · Minecraft <span className="mono">{version || latestRelease || "26.3"}</span> · {loaderName(loader)}</span>
           </div>
 
           {compatNote && <div className="notice warn-note"><span className="notice-icon"><Icon name="alert" size={18} /></span><div><p>{compatNote}</p></div></div>}
@@ -547,7 +551,7 @@ export function Instances({ c }: { c: Ctx }) {
         open={optOpen}
         onClose={() => !optCreating && setOptOpen(false)}
         title="Create optimized modpack"
-        sub={`Fabric ${optInfo?.mcVersion ?? "1.21.1"} with verified performance mods, tuned for high render distance.`}
+        sub={`Fabric ${optInfo?.mcVersion ?? ""} with verified performance mods, tuned for high render distance.`}
         size="lg"
         footer={
           <>
@@ -618,7 +622,7 @@ export function Instances({ c }: { c: Ctx }) {
           <div className="form-summary">
             <span className="summary-label">Summary</span>
             <span>
-              <strong>{optName.trim() || "Untitled modpack"}</strong> · Fabric <span className="mono">1.21.1</span> ·
+              <strong>{optName.trim() || "Untitled modpack"}</strong> · Fabric <span className="mono">{optInfo?.mcVersion ?? "—"}</span> ·
               {" "}{optView} chunk render · {optSim} simulation · {(optRam / 1024).toFixed(optRam % 1024 ? 1 : 0)} GB RAM
             </span>
           </div>
@@ -655,7 +659,7 @@ export function Instances({ c }: { c: Ctx }) {
               <p>
                 Needs an internet connection; nothing downloads until you press Create. Mono adds tuned G1GC flags
                 (including string deduplication), MonoOptimise at {optView} chunk render distance and a version-pinned
-                Fabric 1.21.1 profile, plus bundled FriendsMod at launch. Tune the render/simulation distances any time in
+                Fabric profile, plus bundled mods when compatible at launch. Tune the render/simulation distances any time in
                 Settings.
               </p>
             </div>

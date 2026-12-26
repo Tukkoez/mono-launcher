@@ -11,7 +11,6 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
-/** Wires the keybind, HUD and first-run setup into the client. */
 public final class MonoUi {
     private static KeyBinding menuKey;
     private static boolean introShown = false;
@@ -39,11 +38,10 @@ public final class MonoUi {
         }
         if (!Store.data.uiIntroDone && !introShown && client.currentScreen instanceof TitleScreen) {
             introShown = true;
-            client.setScreen(new MonoIntroScreen(client.currentScreen));
+            client.setScreen(new MonoWelcomeScreen(client.currentScreen));
         }
     }
 
-    /** Opens the Mono menu from the title screen when its keybind is pressed. */
     public static boolean handleTitleKeyPressed(int keyCode, int scanCode) {
         if (menuKey == null || !menuKey.matchesKey(keyCode, scanCode)) return false;
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -68,9 +66,9 @@ public final class MonoUi {
         MinecraftClient mc = MinecraftClient.getInstance();
         mc.execute(() -> {
             Screen cur = mc.currentScreen;
-            if (cur instanceof MonoIntroScreen) return;
+            if (cur instanceof MonoWelcomeScreen) return;
             introShown = true;
-            mc.setScreen(new MonoIntroScreen(cur));
+            mc.setScreen(new MonoWelcomeScreen(cur));
         });
     }
 

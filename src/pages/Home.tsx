@@ -54,7 +54,7 @@ export function Home({ c }: { c: Ctx }) {
   const setupSteps = [
     {
       id: "instance",
-      title: "Create an instance",
+      title: "Create your instance",
       text: "Name it, pick a Minecraft version and a loader.",
       done: c.instances.length > 0,
       onClick: () => c.openCreateInstance(),
@@ -103,7 +103,7 @@ export function Home({ c }: { c: Ctx }) {
       <PageHeader
         kicker="Play"
         title={player ? `Welcome back, ${player.minecraftName || player.name}` : "Welcome to Mono"}
-        sub={ready ? "Pick up where you left off." : "Create an instance and connect your Mono Account to start playing."}
+        sub={ready ? "Pick up where you left off." : "Create your instance and connect your Mono Account to start playing."}
         actions={
           <button className="soft with-icon" onClick={() => c.navigate("Instances")}>
             Manage instances<Icon name="arrowRight" size={16} />
@@ -176,12 +176,12 @@ export function Home({ c }: { c: Ctx }) {
           <div className="hero-grid-art" aria-hidden="true" />
           <div className="hero-copy">
             <p className="kicker"><span className="pulse-dot" />No instances yet</p>
-            <h2 className="hero-title">Set up your world</h2>
+            <h2 className="hero-title">Create your instance</h2>
             <p className="hero-sub">Create an isolated instance with its own mods, packs, Java and memory.</p>
           </div>
           <div className="hero-launch">
             <button className="solid with-icon launch-empty-btn" onClick={() => c.openCreateInstance()}>
-              <Icon name="plus" size={17} />Create an instance
+              <Icon name="plus" size={17} />Create
             </button>
             <span className="launch-note">Takes about ten seconds</span>
           </div>
@@ -246,7 +246,7 @@ export function Home({ c }: { c: Ctx }) {
             </div>
             <h3>Mono Boost</h3>
             <p className="muted small-text">
-              Tuned G1GC flags, string deduplication and MonoOptimise's high-distance preset on 1.21.1 Vanilla, Fabric and Quilt.
+              Tuned G1GC flags, string deduplication and MonoOptimise's high-distance preset on supported instances across every Minecraft version.
             </p>
             <div className="perf-chips">
               <span>Tuned G1GC</span><span>{active ? `${active.viewDistance} chunk render` : "16 chunk render"}</span><span>Instant apply</span>
@@ -257,7 +257,7 @@ export function Home({ c }: { c: Ctx }) {
                 className="solid with-icon"
                 onClick={() => void boostActive()}
                 disabled={!active || activeRunning || boosting}
-                title={!active ? "Create an instance first" : activeRunning ? "Stop the game first" : undefined}
+                title={!active ? "Create your instance first" : activeRunning ? "Stop the game first" : undefined}
               >
                 <AnyIcon name={boosting ? "reset" : "bolt"} size={15} className={boosting ? "spin" : undefined} />
                 {boosting ? "Optimizing…" : active?.performanceProfile ? "Refresh Boost" : "Boost active instance"}
@@ -273,7 +273,7 @@ export function Home({ c }: { c: Ctx }) {
             </div>
             <h3>Optimized modpack</h3>
             <p className="muted small-text">
-              A curated Fabric 1.21.1 stack inspired by modern FPS clients — Sodium, Lithium, C2ME, ThreadTweak, Ferrite Core, ImmediatelyFast, Entity Culling and more — profiled for balanced, high-FPS or far-view play.
+              A curated Fabric performance stack inspired by modern FPS clients — Sodium, Lithium, C2ME, ThreadTweak, Ferrite Core, ImmediatelyFast, Entity Culling and more — profiled for balanced, high-FPS or far-view play.
             </p>
             <div className="perf-chips">
               <span>Higher FPS</span><span>Fast chunks</span><span>Low memory</span>

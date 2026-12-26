@@ -1,9 +1,9 @@
-//! Mono Boost: first-party performance profile.
-//!
-//! The optimizations live in the bundled MonoOptimise mod (a high-distance FPS
-//! preset with undo) plus tuned G1GC flags. Mono Boost itself downloads
-//! nothing; the separate Optimized modpack flow installs verified third-party
-//! performance mods from Modrinth.
+                                                
+   
+                                                                               
+                                                                        
+                                                                              
+                                   
 use crate::{fsutil, instances::Instance, launch, paths::instance_dir};
 use serde::Serialize;
 use std::fs;
@@ -19,9 +19,9 @@ pub struct BoostResult {
     pub jvm_args: String,
 }
 
-/// Tuned G1GC flags that keep frame times steadier than Java's defaults.
-/// Memory size is still controlled by the `-Xms`/`-Xmx` flags Mono adds at
-/// launch from the instance's RAM setting.
+                                                                         
+                                                                           
+                                           
 pub fn tuned_jvm_args(_ram_mb: u32) -> String {
     [
         "-XX:+UseG1GC",

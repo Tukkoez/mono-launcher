@@ -1,5 +1,5 @@
-//! Global launcher settings that are not tied to one instance. Kept in Rust so
-//! the launch pipeline and UI can read them without going through the webview.
+                                                                               
+                                                                               
 use crate::{fsutil, paths::root};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -8,7 +8,7 @@ use tauri::AppHandle;
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
-    /// Set after the first-run welcome card is dismissed.
+                                                          
     pub welcome_seen: bool,
 }
 

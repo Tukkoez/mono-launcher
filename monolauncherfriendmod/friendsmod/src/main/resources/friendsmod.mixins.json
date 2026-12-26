@@ -2,6 +2,12 @@
   "required": true,
   "package": "dev.friendsmod.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["MinecraftServerMixin", "AbstractClientPlayerEntityMixin", "DrawContextMixin", "GameRendererMixin", "TooltipBackgroundMixin", "TitleScreenMixin", "ScreenMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "client": [
+    "MinecraftServerMixin",
+    "AbstractClientPlayerEntityMixin",
+    "ScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

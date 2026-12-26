@@ -1,9 +1,9 @@
-//! Loopback control of the bundled FriendsMod inside Minecraft.
-//!
-//! Mono Launcher gives FriendsMod a random loopback port + bearer token at
-//! launch. The mod opens the integrated server to LAN and publishes the direct
-//! host address (`IP:port`) to the FriendsMod backend; these commands ask it to
-//! host/join and report its status.
+                                                                
+   
+                                                                           
+                                                                               
+                                                                                
+                                    
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{

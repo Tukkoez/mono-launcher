@@ -1,5 +1,5 @@
-//! Minecraft version manifest, fetched and cached in Rust so the webview never
-//! holds the full Mojang manifest or blocks on CORS.
+                                                                               
+                                                     
 use crate::{cache, net};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -10,7 +10,8 @@ const CACHE_MAX_AGE_MS: u64 = 12 * 60 * 60 * 1000;
 const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
 const FALLBACK: &[&str] = &[
-    "1.21.4", "1.21.1", "1.20.6", "1.20.1", "1.19.4", "1.18.2", "1.16.5", "1.12.2", "1.8.9",
+    "26.4", "26.3", "26.2", "26.1.2", "1.21.11", "1.21.4", "1.21.1", "1.20.6", "1.20.1",
+    "1.19.4", "1.18.2", "1.16.5", "1.12.2", "1.8.9",
 ];
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -49,7 +50,7 @@ fn fallback() -> Vec<GameVersion> {
         .collect()
 }
 
-/// Every Minecraft version published in Mojang's manifest, newest first.
+                                                                         
 #[tauri::command]
 pub async fn minecraft_versions(app: AppHandle) -> Result<Vec<GameVersion>, String> {
     let cached = cache::read::<Vec<GameVersion>>(&app, CACHE_FILE).await;
@@ -71,7 +72,7 @@ pub async fn minecraft_versions(app: AppHandle) -> Result<Vec<GameVersion>, Stri
                     return Ok(list);
                 }
             }
-            // The create screen stays usable offline with a short known list.
+                                                                              
             Ok(fallback())
         }
     }

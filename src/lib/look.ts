@@ -39,12 +39,12 @@ function readPngFile(file: File, width: number, height: number, kind: "skin" | "
   });
 }
 
-/** Validates and encodes a 64x64 Minecraft skin PNG (≤128 KB). */
+                                                                  
 export function readSkinFile(file: File) {
   return readPngFile(file, 64, 64, "skin");
 }
 
-/** Validates and encodes a 64x32 Minecraft cape PNG (≤128 KB). */
+                                                                  
 export function readCapeFile(file: File) {
   return readPngFile(file, 64, 32, "cape");
 }

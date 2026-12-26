@@ -2,7 +2,6 @@ package dev.friendsmod.ui;
 
 import java.lang.reflect.Method;
 
-/** Optional bridge to the bundled MonoOptimise mod (loaded in the same client). */
 public final class BoostBridge {
     private static Method boostMethod;
     private static Method restoreMethod;
@@ -22,7 +21,6 @@ public final class BoostBridge {
         return boostMethod != null && restoreMethod != null;
     }
 
-    /** Returns null on success, or a readable error. */
     public static String apply() {
         if (!available()) return "Mono Optimise isn't loaded in this instance.";
         try {
@@ -33,7 +31,6 @@ public final class BoostBridge {
         }
     }
 
-    /** Returns null on success, "Nothing to restore." when there's no saved state, or an error. */
     public static String restore() {
         if (!available()) return "Mono Optimise isn't loaded in this instance.";
         try {

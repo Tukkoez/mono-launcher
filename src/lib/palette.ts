@@ -7,6 +7,7 @@ export interface LoaderMeta {
 }
 
 export const LOADERS: LoaderMeta[] = [
+  { id: "mono", label: "Mono", blurb: "OneClient modpack on Fabric, every version" },
   { id: "vanilla", label: "Vanilla", blurb: "Pure Minecraft, no mod loader" },
   { id: "fabric", label: "Fabric", blurb: "Lightweight and quick to update" },
   { id: "quilt", label: "Quilt", blurb: "Fabric-compatible with extras" },
@@ -20,6 +21,11 @@ export const loaderMeta = (loader: Loader) =>
 export const loaderName = (loader: Loader) => loaderMeta(loader).label;
 
 export const VERSION_SUGGESTIONS = [
+  "26.4",
+  "26.3",
+  "26.2",
+  "26.1.2",
+  "1.21.11",
   "1.21.4",
   "1.21.1",
   "1.20.6",

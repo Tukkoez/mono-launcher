@@ -21,10 +21,10 @@ import java.util.function.Function;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
-/**
- * Command interface (no GUI). Every command is a thin wrapper over {@link Social} and {@link Hosting},
- * so a UI can call those directly instead.
- */
+   
+                                                                                                       
+                                           
+   
 public class FriendsMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
@@ -72,8 +72,8 @@ public class FriendsMod implements ClientModInitializer {
     }
 
     private static void registerCommands(CommandDispatcher<FabricClientCommandSource> d) {
-        // Accounts are Google-only and signed in by Mono Launcher; launch injects
-        // the session token in memory. /acc only manages that session locally.
+                                                                                  
+                                                                               
         d.register(literal("acc")
             .then(literal("logout").executes(c -> {
                 report(Social.logout(), v -> "Logged out.");
@@ -116,7 +116,7 @@ public class FriendsMod implements ClientModInitializer {
                 return 1;
             })));
 
-        // /dm <friend> <message...>
+                                    
         d.register(literal("dm").then(argument("name", StringArgumentType.word())
             .then(argument("message", StringArgumentType.greedyString()).executes(c -> {
                 String to = StringArgumentType.getString(c, "name"), text = StringArgumentType.getString(c, "message");
@@ -127,7 +127,7 @@ public class FriendsMod implements ClientModInitializer {
                 return 1;
             }))));
 
-        // /host [offline]  -> open current singleplayer world to friends. 'offline' accepts non-Mojang-session accounts.
+                                                                                                                         
         d.register(literal("host")
             .executes(c -> { String err = Hosting.host(false); if (err != null) Chat.error(err); return 1; })
             .then(literal("offline").executes(c -> { String err = Hosting.host(true); if (err != null) Chat.error(err); return 1; })));
@@ -139,7 +139,7 @@ public class FriendsMod implements ClientModInitializer {
             return 1;
         })));
 
-        // In-game Mono UI (the /mono root also carries MonoOptimise's boost/restore).
+                                                                                      
         d.register(literal("mono")
             .then(literal("ui").executes(c -> { MonoUi.openMenu(); return 1; }))
             .then(literal("intro").executes(c -> { MonoUi.openIntro(); return 1; })));

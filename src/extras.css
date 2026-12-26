@@ -1,4 +1,4 @@
-/* Window frame: follows the launcher theme instead of the OS theme */
+                                                                      
 .window { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); background: var(--bg); }
 .window > .app { height: auto; flex: 1; min-height: 0; }
 .titlebar { flex: none; display: flex; align-items: center; justify-content: space-between; height: 36px; padding-left: 14px; background: var(--surface); border-bottom: 1px solid var(--line); user-select: none; }
@@ -16,7 +16,7 @@
 .mono { font-family: var(--mono); font-feature-settings: "zero"; }
 .solid.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); box-shadow: none; }
 
-/* Launch dialog */
+                   
 .launch-status { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
 .launch-status-head { display: flex; align-items: center; justify-content: space-between; }
 .seg-progress { display: grid; grid-template-columns: repeat(28, 1fr); gap: 3px; }
@@ -33,7 +33,7 @@
 .cl.warn { color: var(--warning); }
 .cl.sys { color: var(--play); }
 
-/* Create-instance version picker */
+                                    
 .version-row { display: grid; grid-template-columns: 180px 1fr; gap: 10px; }
 .version-toggles { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 4px; }
 .inline-toggle { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
@@ -44,7 +44,7 @@
 
 @media (max-width: 1000px) { .version-row { grid-template-columns: 1fr; } }
 
-/* Native edge resizing for the decoration-less window */
+                                                         
 .resize-handle { position: fixed; z-index: 60; }
 .rz-n { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
 .rz-s { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
@@ -56,12 +56,12 @@
 .rz-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
 .tb-controls { position: relative; z-index: 70; }
 
-/* Page-level error recovery */
+                               
 .error-boundary { display: flex; gap: 14px; align-items: flex-start; margin-top: 24px; }
 .error-boundary h2 { margin: 0 0 4px; }
 .error-boundary .save-actions { margin-top: 12px; }
 
-/* Optimized modpack dialog */
+                              
 .optimized-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .opt-mods { display: flex; flex-direction: column; gap: 9px; padding: 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
 .opt-mods-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -74,16 +74,16 @@
 .opt-mod-list .mono { flex: none; font-size: 8.5px; letter-spacing: .04em; }
 @media (max-width: 640px) { .optimized-grid { grid-template-columns: 1fr; } }
 
-/* Update status card in Settings */
+                                    
 .update-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
 
-/* Mono Accounts: sign-in state */
+                                  
 .tag.lock-tag { border-color: var(--line-strong); color: var(--muted-strong); }
 .tag.lock-tag svg { flex: none; }
 .account-auth-id { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 .account-auth-id .col { gap: 1px; }
 
-/* Launch dialog: account sign-in, Mono Boost + friend hosting notes */
+                                                                       
 .tag.boost-tag { border-color: var(--play); color: var(--play); }
 .tag.host-tag { border-color: var(--info); color: var(--info); }
 .launch-features { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -98,7 +98,7 @@
 .notice.host-note { border-left-color: var(--info); }
 .host-note kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); font-family: var(--mono); font-size: 11px; }
 
-/* Settings: accent palettes, friend hosting and Mono Boost */
+                                                              
 .accent-picker { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .accent-options { display: flex; flex-wrap: wrap; gap: 7px; }
 .accent-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted); font-family: var(--mono); font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; }
@@ -124,7 +124,7 @@
   .boost-btn { margin-left: 47px; }
 }
 
-/* ---------- v0.3 Beta: navigation badges ---------- */
+                                                        
 .tab-badge {
   display: inline-grid;
   place-items: center;
@@ -160,7 +160,7 @@
 .side-update:hover:not(:disabled) { border-color: var(--play); background: var(--play); color: var(--play-ink); }
 @media (max-width: 980px) { .tab-badge { position: absolute; top: 4px; right: 5px; margin: 0; min-width: 15px; height: 15px; font-size: 8px; padding: 0 3px; } .side-update { display: none; } }
 
-/* ---------- v0.3 Beta: Accounts additions ---------- */
+                                                         
 .account-safety-note, .account-google-note { display: flex; align-items: flex-start; gap: 6px; margin: 0; line-height: 1.5; }
 .account-google-note { margin-top: -6px; }
 .google-btn { border-color: var(--line-strong); }
@@ -189,7 +189,7 @@
 .legacy-list .account-copy { flex: 1; min-width: 120px; }
 .legacy-list .account-copy strong { font-size: 13px; }
 
-/* ---------- v0.3 Beta: Friends, chat & world hosting ---------- */
+                                                                    
 .friend-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -8px 0 18px; }
 .friend-stat { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--muted-strong); font-size: 11.5px; }
 .friend-stat strong { color: var(--fg); font-family: var(--mono); font-size: 11px; }
@@ -293,7 +293,7 @@
   .chat-head .friend-actions { margin-left: 0; width: 100%; justify-content: flex-start; }
 }
 
-/* ---------- v0.3 Beta: Launch dialog additions ---------- */
+                                                              
 .tag.feature-tag { border-color: var(--line-strong); color: var(--fg); }
 .tag.lock-tag.signed-tag { border-color: var(--success); color: var(--success); }
 .launch-account-state { display: flex; align-items: center; gap: 11px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
@@ -305,7 +305,7 @@
 .launch-quick-links .ghost { padding: 6px 9px; font-size: 11.5px; }
 .version-filter { font-size: 12px; }
 
-/* ---------- v0.3 Beta: Settings update + about ---------- */
+                                                              
 .update-card { width: 100%; }
 .update-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; }
 .update-card-head .col { gap: 2px; }
@@ -324,7 +324,7 @@
 .about-links .ghost { padding: 5px 8px; font-size: 11.5px; }
 .about-intro-btn { width: 100%; margin-top: auto; }
 
-/* ---------- v0.3 Beta: Intro modal ---------- */
+                                                  
 .intro-slide { display: flex; flex-direction: column; gap: 14px; }
 .intro-art { position: relative; display: grid; place-items: center; height: 138px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: radial-gradient(ellipse at 50% 50%, var(--glow), transparent 72%), var(--surface-2); }
 .intro-icon-ring { position: relative; z-index: 2; display: grid; place-items: center; width: 72px; height: 72px; border: 1px solid var(--line-strong); border-radius: 22px; background: var(--surface); color: var(--play); box-shadow: 0 10px 34px var(--glow); }
@@ -341,10 +341,10 @@
 .intro-dot:hover:not(:disabled) { background: var(--muted); }
 .intro-dot.on { width: 24px; background: var(--play); }
 
-/* ==========================================================================
-   v0.3 Beta — full UI refresh (SKLauncher-clean play view, Mono
-   performance cards, visual onboarding and skin editor)
-   ========================================================================== */
+                                                                             
+                                                                
+                                                        
+                                                                                
 
 :root[data-theme="dark"] {
   --bg: #070808;
@@ -381,7 +381,7 @@ button.soft { background: var(--raised); }
 input, select, textarea { background: var(--surface); }
 .panel { background: var(--surface); box-shadow: 0 1px 0 rgba(255, 255, 255, .02) inset; }
 
-/* Shell */
+           
 .app { grid-template-columns: 236px minmax(0, 1fr); }
 .sidebar { gap: 20px; padding: 22px 14px 14px; background: linear-gradient(180deg, var(--surface-2), var(--surface) 34%); }
 .brand { padding: 2px 6px 6px; }
@@ -401,7 +401,7 @@ input, select, textarea { background: var(--surface); }
 .page-head .muted { max-width: 58ch; }
 .panel { border-radius: 18px; }
 
-/* Home hero */
+               
 .hero { min-height: 252px; grid-template-columns: minmax(0, 1fr) 320px; padding: 34px 36px; border-radius: 22px; background: linear-gradient(135deg, var(--surface-2), var(--surface) 58%), var(--surface); box-shadow: var(--shadow-soft); }
 .hero::before { background: radial-gradient(560px 260px at 88% 16%, var(--loader-soft), transparent 68%), radial-gradient(360px 220px at 0% 100%, var(--grid), transparent 72%); }
 .hero-launch { gap: 10px; }
@@ -419,7 +419,7 @@ input, select, textarea { background: var(--surface); }
 .readiness { margin: 14px 0 28px; }
 .ready-card { padding: 12px 13px; border-radius: 14px; background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
 
-/* Home performance showcase */
+                               
 .perf-showcase { margin: 6px 0 34px; }
 .perf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .perf-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(155deg, var(--surface-2), var(--surface)); transition: border-color .16s, transform .16s, box-shadow .16s; }
@@ -434,7 +434,7 @@ input, select, textarea { background: var(--surface); }
 .perf-chips span { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted-strong); font-family: var(--mono); font-size: 8.5px; letter-spacing: .05em; text-transform: uppercase; }
 .perf-card-foot { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 6px; }
 
-/* Instances folder modal + quick folder actions */
+                                                   
 .folder-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
 .folder-card { display: flex; align-items: center; gap: 11px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-2); text-align: left; }
 .folder-card:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); transform: translateY(-1px); }
@@ -445,7 +445,7 @@ input, select, textarea { background: var(--surface); }
 .folder-quick-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .folder-quick-row .ghost { margin-left: auto; }
 
-/* Optimized modpack dialog additions */
+                                        
 .opt-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .opt-preset { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); text-align: left; }
 .opt-preset:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
@@ -463,7 +463,7 @@ input, select, textarea { background: var(--surface); }
 .notice.opt-download-note .notice-icon { color: var(--play); }
 .boost-section { gap: 13px; }
 
-/* Accounts refresh */
+                      
 .account-welcome { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: 14px; margin-bottom: 26px; }
 .account-add { gap: 15px; }
 .account-benefits { display: flex; flex-direction: column; gap: 14px; background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
@@ -497,7 +497,7 @@ input, select, textarea { background: var(--surface); }
 .skin-face { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; }
 .skin-face img { position: absolute; left: -100%; top: -100%; width: 800%; height: 800%; max-width: none; image-rendering: pixelated; }
 
-/* Intro modal refresh */
+                         
 .modal.modal-lg { width: min(780px, calc(100vw - 28px)); max-width: 780px; }
 .intro-shell { display: flex; flex-direction: column; gap: 16px; }
 .intro-rail { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }

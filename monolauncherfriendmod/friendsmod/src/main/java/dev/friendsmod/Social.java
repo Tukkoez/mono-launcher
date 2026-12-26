@@ -14,11 +14,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Public API for everything social. A UI layer should only need this class:
- * call the methods, and register a Listener to be told about messages / friend list changes.
- * Listeners are always invoked on the Minecraft client thread.
- */
+   
+                                                                            
+                                                                                             
+                                                               
+   
 public final class Social {
     public record Friend(String name, String minecraftName, boolean online, String host) { }
     public record Message(long id, String from, String text, long timestamp) { }
@@ -38,10 +38,10 @@ public final class Social {
     public static boolean loggedIn() { return Store.data.token != null; }
     public static String username() { return Store.data.username; }
 
-    // ---------- accounts ----------
-    // Accounts are Google-only. Mono Launcher signs in through Google and
-    // injects the session token in memory at launch (Store.load reads the
-    // friendsmod.token system property), so the mod has no password login.
+                                     
+                                                                          
+                                                                          
+                                                                           
 
     public static CompletableFuture<Void> logout() {
         CompletableFuture<Void> f = Api.call("POST", "/logout", null).thenAccept(o -> { }).exceptionally(e -> null);
@@ -52,7 +52,7 @@ public final class Social {
         return f;
     }
 
-    // ---------- friends ----------
+                                    
 
     private static CompletableFuture<JsonObject> nameCall(String path, String name) {
         JsonObject b = new JsonObject();
@@ -60,7 +60,7 @@ public final class Social {
         return Api.call("POST", path, b);
     }
 
-    /** Result is "requested" or "friends" (if they had already asked you). */
+                                                                              
     public static CompletableFuture<String> addFriend(String name) { return nameCall("/friends/add", name).thenApply(o -> o.get("status").getAsString()); }
     public static CompletableFuture<Void> acceptFriend(String name) { return nameCall("/friends/accept", name).thenAccept(o -> { }); }
     public static CompletableFuture<Void> removeFriend(String name) { return nameCall("/friends/remove", name).thenAccept(o -> { }); }
@@ -72,16 +72,16 @@ public final class Social {
         return Api.call("POST", "/messages", b).thenAccept(o -> UiState.outgoing(to, text));
     }
 
-    // ---------- hosting presence ----------
+                                             
 
-    /** Publish "my world is open on this port". The backend records your public IP. */
+                                                                                       
     public static CompletableFuture<String> publishHost(int port) {
         JsonObject b = new JsonObject();
         b.addProperty("port", port);
         return Api.call("POST", "/host", b).thenApply(o -> o.get("address").getAsString());
     }
 
-    /** Publish an explicit address, e.g. from a tunnel service. */
+                                                                   
     public static CompletableFuture<String> publishHostAddress(String address) {
         JsonObject b = new JsonObject();
         b.addProperty("address", address);
@@ -93,9 +93,9 @@ public final class Social {
         return Api.call("DELETE", "/host", null).thenAccept(o -> { }).exceptionally(e -> null);
     }
 
-    // ---------- polling ----------
+                                    
 
-    /** Starts the background poller (idempotent). Also doubles as the online heartbeat. */
+                                                                                           
     public static synchronized void startPolling() {
         if (pool != null) return;
         pool = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -106,7 +106,7 @@ public final class Social {
         pool.scheduleWithFixedDelay(Social::tick, 0, 3, TimeUnit.SECONDS);
     }
 
-    /** Asks the poller to refresh now instead of waiting for the next 3-second tick. */
+                                                                                        
     public static void refreshNow() {
         if (pool != null && loggedIn()) pool.execute(Social::tick);
     }
@@ -144,12 +144,12 @@ public final class Social {
             });
         } catch (Exception ex) {
             Throwable c = ex.getCause() != null ? ex.getCause() : ex;
-            if (c instanceof Api.ApiException ae && ae.status == 401) { // token expired / revoked
+            if (c instanceof Api.ApiException ae && ae.status == 401) {                           
                 Store.data.token = null;
                 Store.save();
                 MinecraftClient.getInstance().execute(() -> Chat.error("Your Mono Account session expired. Sign in again with Google in Mono Launcher and relaunch."));
             }
-            // otherwise: backend temporarily unreachable, try again next tick
+                                                                              
         }
     }
 

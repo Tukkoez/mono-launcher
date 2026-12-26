@@ -4,7 +4,7 @@ import { skinDataUrl } from "../lib/skins";
 export function PlayerAvatar({ size, placeholder = "steve", skinData }: {
   size?: "small" | "large";
   placeholder?: "steve" | "none";
-  /** Base64 64x64 PNG data; renders the face instead of the default Steve head. */
+                                                                                   
   skinData?: string | null;
 }) {
   const none = placeholder === "none";
@@ -48,10 +48,10 @@ function SteveHead() {
 
 let cachedDefaultSkin: string | null = null;
 
-/**
- * A lightweight 64x64 default "Steve" style skin so the 3D viewer always has a
- * full texture to sample, even before an account has uploaded a custom skin.
- */
+   
+                                                                               
+                                                                             
+   
 export function defaultSkinData(): string {
   if (cachedDefaultSkin) return cachedDefaultSkin;
   const canvas = document.createElement("canvas");
@@ -73,7 +73,7 @@ export function defaultSkinData(): string {
   const pantsShade = "#2e3374";
   const shoe = "#5b5b62";
 
-  // Head base
+              
   fill(8, 0, 8, 8, hair);
   fill(16, 0, 8, 8, hair);
   fill(0, 8, 8, 8, hair);
@@ -92,7 +92,7 @@ export function defaultSkinData(): string {
   fill(11, 14, 2, 1, skinShade);
   fill(8, 14, 8, 2, skinShade);
 
-  // Body base
+              
   fill(20, 16, 8, 4, shirt);
   fill(28, 16, 8, 4, shirtShade);
   fill(16, 20, 4, 12, shirtShade);
@@ -101,7 +101,7 @@ export function defaultSkinData(): string {
   fill(20, 20, 8, 12, shirt);
   fill(20, 29, 8, 3, pantsShade);
 
-  // Right arm base
+                   
   fill(44, 16, 4, 4, skin);
   fill(48, 16, 4, 4, skinShade);
   fill(40, 20, 4, 12, skinShade);
@@ -110,7 +110,7 @@ export function defaultSkinData(): string {
   fill(44, 20, 4, 4, shirt);
   fill(44, 24, 4, 8, skin);
 
-  // Left arm base
+                  
   fill(36, 48, 4, 4, skin);
   fill(40, 48, 4, 4, skinShade);
   fill(32, 52, 4, 12, skinShade);
@@ -119,7 +119,7 @@ export function defaultSkinData(): string {
   fill(36, 52, 4, 4, shirt);
   fill(36, 56, 4, 8, skin);
 
-  // Right leg base
+                   
   fill(4, 16, 4, 4, pants);
   fill(8, 16, 4, 4, pantsShade);
   fill(0, 20, 4, 12, pantsShade);
@@ -128,7 +128,7 @@ export function defaultSkinData(): string {
   fill(4, 20, 4, 12, pants);
   fill(4, 29, 4, 3, shoe);
 
-  // Left leg base
+                  
   fill(20, 48, 4, 4, pants);
   fill(24, 48, 4, 4, pantsShade);
   fill(16, 52, 4, 12, pantsShade);
@@ -148,9 +148,9 @@ const FACE_KEYS: FaceKey[] = ["front", "back", "right", "left", "top", "bottom"]
 
 interface PartDef {
   id: string;
-  /** Center x in skin pixels inside the 16-wide model box. */
+                                                              
   cx: number;
-  /** Center y in skin pixels inside the 32-tall model box. */
+                                                              
   cy: number;
   w: number;
   baseW: number;
@@ -175,7 +175,7 @@ function partDef(
 }
 
 function boxUv(u: number, v: number, dx: number, dy: number, dz: number): Record<FaceKey, Rect> {
-  // Standard Minecraft box unwrap: right, front, left, back side strip in a row.
+                                                                                 
   return {
     front: [u + dz, v + dz, dx, dy],
     back: [u + dz + dx + dz, v + dz, dx, dy],
@@ -217,11 +217,11 @@ function faceGeometry(part: PartDef, key: FaceKey): { w: number; h: number; rota
   }
 }
 
-/**
- * Dependency-free CSS 3D Minecraft player preview rendered from a 64x64 skin
- * and optional 64x32 cape. Drag to rotate, or use the Front / Back / Reset
- * buttons. Uses background UV sampling so layers stay crisp at any size.
- */
+   
+                                                                             
+                                                                           
+                                                                         
+   
 export function SkinPreview({
   data,
   model = "classic",
@@ -238,11 +238,11 @@ export function SkinPreview({
   view?: "front" | "back";
   height?: number;
   className?: string;
-  /** Base64 64x32 cape data, rendered behind the body. */
+                                                          
   capeData?: string | null;
   interactive?: boolean;
   showControls?: boolean;
-  /** Pixels per skin pixel; derived from height when omitted. */
+                                                                 
   unit?: number;
 }) {
   const initialYaw = view === "back" ? 180 : -24;
@@ -267,7 +267,7 @@ export function SkinPreview({
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.preventDefault();
-    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic or inactive pointer */ }
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch {                                     }
     dragRef.current = { x: e.clientX, y: e.clientY, yaw, pitch, id: e.pointerId };
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -281,13 +281,13 @@ export function SkinPreview({
   const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if (dragRef.current && dragRef.current.id === e.pointerId) {
       dragRef.current = null;
-      try { e.currentTarget.releasePointerCapture?.(e.pointerId); } catch { /* pointer already released */ }
+      try { e.currentTarget.releasePointerCapture?.(e.pointerId); } catch {                                }
     }
   };
 
   const faceStyle = (url: string, uv: Rect, fw: number, fh: number, texH: number, rotation: string, z: number): CSSProperties => {
     const [u, v, sw, sh] = uv;
-    // Keep the sampled source rectangle aligned to the rendered face dims.
+                                                                           
     const scaleX = fw / sw;
     const scaleY = fh / sh;
     const bgW = 64 * unit * scaleX;
@@ -435,7 +435,7 @@ export function SkinPreview({
   );
 }
 
-/** Draws a crisp 64x32 cape swatch (front/outside or back/inside face). */
+                                                                           
 export function CapePreview({ data, view = "front", height = 160, className }: {
   data: string;
   view?: "front" | "back";

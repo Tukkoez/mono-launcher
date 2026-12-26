@@ -19,7 +19,7 @@ export interface GameSession {
 
 const MAX_LINES = 3000;
 
-/** Tracks launch progress, live console output and exit codes for every instance. */
+                                                                                     
 export function useGame(onError: (message: string) => void): GameSession {
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -86,8 +86,8 @@ export function useGame(onError: (message: string) => void): GameSession {
     const startedAt = Date.now();
     try {
       await api.launchGame(inst.id, mcName, player.uuid, joinFriend || null);
-      // A very fast crash can emit game-exit before invoke resolves. Do not
-      // flip the instance back to "running" in that case.
+                                                                            
+                                                          
       const exited = (exitedAt.current[inst.id] ?? 0) >= startedAt;
       setRunning((r) => ({ ...r, [inst.id]: !exited }));
       return null;
@@ -121,7 +121,7 @@ export function lineLevel(line: string): "error" | "warn" | "plain" {
   return "plain";
 }
 
-/** Plain-language hint for the most common ways a launch goes wrong. */
+                                                                        
 export function diagnose(lines: string[]): string | null {
   const text = lines.slice(-600).join("\n");
   const rules: [RegExp, string][] = [

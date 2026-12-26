@@ -2,7 +2,7 @@ import type { Account, Friend } from "../lib/api";
 import { useAccountCape, useAccountSkin, useFriendCape, useFriendSkin } from "../lib/skins";
 import { PlayerAvatar, SkinPreview } from "./PlayerAvatar";
 
-/** Player head for a Mono Account, preferring the cached custom skin. */
+                                                                         
 export function AccountAvatar({ account, size, placeholder = "steve" }: {
   account?: Account | null;
   size?: "small" | "large";
@@ -13,7 +13,7 @@ export function AccountAvatar({ account, size, placeholder = "steve" }: {
   return <PlayerAvatar size={size} placeholder={placeholder} skinData={skin?.data ?? null} />;
 }
 
-/** Player head for a friend, loading their public skin when they have one. */
+                                                                              
 export function FriendAvatarView({ friend, skinData, size }: {
   friend?: Friend | null;
   skinData?: string | null;
@@ -23,7 +23,7 @@ export function FriendAvatarView({ friend, skinData, size }: {
   return <PlayerAvatar size={size} skinData={skinData ?? fetched?.data ?? null} />;
 }
 
-/** Full 2D player doll for a Mono Account, including their cape when present. */
+                                                                                 
 export function AccountDoll({ account, model, view = "front", height = 220, className }: {
   account?: Account | null;
   model?: string;
@@ -46,7 +46,7 @@ export function AccountDoll({ account, model, view = "front", height = 220, clas
   );
 }
 
-/** Full 2D player doll for a friend, including their public cape when present. */
+                                                                                  
 export function FriendDoll({ friend, skinData, capeData, view = "front", height = 220, className }: {
   friend?: Friend | null;
   skinData?: string | null;

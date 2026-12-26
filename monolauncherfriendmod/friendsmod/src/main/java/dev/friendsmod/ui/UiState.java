@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** Session-only UI state: recent direct messages and a transient notice line. */
 public final class UiState {
     public record Dm(String friend, String text, long ts, boolean outgoing) { }
 
@@ -30,7 +29,6 @@ public final class UiState {
         while (DMS.size() > MAX_DMS) DMS.remove(0);
     }
 
-    /** Newest-last list of messages exchanged with a friend. */
     public static List<Dm> messagesWith(String friend) {
         List<Dm> out = new ArrayList<>();
         if (friend == null) return out;

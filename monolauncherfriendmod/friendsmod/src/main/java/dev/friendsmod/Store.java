@@ -7,35 +7,35 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * Config: backend URL and last username (config/friendsmod.json).
- *
- * Session tokens are never written to disk. Mono Launcher injects the account
- * token, control bridge port and optional auto-join target as JVM system
- * properties at launch; those values only live in memory for this game run.
- */
+   
+                                                                  
+  
+                                                                              
+                                                                         
+                                                                            
+   
 public final class Store {
     public static final String DEFAULT_BACKEND = "https://mono-accounts-api.skin-api.workers.dev";
 
     public static final class Data {
         public String backendUrl = DEFAULT_BACKEND;
         public String username;
-        /** In-memory only; never saved to config/friendsmod.json. */
+                                                                     
         public transient String token;
         public transient int controlPort;
         public transient String controlToken;
         public transient String autoJoin;
-        /** In-memory skin settings injected by Mono Launcher. */
+                                                                 
         public transient String skinPath;
         public transient String skinModel = "classic";
         public transient String capePath;
         public transient String minecraftName;
 
-        // In-game Mono UI (saved to config/friendsmod.json).
+                                                             
         public String uiTheme = "mono";
-        public String uiAccent = "mono";
+        public String uiAccent = "blue";
         public int uiDim = 58;
-        /** Null on old configs so missing values default to on. */
+                                                                   
         public Boolean uiBlur = Boolean.TRUE;
         public boolean uiRounded = true;
         public boolean uiHud = true;
@@ -87,11 +87,8 @@ public final class Store {
         value = System.getProperty("friendsmod.minecraftName");
         if (value != null && !value.isBlank()) data.minecraftName = value.trim();
         if (data.minecraftName == null || data.minecraftName.isBlank()) data.minecraftName = data.username;
-        // Migrate pre-Mono theme ids from old configs.
-        if ("essentials".equals(data.uiTheme)) data.uiTheme = "mono";
-        if ("polyglass".equals(data.uiTheme)) data.uiTheme = "monoglass";
         if (!java.util.Set.of("mono", "monoglass").contains(data.uiTheme)) data.uiTheme = "mono";
-        if (!java.util.Set.of("mono", "blue", "green", "aqua", "violet", "amber", "rose", "orange").contains(data.uiAccent)) data.uiAccent = "mono";
+        if (!java.util.Set.of("mono", "blue", "green", "aqua", "violet", "amber", "rose", "orange").contains(data.uiAccent)) data.uiAccent = "blue";
         if (data.uiDim < 30) data.uiDim = 30;
         if (data.uiDim > 90) data.uiDim = 90;
         if (data.uiBlur == null) data.uiBlur = Boolean.TRUE;

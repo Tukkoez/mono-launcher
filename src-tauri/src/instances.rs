@@ -9,34 +9,34 @@ pub struct Instance {
     pub id: String,
     pub name: String,
     pub mc_version: String,
-    pub loader: String, // vanilla | fabric | forge | neoforge | quilt
-    /// Pinned loader build, mainly so imported modpacks keep the exact loader
-    /// they were built with. Empty means "use the newest stable build".
+    pub loader: String,                                               
+                                                                              
+                                                                        
     #[serde(default)]
     pub loader_version: String,
     pub java_path: String,
     pub jvm_args: String,
     pub ram_mb: u32,
     pub bundle_client_mod: bool,
-    /// Kept for compatibility with older instance.json files. Friend world
-    /// hosting is always available through the bundled FriendsMod on supported
-    /// versions.
+                                                                           
+                                                                               
+                 
     #[serde(default)]
     pub friend_hosting: bool,
-    /// Set by Mono Boost (tuned JVM flags plus MonoOptimise's high-distance
-    /// FPS preset on supported versions).
+                                                                            
+                                          
     #[serde(default)]
     pub performance_profile: bool,
-    /// Render (view) distance applied by MonoOptimise when the performance
-    /// profile launches. Kept high (16 chunks) by default.
+                                                                           
+                                                           
     #[serde(default = "default_view_distance")]
     pub view_distance: u16,
-    /// Simulation distance applied by MonoOptimise when the performance
-    /// profile launches.
+                                                                        
+                         
     #[serde(default = "default_simulation_distance")]
     pub simulation_distance: u16,
-    /// True when this instance was created by the Optimized modpack flow
-    /// (Fabric 1.21.1 with verified Modrinth performance mods).
+                                                                         
+                                                                
     #[serde(default)]
     pub optimized_pack: bool,
 }
@@ -65,7 +65,7 @@ fn valid_mc_version(version: &str) -> bool {
 }
 
 fn valid_loader(loader: &str) -> bool {
-    matches!(loader, "vanilla" | "fabric" | "quilt" | "forge" | "neoforge")
+    matches!(loader, "vanilla" | "fabric" | "quilt" | "forge" | "neoforge" | "mono")
 }
 
 fn valid_loader_version(version: &str) -> bool {
@@ -115,11 +115,11 @@ fn copy_dir(from: &Path, to: &Path, root_copy: bool) -> std::io::Result<()> {
         let entry = entry?;
         let file_type = entry.file_type()?;
         if file_type.is_symlink() {
-            continue; // never follow links out of the instance
+            continue;                                          
         }
         let name = entry.file_name();
         if root_copy && matches!(name.to_str(), Some("natives" | "launch.json")) {
-            continue; // regenerated on the next launch
+            continue;                                  
         }
         let dest = to.join(&name);
         if file_type.is_dir() {
@@ -131,8 +131,8 @@ fn copy_dir(from: &Path, to: &Path, root_copy: bool) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Loads every saved instance in one pass. Shared by the list command and the
-/// combined startup bootstrap call.
+                                                                              
+                                    
 pub fn load_all(app: &AppHandle) -> Result<Vec<Instance>, String> {
     let dir = root(app)?.join("instances");
     let mut out = vec![];
@@ -171,7 +171,7 @@ pub fn create_instance(
         mc_version,
         loader,
         loader_version: loader_version.unwrap_or_default().trim().to_string(),
-        java_path: String::new(), // empty = use the managed runtime for this instance
+        java_path: String::new(),                                                     
         jvm_args: "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=130".into(),
         ram_mb: 4096,
         bundle_client_mod: true,
@@ -190,7 +190,7 @@ pub fn create_instance(
         save(&app, &inst)
     })();
     if let Err(err) = result {
-        // Never leave an empty instance folder behind after a failed create.
+                                                                             
         if let Ok(dir) = instance_dir(&app, &inst.id) {
             let _ = fs::remove_dir_all(dir);
         }
@@ -251,9 +251,9 @@ pub async fn delete_instance(
     .map_err(|e| e.to_string())?
 }
 
-/// Whitelisted instance folders the UI may open. Returning `None` means the
-/// instance root (`instances/<id>`); `Some("")` means the Minecraft game dir;
-/// any other value is joined below `.minecraft`.
+                                                                            
+                                                                              
+                                                 
 fn folder_rel(folder: &str) -> Result<Option<&'static str>, String> {
     match folder.trim().to_ascii_lowercase().as_str() {
         "" | "root" | "instance" => Ok(None),
@@ -285,8 +285,8 @@ fn instance_folder_path(app: &AppHandle, id: &str, folder: &str) -> Result<PathB
     Ok(path)
 }
 
-/// Opens an instance folder (or a whitelisted subfolder such as `resourcepacks`)
-/// in the system file manager, creating it first when needed.
+                                                                                 
+                                                              
 #[tauri::command]
 pub async fn open_instance_folder(
     app: AppHandle,

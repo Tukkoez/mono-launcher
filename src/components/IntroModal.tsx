@@ -258,7 +258,7 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
                 <div className="intro-feature-visual" aria-hidden="true">
                   {activeFeature.id === "play" && (
                     <div className="intro-mock mock-instance">
-                      <span className="mock-badge">MC 1.21.1</span>
+                      <span className="mock-badge">MC 26.3</span>
                       <span className="mock-tile">MO</span>
                       <strong>Mono Optimized</strong>
                       <span className="mock-sub">Fabric · 4 GB · 16 chunks</span>
@@ -365,7 +365,7 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
                 </div>
                 <div className="intro-finish-item">
                   <span className="setting-icon"><AnyIcon name="shield" size={17} /></span>
-                  <div><strong>Bundled mods</strong><span className="muted tiny">FriendsMod and MonoOptimise load on 1.21.1</span></div>
+                  <div><strong>OneClient + bundles</strong><span className="muted tiny">OneClient on Fabric, plus bundled mods when compatible</span></div>
                 </div>
               </div>
               <div className="intro-finish-actions">

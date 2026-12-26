@@ -8,11 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Lets the Mono menu keybind work on the title screen too. Vanilla only fires
- * key bindings while no screen is open (or on the game menu), and TitleScreen
- * inherits keyPressed from Screen without overriding it.
- */
 @Mixin(Screen.class)
 public abstract class ScreenMixin {
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)

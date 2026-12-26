@@ -1,17 +1,17 @@
-//! Accounts backed by the FriendsMod backend (hosted Worker or self-hosted Node).
-//!
-//! Mono Accounts are Google-only. The backend exposes the Google OAuth client id
-//! through `GET /config`, and Mono runs a loopback browser OAuth flow. The
-//! backend verifies the Google ID token and returns `{ token, username }` from
-//! `POST /auth/google/exchange`. Mono maps that username to a deterministic
-//! local account (`id` = offline UUID), loads its bearer token into memory for
-//! the app run, and stores the token in the operating system keychain so the
-//! user stays signed in after restarting the launcher. Nothing secret is ever
-//! written to `accounts.json`.
-//!
-//! `accounts.json` only remembers which accounts were signed in on this PC and
-//! which one was active. Signing out in Accounts removes the keychain entry and
-//! invalidates the session on the backend.
+                                                                                  
+   
+                                                                                 
+                                                                           
+                                                                               
+                                                                            
+                                                                               
+                                                                             
+                                                                              
+                               
+   
+                                                                               
+                                                                                
+                                           
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use crate::{fsutil, net, paths::root};
 use md5::{Digest, Md5};
@@ -30,8 +30,8 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 
-/// Default hosted FriendsMod backend (Cloudflare Worker + D1).
-/// Override at build time with `MONO_ACCOUNTS_API=https://your-backend`.
+                                                               
+                                                                         
 pub const DEFAULT_ACCOUNTS_API: &str = "https://mono-accounts-api.skin-api.workers.dev";
 
 const MIN_USERNAME: usize = 3;
@@ -45,9 +45,9 @@ pub fn accounts_api() -> &'static str {
     }
 }
 
-/// Bearer token for the currently authenticated account, held in memory for
-/// the current app run. It is persisted to the OS keychain (never to
-/// `accounts.json`) so a restart can restore the session.
+                                                                            
+                                                                     
+                                                          
 #[derive(Default)]
 pub struct Sessions(Mutex<HashMap<String, String>>);
 
@@ -80,8 +80,8 @@ fn load_persisted_session() -> Option<PersistedSession> {
         Ok(raw) => match serde_json::from_str::<PersistedSession>(&raw) {
             Ok(saved) if !saved.account_id.is_empty() && !saved.token.is_empty() => Some(saved),
             _ => {
-                // Corrupt or legacy payload: remove it rather than keep a
-                // credential we cannot use.
+                                                                          
+                                            
                 let _ = entry.delete_credential();
                 None
             }
@@ -110,16 +110,16 @@ fn clear_persisted_session_for(account_id: &str) {
     }
 }
 
-/// Restores the saved Mono Account session from the OS keychain on startup.
-/// Called from Tauri setup before the frontend boots, so the active account is
-/// already signed in when `bootstrap` runs. The launch credential check still
-/// requires a non-empty live token in `Sessions`.
+                                                                            
+                                                                               
+                                                                              
+                                                  
 pub fn restore_session(app: &AppHandle) {
     let Ok(store) = load_store(app) else {
         return;
     };
-    // Check the local store first so a fresh install (or a non-Mono account)
-    // never touches the OS keychain on startup.
+                                                                             
+                                                
     let Some(active_id) = store.active.clone() else {
         return;
     };
@@ -152,9 +152,9 @@ fn save_session(sessions: &Sessions, account_id: &str, token: &str) {
 fn forget_session(sessions: &Sessions, account_id: &str) -> Option<String> {
     let token = sessions.take(account_id);
     if token.is_some() {
-        // The only signed-in account owns the single keychain entry. Clear it
-        // even if reading it back would fail, so restart never resurrects a
-        // session the user explicitly signed out of.
+                                                                              
+                                                                            
+                                                     
         clear_persisted_session();
     } else {
         clear_persisted_session_for(account_id);
@@ -185,8 +185,8 @@ impl Sessions {
     }
 }
 
-/// Tracks the loopback Google sign-in so the Accounts UI can cancel a browser
-/// flow that the user abandoned. Only one flow runs at a time.
+                                                                              
+                                                               
 #[derive(Default)]
 pub struct SignInFlow {
     active: Mutex<Option<(u64, tokio::sync::oneshot::Sender<()>)>>,
@@ -231,21 +231,25 @@ impl SignInFlow {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Account {
     pub id: String,
-    /// The Mono username. This is permanent and is never renamed.
+                                                                  
     pub name: String,
-    pub kind: String, // mono | microsoft
-    /// Minecraft player UUID, derived from `minecraft_name` for Mono Accounts.
+                                                                            
+                                                     
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub email: String,
+    pub kind: String,                    
+                                                                               
     pub uuid: String,
-    /// Minecraft player name. Separate from the fixed Mono username.
+                                                                     
     #[serde(default)]
     pub minecraft_name: String,
-    /// `classic` or `slim`, copied from the account service for cached skins.
+                                                                              
     #[serde(default = "default_skin_model")]
     pub skin_model: String,
-    /// Timestamp of the last skin change (0 = default skin).
+                                                             
     #[serde(default)]
     pub skin_updated_at: u64,
-    /// Timestamp of the last cape change (0 = no custom cape).
+                                                               
     #[serde(default)]
     pub cape_updated_at: u64,
 }
@@ -254,8 +258,8 @@ fn default_skin_model() -> String {
     "classic".into()
 }
 
-/// A retired v0.2 local profile. Kept only so the UI can offer to move it to a
-/// hosted account with the same username (and therefore same player UUID).
+                                                                               
+                                                                           
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LegacyAccount {
     pub id: String,
@@ -277,6 +281,8 @@ pub struct Store {
 struct RawAccount {
     id: String,
     name: String,
+    #[serde(default)]
+    email: Option<String>,
     #[serde(default)]
     kind: String,
     uuid: String,
@@ -301,9 +307,9 @@ struct RawStore {
 }
 
 impl Store {
-    /// Reads either the current format or a v0.2 `accounts.json` where local
-    /// `offline` profiles (with retired local credentials) were stored. Local
-    /// profiles are moved into `legacy`; any unknown fields are discarded.
+                                                                             
+                                                                              
+                                                                           
     fn from_json(text: &str) -> Result<Self, String> {
         let raw: RawStore = serde_json::from_str(text).map_err(|e| {
             format!("accounts.json is damaged ({e}). Repair or remove it before adding accounts.")
@@ -324,6 +330,7 @@ impl Store {
                     store.accounts.push(Account {
                         id: acc.id,
                         name: acc.name,
+                        email: sanitize_email(acc.email.as_deref()),
                         kind: acc.kind,
                         uuid,
                         minecraft_name,
@@ -337,6 +344,7 @@ impl Store {
                     store.accounts.push(Account {
                         id: acc.id,
                         name: acc.name,
+                        email: String::new(),
                         kind: acc.kind,
                         uuid: acc.uuid,
                         minecraft_name,
@@ -345,7 +353,7 @@ impl Store {
                         cape_updated_at: acc.cape_updated_at.unwrap_or(0),
                     });
                 }
-                // v0.2 local profile ("offline") or any retired kind.
+                                                                      
                 _ => store.push_legacy(acc.id, acc.name, acc.uuid),
             }
         }
@@ -391,23 +399,25 @@ impl Store {
 #[serde(rename_all = "camelCase")]
 pub struct AccountView {
     pub id: String,
-    /// Fixed Mono username.
+                            
     pub name: String,
+                                                               
+    pub email: String,
     pub kind: String,
-    /// Minecraft player UUID, derived from `minecraft_name`.
+                                                             
     pub uuid: String,
-    /// Minecraft player name, separate from the Mono username.
+                                                               
     pub minecraft_name: String,
-    /// True when this account has a live session token in memory (restored
-    /// from the OS keychain at startup).
+                                                                           
+                                         
     pub signed_in: bool,
-    /// `classic` or `slim`.
+                            
     pub skin_model: String,
     pub skin_updated_at: u64,
-    /// True when a skin PNG is cached locally for preview and launch injection.
+                                                                                
     pub has_skin: bool,
     pub cape_updated_at: u64,
-    /// True when a cape PNG is cached locally for preview and launch injection.
+                                                                                
     pub has_cape: bool,
 }
 
@@ -440,10 +450,10 @@ fn save_store(app: &AppHandle, store: &Store) -> Result<(), String> {
     fsutil::write_atomic(&root(app)?.join("accounts.json"), text.as_bytes())
 }
 
-/// One-time cleanup for users upgrading from the v0.2 local-profile format.
-/// Local offline profiles are archived to `accounts.legacy-backup.json` and
-/// removed from the active account store, so nobody is silently left logged in
-/// as an old local profile and the welcome/setup flow runs cleanly.
+                                                                            
+                                                                            
+                                                                               
+                                                                    
 pub fn migrate_legacy_profiles(app: &AppHandle) {
     let Ok(dir) = root(app) else { return };
     let path = dir.join("accounts.json");
@@ -464,6 +474,7 @@ fn view(app: &AppHandle, store: &Store, sessions: &Sessions) -> StoreView {
             .map(|a| AccountView {
                 id: a.id.clone(),
                 name: a.name.clone(),
+                email: a.email.clone(),
                 kind: a.kind.clone(),
                 uuid: a.uuid.clone(),
                 minecraft_name: a.minecraft_name.clone(),
@@ -488,7 +499,7 @@ fn view(app: &AppHandle, store: &Store, sessions: &Sessions) -> StoreView {
     }
 }
 
-/// Same algorithm as Java's UUID.nameUUIDFromBytes("OfflinePlayer:<name>").
+                                                                            
 pub(crate) fn offline_uuid(name: &str) -> String {
     #[cfg(not(test))]
     let _ = name;
@@ -498,12 +509,13 @@ pub(crate) fn offline_uuid(name: &str) -> String {
     uuid::Uuid::from_bytes(b).to_string()
 }
 
-/// Deterministic local account id for a FriendsMod username.
+                                                             
 pub(crate) fn account_from_name(name: &str) -> Account {
     let uuid = offline_uuid(name);
     Account {
         id: uuid.clone(),
         name: name.to_string(),
+        email: String::new(),
         kind: "mono".into(),
         uuid,
         minecraft_name: name.to_string(),
@@ -520,7 +532,7 @@ fn normalize_skin_model(value: Option<&str>) -> String {
     }
 }
 
-/// Validates a user-selected skin model. `wide` is accepted as an alias for classic.
+                                                                                     
 fn parse_skin_model_input(value: &str) -> Result<String, String> {
     match value.trim().to_ascii_lowercase().as_str() {
         "" | "classic" | "wide" => Ok("classic".into()),
@@ -529,7 +541,7 @@ fn parse_skin_model_input(value: &str) -> Result<String, String> {
     }
 }
 
-/// Accepts only a base64-encoded PNG of the requested dimensions up to 128 KB.
+                                                                               
 fn valid_png(value: &str, width: u32, height: u32, err: &str) -> Result<Vec<u8>, String> {
     let data = value.trim();
     if data.is_empty() || data.len() > MAX_SKIN_PNG_BYTES.div_ceil(3) * 4 + 4 {
@@ -550,12 +562,12 @@ fn valid_png(value: &str, width: u32, height: u32, err: &str) -> Result<Vec<u8>,
     Ok(bytes)
 }
 
-/// Accepts only a base64-encoded 64x64 PNG up to 128 KB, returning the raw bytes.
+                                                                                  
 pub fn valid_skin_png(value: &str) -> Result<Vec<u8>, String> {
     valid_png(value, 64, 64, "Skins must be a 64x64 PNG image up to 128 KB.")
 }
 
-/// Accepts only a base64-encoded 64x32 PNG up to 128 KB, returning the raw bytes.
+                                                                                  
 pub fn valid_cape_png(value: &str) -> Result<Vec<u8>, String> {
     valid_png(value, 64, 32, "Capes must be a 64x32 PNG image up to 128 KB.")
 }
@@ -570,7 +582,7 @@ fn skin_cache_path(app: &AppHandle, account_id: &str) -> Result<PathBuf, String>
     Ok(root(app)?.join("skins").join(format!("{account_id}.png")))
 }
 
-/// Path to the cached skin PNG for an account, if one exists. Used at launch.
+                                                                              
 pub fn account_skin_path_if_exists(app: &AppHandle, account_id: &str) -> Option<PathBuf> {
     let path = skin_cache_path(app, account_id).ok()?;
     path.is_file().then_some(path)
@@ -600,7 +612,7 @@ fn cape_cache_path(app: &AppHandle, account_id: &str) -> Result<PathBuf, String>
     Ok(root(app)?.join("capes").join(format!("{account_id}.png")))
 }
 
-/// Path to the cached cape PNG for an account, if one exists. Used at launch.
+                                                                              
 pub fn account_cape_path_if_exists(app: &AppHandle, account_id: &str) -> Option<PathBuf> {
     let path = cape_cache_path(app, account_id).ok()?;
     path.is_file().then_some(path)
@@ -730,11 +742,31 @@ pub fn normalize_username(input: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
+                                                                            
+fn sanitize_email(value: Option<&str>) -> String {
+    let Some(raw) = value else {
+        return String::new();
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 254
+        || trimmed.matches('@').count() != 1
+        || trimmed.starts_with('@')
+        || trimmed.ends_with('@')
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return String::new();
+    }
+    trimmed.to_string()
+}
+
 fn api_url(path: &str) -> String {
     format!("{}{}", accounts_api(), path)
 }
 
-/// Calls the FriendsMod backend and turns non-2xx responses into readable errors.
+                                                                                  
 pub(crate) async fn api_request(
     method: Method,
     path: &str,
@@ -819,6 +851,11 @@ fn parse_sign_in(value: &Value) -> Result<ApiSignIn, String> {
         .unwrap_or(&name);
     let minecraft_name = normalize_username(minecraft_name)?;
     let mut account = account_from_name(&name);
+    account.email = sanitize_email(
+        value["email"]
+            .as_str()
+            .or_else(|| value["email_address"].as_str()),
+    );
     account.uuid = offline_uuid(&minecraft_name);
     account.minecraft_name = minecraft_name;
     let (skin_model, skin_updated_at) = parse_skin_meta(value);
@@ -831,13 +868,13 @@ fn parse_sign_in(value: &Value) -> Result<ApiSignIn, String> {
     })
 }
 
-/// Adds or updates an account in the local store and points `active` at it.
+                                                                            
 fn remember_account(store: &mut Store, account: &Account) {
     store
         .legacy
         .retain(|l| !l.name.eq_ignore_ascii_case(&account.name));
-    // The backend username is canonical; drop any stale local copy with the
-    // same id (from an older backend) and impossible same-name duplicates.
+                                                                            
+                                                                           
     store.accounts.retain(|a| {
         a.id != account.id
             && !a.name.eq_ignore_ascii_case(&account.name)
@@ -855,8 +892,8 @@ pub struct BootstrapPayload {
     pub settings: crate::settings::Settings,
 }
 
-/// One startup IPC call that returns everything the shell needs for the first
-/// paint: instances, accounts (with live session flags) and launcher settings.
+                                                                              
+                                                                               
 #[tauri::command]
 pub fn bootstrap(app: AppHandle, sessions: State<'_, Sessions>) -> Result<BootstrapPayload, String> {
     let store = load_store(&app)?;
@@ -872,6 +909,42 @@ pub fn list_accounts(app: AppHandle, sessions: State<'_, Sessions>) -> Result<St
     Ok(view(&app, &store, &sessions))
 }
 
+                                                                          
+                                                                           
+                                                                             
+#[tauri::command]
+pub async fn refresh_account_profile(
+    app: AppHandle,
+    sessions: State<'_, Sessions>,
+    id: String,
+) -> Result<StoreView, String> {
+    let store = load_store(&app)?;
+    let Some(account) = store.account_by_id(&id).cloned() else {
+        return Err("Account not found.".into());
+    };
+    if account.kind != "mono" || !account.email.is_empty() {
+        return Ok(view(&app, &store, &sessions));
+    }
+    let Some(token) = sessions.token(&id) else {
+        return Ok(view(&app, &store, &sessions));
+    };
+    let value = api_request(Method::GET, "/me", Some(&token), None).await?;
+    let email = sanitize_email(
+        value["email"]
+            .as_str()
+            .or_else(|| value["email_address"].as_str()),
+    );
+    if email.is_empty() {
+        return Ok(view(&app, &store, &sessions));
+    }
+    let mut store = load_store(&app)?;
+    if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == id) {
+        acc.email = email;
+    }
+    save_store(&app, &store)?;
+    Ok(view(&app, &store, &sessions))
+}
+
 #[tauri::command]
 pub async fn logout_account(
     app: AppHandle,
@@ -880,8 +953,8 @@ pub async fn logout_account(
 ) -> Result<StoreView, String> {
     let store = load_store(&app)?;
     if let Some(token) = forget_session(&sessions, &id) {
-        // Best effort: even if the network is down, the local launcher session
-        // and keychain entry are gone and the next launch needs Google sign-in.
+                                                                               
+                                                                                
         let _ = api_request(Method::POST, "/logout", Some(&token), None).await;
     }
     Ok(view(&app, &store, &sessions))
@@ -902,8 +975,8 @@ fn escape_html(value: &str) -> String {
     out
 }
 
-/// Browser landing page shown only after the Worker exchange and local save
-/// have finished, so it always reflects the real sign-in outcome.
+                                                                            
+                                                                  
 fn auth_page(title: &str, message: &str, ok: bool) -> String {
     let accent = if ok { "#25b45f" } else { "#e05d5d" };
     let title = escape_html(title);
@@ -968,8 +1041,8 @@ fn callback_error(error: &str, description: Option<&str>) -> String {
     }
 }
 
-/// Cancels a pending loopback Google sign-in so the launcher never sits on
-/// "Waiting for Google" after the browser tab is closed or abandoned.
+                                                                           
+                                                                      
 #[tauri::command]
 pub fn cancel_google_sign_in(flow: State<'_, SignInFlow>) -> Result<(), String> {
     flow.cancel();
@@ -1051,8 +1124,8 @@ async fn sign_in_flow(
             continue;
         }
 
-        // Keep the browser tab waiting until the exchange and local save have
-        // actually succeeded, so a failure never claims "Sign-in complete".
+                                                                              
+                                                                            
         let result: Result<(StoreView, String), String> = async {
             let callback = parse_callback(&target)?;
             if let Some(error) = callback.error.as_deref() {
@@ -1124,10 +1197,10 @@ async fn sign_in_flow(
     }
 }
 
-/// Signs in (or creates) an account through Google OAuth using a loopback
-/// redirect. Google's client id/secret live on the backend; the launcher never
-/// stores them. The authorization code is exchanged for a backend session and
-/// the browser tab shows success only after the launcher has saved the account.
+                                                                          
+                                                                               
+                                                                              
+                                                                                
 #[tauri::command]
 pub async fn google_sign_in(
     app: AppHandle,
@@ -1145,9 +1218,9 @@ pub async fn google_sign_in(
     result
 }
 
-/// Updates the Minecraft player name of a signed-in Mono Account. The Mono
-/// username is permanent; the backend rejects Minecraft names already used by
-/// another Mono user (including their Mono username).
+                                                                           
+                                                                              
+                                                      
 #[tauri::command]
 pub async fn update_minecraft_name(
     app: AppHandle,
@@ -1217,8 +1290,8 @@ pub async fn remove_account(
     Ok(view(&app, &store, &sessions))
 }
 
-/// Downloads the public skin PNG into the local cache after sign-in. Failures
-/// never block sign-in; the skin can still be changed again in Accounts.
+                                                                              
+                                                                         
 async fn sync_skin_cache(app: &AppHandle, account: &Account) {
     if account.kind != "mono" {
         return;
@@ -1243,7 +1316,7 @@ async fn sync_skin_cache(app: &AppHandle, account: &Account) {
     }
 }
 
-/// Downloads the public cape PNG into the local cache after sign-in.
+                                                                     
 async fn sync_cape_cache(app: &AppHandle, account: &Account) {
     if account.kind != "mono" {
         return;
@@ -1268,7 +1341,7 @@ async fn sync_cape_cache(app: &AppHandle, account: &Account) {
     }
 }
 
-/// Returns the cached 64x64 skin PNG for local preview/editing, if present.
+                                                                            
 #[tauri::command]
 pub fn get_account_skin(app: AppHandle, id: String) -> Result<Option<SkinView>, String> {
     let store = load_store(&app)?;
@@ -1289,7 +1362,7 @@ pub fn get_account_skin(app: AppHandle, id: String) -> Result<Option<SkinView>, 
     }))
 }
 
-/// Fetches a player's public skin from the account service (used for friend previews).
+                                                                                       
 #[tauri::command]
 pub async fn get_public_skin(name: String) -> Result<Option<SkinView>, String> {
     match fetch_public_skin(&name).await? {
@@ -1302,7 +1375,7 @@ pub async fn get_public_skin(name: String) -> Result<Option<SkinView>, String> {
     }
 }
 
-/// Returns the cached 64x32 cape PNG for local preview/editing, if present.
+                                                                            
 #[tauri::command]
 pub fn get_account_cape(app: AppHandle, id: String) -> Result<Option<CapeView>, String> {
     let store = load_store(&app)?;
@@ -1322,7 +1395,7 @@ pub fn get_account_cape(app: AppHandle, id: String) -> Result<Option<CapeView>, 
     }))
 }
 
-/// Fetches a player's public cape from the account service (for friend previews).
+                                                                                  
 #[tauri::command]
 pub async fn get_public_cape(name: String) -> Result<Option<CapeView>, String> {
     match fetch_public_cape(&name).await? {
@@ -1334,13 +1407,13 @@ pub async fn get_public_cape(name: String) -> Result<Option<CapeView>, String> {
     }
 }
 
-/// Refreshes the active Mono account's cached skin from the public endpoint.
-///
-/// The in-game Mono menu can upload or remove a skin while Minecraft is
-/// running, so the launcher calls this when the game exits or the window
-/// regains focus. The cache is only rewritten when the backend metadata
-/// actually changed, so an in-game local skin saved while signed out isn't
-/// clobbered by a stale server copy.
+                                                                             
+   
+                                                                        
+                                                                         
+                                                                        
+                                                                           
+                                     
 #[tauri::command]
 pub async fn sync_active_skin(
     app: AppHandle,
@@ -1376,8 +1449,8 @@ pub async fn sync_active_skin(
             }
         }
         Ok(None) => {
-            // No skin on the server. Drop a cached copy left over from before an
-            // in-game removal; leave an already-default account untouched.
+                                                                                 
+                                                                           
             if account.skin_updated_at != 0 || account_has_skin(&app, &account.id) {
                 remove_cached_skin(&app, &account.id);
                 if let Some(acc) = store.accounts.iter_mut().find(|a| a.id == account.id) {
@@ -1421,7 +1494,7 @@ pub async fn sync_active_skin(
     Ok(view(&app, &store, &sessions))
 }
 
-/// Uploads a new 64x64 PNG skin to the account service and caches it locally.
+                                                                              
 #[tauri::command]
 pub async fn set_account_skin(
     app: AppHandle,
@@ -1465,7 +1538,7 @@ pub async fn set_account_skin(
     Ok(view(&app, &store, &sessions))
 }
 
-/// Removes the custom skin on the account service and deletes the local cache.
+                                                                               
 #[tauri::command]
 pub async fn remove_account_skin(
     app: AppHandle,
@@ -1502,7 +1575,7 @@ pub async fn remove_account_skin(
     Ok(view(&app, &store, &sessions))
 }
 
-/// Uploads a new 64x32 PNG cape to the account service and caches it locally.
+                                                                              
 #[tauri::command]
 pub async fn set_account_cape(
     app: AppHandle,
@@ -1543,7 +1616,7 @@ pub async fn set_account_cape(
     Ok(view(&app, &store, &sessions))
 }
 
-/// Removes the custom cape on the account service and deletes the local cache.
+                                                                               
 #[tauri::command]
 pub async fn remove_account_cape(
     app: AppHandle,
@@ -1573,7 +1646,7 @@ pub async fn remove_account_cape(
     Ok(view(&app, &store, &sessions))
 }
 
-/// Active account + in-memory bearer token. Used by friend sync/hosting/launch.
+                                                                                
 pub(crate) fn active_session(
     app: &AppHandle,
     sessions: &Sessions,
@@ -1593,7 +1666,7 @@ pub(crate) fn active_session(
     Ok((account, token))
 }
 
-/// Bearer token for the active signed-in account, used by launch injection.
+                                                                            
 pub(crate) fn active_token(app: &AppHandle) -> Result<String, String> {
     let sessions = app.state::<Sessions>();
     active_session(app, &sessions).map(|(_, token)| token)
@@ -1640,9 +1713,9 @@ fn authorize_launch(
     Err("That account is not saved on this PC anymore. Sign in again in Accounts.".into())
 }
 
-/// Called by the launch pipeline. A game only starts when the Minecraft
-/// player name and UUID match a saved account that is active and has a live
-/// in-memory session. Returns the verified account (for its Mono username).
+                                                                        
+                                                                            
+                                                                            
 pub fn verify_launch_credentials(
     app: &AppHandle,
     player_name: &str,
@@ -1657,7 +1730,7 @@ pub fn verify_launch_credentials(
     authorize_launch(&store, &guard, player_name, player_uuid)
 }
 
-/// Clear in-memory sessions (used by tests and when the app exits).
+                                                                    
 #[allow(dead_code)]
 pub fn clear_sessions(sessions: &Sessions) {
     sessions.clear();
@@ -1717,7 +1790,7 @@ mod tests {
     fn parses_accounts_and_keeps_only_valid_active() {
         let text = r#"{
             "accounts": [
-                {"id":"a1","name":"Alice","kind":"mono","uuid":"11111111-1111-3111-8111-111111111111","skin_model":"slim","skin_updated_at":42},
+                {"id":"a1","name":"Alice","email":"alice@example.com","kind":"mono","uuid":"11111111-1111-3111-8111-111111111111","skin_model":"slim","skin_updated_at":42},
                 {"id":"old","name":"Bob","kind":"offline","uuid":"22222222-2222-3222-8222-222222222222"}
             ],
             "active": "old"
@@ -1725,12 +1798,14 @@ mod tests {
         let store = Store::from_json(text).unwrap();
         assert_eq!(store.accounts.len(), 1);
         assert_eq!(store.accounts[0].name, "Alice");
+        assert_eq!(store.accounts[0].email, "alice@example.com");
         assert_eq!(store.accounts[0].skin_model, "slim");
         assert_eq!(store.accounts[0].skin_updated_at, 42);
         assert_eq!(store.active.as_deref(), Some("a1"));
         assert_eq!(store.legacy.len(), 1);
         assert_eq!(store.legacy[0].name, "Bob");
         let round_trip = Store::from_json(&store.to_json().unwrap()).unwrap();
+        assert_eq!(round_trip.accounts[0].email, "alice@example.com");
         assert_eq!(round_trip.accounts[0].skin_model, "slim");
         assert_eq!(round_trip.accounts[0].skin_updated_at, 42);
     }
@@ -1765,10 +1840,10 @@ mod tests {
         assert!(parse_sign_in(&json!({ "username": "Alice" })).is_err());
         assert!(parse_sign_in(&json!({ "token": "", "username": "Alice" })).is_err());
         assert!(parse_sign_in(&json!({ "token": "abc", "username": "bad name" })).is_err());
-        // Older Worker responses with a nested account object still parse the username.
+                                                                                        
         let old = json!({ "token": "abc", "account": { "username": "Alice" } });
         assert!(parse_sign_in(&old).is_err());
-        // Minecraft player name can differ from the permanent Mono username.
+                                                                             
         let split = parse_sign_in(&json!({
             "token": "abc",
             "username": "Alice",
@@ -1779,7 +1854,25 @@ mod tests {
         assert_eq!(split.account.minecraft_name, "AceBuilder");
         assert_eq!(split.account.id, offline_uuid("Alice"));
         assert_eq!(split.account.uuid, offline_uuid("AceBuilder"));
-        // Skin metadata is persisted locally with the account.
+        assert_eq!(split.account.email, "");
+                                                                      
+        let em = parse_sign_in(&json!({
+            "token": "abc",
+            "username": "Alice",
+            "email": "  alice@example.com  "
+        }))
+        .unwrap();
+        assert_eq!(em.account.email, "alice@example.com");
+        for bad in ["", "not-an-email", "a@b@c", "a b@example.com", "@example.com", "alice@"] {
+            let parsed = parse_sign_in(&json!({
+                "token": "abc",
+                "username": "Alice",
+                "email": bad
+            }))
+            .unwrap();
+            assert_eq!(parsed.account.email, "", "expected {bad:?} to be rejected");
+        }
+                                                               
         let skinned = parse_sign_in(&json!({
             "token": "abc",
             "username": "Alice",
@@ -1833,7 +1926,7 @@ mod tests {
         let verified = authorize_launch(&store, &signed_in, "AceBuilder", &acc.uuid).unwrap();
         assert_eq!(verified.name, "Alice");
         assert_eq!(verified.minecraft_name, "AceBuilder");
-        // The Mono username is not the Minecraft player name anymore.
+                                                                      
         assert!(authorize_launch(&store, &signed_in, "Alice", &offline_uuid("Alice")).is_err());
         assert!(authorize_launch(&store, &signed_in, "acebuilder", &acc.uuid).is_err());
 

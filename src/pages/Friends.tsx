@@ -175,7 +175,7 @@ function ChatPanel({
       discardRef.current = true;
       clearRecordTimer();
       if (recorderRef.current && recorderRef.current.state !== "inactive") {
-        try { recorderRef.current.stop(); } catch { /* ignore */ }
+        try { recorderRef.current.stop(); } catch {              }
       }
       stopStream();
     };
@@ -302,7 +302,7 @@ function ChatPanel({
         const elapsed = Date.now() - recordStartRef.current;
         setRecordSeconds(Math.min(MAX_VOICE_MS, elapsed));
         if (elapsed >= MAX_VOICE_MS && recorderRef.current && recorderRef.current.state !== "inactive") {
-          try { recorderRef.current.stop(); } catch { /* ignore */ }
+          try { recorderRef.current.stop(); } catch {              }
         }
       }, 250);
     } catch (e) {
@@ -314,7 +314,7 @@ function ChatPanel({
   const finishRecording = () => {
     discardRef.current = false;
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      try { recorderRef.current.stop(); } catch { /* ignore */ }
+      try { recorderRef.current.stop(); } catch {              }
     }
   };
 
@@ -322,7 +322,7 @@ function ChatPanel({
     discardRef.current = true;
     clearRecordTimer();
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
-      try { recorderRef.current.stop(); } catch { /* ignore */ }
+      try { recorderRef.current.stop(); } catch {              }
     }
     stopStream();
     setRecording(false);
@@ -641,7 +641,7 @@ export function Friends({ c }: { c: Ctx }) {
   const hostWorld = async () => {
     if (!active || hostBusy) return;
     if (!modSupported) {
-      toast("World hosting needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.", "error");
+      toast("World hosting needs Minecraft 1.21.1 on Vanilla, Fabric, Quilt or Mono.", "error");
       return;
     }
     if (!activeRunning) {
@@ -700,7 +700,7 @@ export function Friends({ c }: { c: Ctx }) {
       return;
     }
     if (!modSupported) {
-      toast("Joining a friend's world needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt.", "error");
+      toast("Joining a friend's world needs Minecraft 1.21.1 on Vanilla, Fabric, Quilt or Mono.", "error");
       return;
     }
     const known = accepted.find((f) => f.name.toLowerCase() === supplied.toLowerCase());
@@ -802,7 +802,7 @@ export function Friends({ c }: { c: Ctx }) {
             <div>
               <h2>Host &amp; join worlds</h2>
               <p className="muted small-text">
-                Friends, requests, presence, text and voice notes work on any Minecraft version. Opening or joining a loaded world in-game uses the bundled FriendsMod on Minecraft 1.21.1 Vanilla, Fabric or Quilt.
+                Friends, requests, presence, text and voice notes work on any Minecraft version. Opening or joining a loaded world in-game uses the bundled FriendsMod on Minecraft 1.21.1 Vanilla, Fabric, Quilt or Mono.
               </p>
             </div>
             <span className="tag host-tag"><AnyIcon name="globe" size={12} />Your PC hosts</span>
@@ -854,7 +854,7 @@ export function Friends({ c }: { c: Ctx }) {
                   </div>
                   {!modSupported && (
                     <p className="muted tiny friend-host-warning">
-                      <AnyIcon name="info" size={12} /> World hosting needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt. This instance launches normally without FriendsMod, but you can still use launcher chat and voice notes.
+                      <AnyIcon name="info" size={12} /> World hosting needs Minecraft 1.21.1 on Vanilla, Fabric, Quilt or Mono. This instance launches normally without FriendsMod, but you can still use launcher chat and voice notes.
                     </p>
                   )}
                   {modSupported && !activeRunning && (
@@ -883,7 +883,7 @@ export function Friends({ c }: { c: Ctx }) {
           )}
 
           <div className="host-steps friend-host-steps">
-            <span><b>1</b>Use Minecraft 1.21.1 (Vanilla, Fabric or Quilt)</span>
+            <span><b>1</b>Use Minecraft 1.21.1 (Vanilla, Fabric, Quilt or Mono)</span>
             <span><b>2</b>Load a singleplayer world</span>
             <span><b>3</b>Press Host world or run /host</span>
             <span><b>4</b>Friends join by your username</span>
@@ -908,7 +908,7 @@ export function Friends({ c }: { c: Ctx }) {
             </label>
             <p className="muted tiny">
               {!modSupported
-                ? `World joining needs Minecraft 1.21.1 on Vanilla, Fabric or Quilt. ${active ? `${active.name} is Minecraft ${active.mcVersion} (${active.loader})` : "Select a supported instance"} — friend chat, voice notes and requests still work normally on every version.`
+                ? `World joining needs Minecraft 1.21.1 on Vanilla, Fabric, Quilt or Mono. ${active ? `${active.name} is Minecraft ${active.mcVersion} (${active.loader})` : "Select a supported instance"} — friend chat, voice notes and requests still work normally on every version.`
                 : activeRunning
                   ? "Mono asks FriendsMod inside Minecraft to connect to that friend's host address."
                   : "Mono opens the launch dialog and joins automatically once Minecraft starts and FriendsMod has signed in."}

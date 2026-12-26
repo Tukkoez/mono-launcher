@@ -6,8 +6,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import org.lwjgl.glfw.GLFW;
 
-/** Small single-line text input styled like the rest of the Mono UI. */
-public final class UiInput {
+public final class MonoInput {
     public static final int NAME = 0;
     public static final int TEXT = 1;
 
@@ -24,7 +23,7 @@ public final class UiInput {
 
     public int x, y, w, h;
 
-    public UiInput(int mode, String placeholder, int maxLength) {
+    public MonoInput(int mode, String placeholder, int maxLength) {
         this.mode = mode;
         this.placeholder = placeholder;
         this.maxLength = maxLength;
@@ -82,7 +81,9 @@ public final class UiInput {
 
     public boolean keyPressed(int keyCode, int modifiers) {
         if (!focused) return false;
-        boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0 || (modifiers & GLFW.GLFW_MOD_SUPER) != 0 || Screen.hasControlDown();
+        boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0
+                || (modifiers & GLFW.GLFW_MOD_SUPER) != 0
+                || Screen.hasControlDown();
         if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
             if (cursor > 0) {
                 text = text.substring(0, cursor - 1) + text.substring(cursor);
@@ -130,7 +131,6 @@ public final class UiInput {
 
     public boolean charTyped(char chr, int modifiers) {
         if (!focused) return false;
-        // Modifier combos (Ctrl+V, Ctrl+A, ...) are shortcuts, not literal input.
         if ((modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SUPER | GLFW.GLFW_MOD_ALT)) != 0) return true;
         if (!allow(chr)) return false;
         if (text.length() >= maxLength) return true;
@@ -154,11 +154,15 @@ public final class UiInput {
     public void render(DrawContext ctx, TextRenderer tr, int mouseX, int mouseY, int accent) {
         boolean hover = contains(mouseX, mouseY);
         int border = focused ? accent : (hover ? UiTheme.BORDER_STRONG : UiTheme.BORDER);
-        UiDraw.panel(ctx, x, y, w, h, UiTheme.INPUT_BG, border, 6);
+        int r = MonoDraw.radiusFor(6);
+        MonoDraw.panel(ctx, x, y, w, h, UiTheme.INPUT_BG, border, 6);
+        if (focused && r > 0) {
+            MonoDraw.roundRect(ctx, x, y, w, h, r, 0);
+        }
 
         int avail = Math.max(8, w - 14);
-        int curPx = tr.getWidth(text.substring(0, Math.min(cursor, text.length())));
-        int totalPx = tr.getWidth(text);
+        int curPx = MonoFont.width(tr, text.substring(0, Math.min(cursor, text.length())), MonoFont.MEDIUM);
+        int totalPx = MonoFont.width(tr, text, MonoFont.MEDIUM);
         if (curPx - scrollPx > avail) scrollPx = curPx - avail;
         if (curPx - scrollPx < 0) scrollPx = curPx;
         scrollPx = Math.max(0, Math.min(scrollPx, Math.max(0, totalPx - avail)));
@@ -167,10 +171,10 @@ public final class UiInput {
         ctx.enableScissor(x + 2, y + 1, x + w - 2, y + h - 1);
         if (text.isEmpty()) {
             if (placeholder != null && !placeholder.isEmpty()) {
-                ctx.drawText(tr, UiDraw.truncate(tr, placeholder, avail), x + 7, ty, UiTheme.FAINT, false);
+                MonoFont.draw(ctx, tr, MonoDraw.truncate(tr, placeholder, avail), x + 7, ty, UiTheme.FAINT, false, MonoFont.MEDIUM);
             }
         } else {
-            ctx.drawText(tr, text, x + 7 - scrollPx, ty, UiTheme.TEXT, false);
+            MonoFont.draw(ctx, tr, text, x + 7 - scrollPx, ty, UiTheme.TEXT, false, MonoFont.MEDIUM);
         }
         if (focused) {
             long elapsed = System.currentTimeMillis() - focusAt;

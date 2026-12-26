@@ -5,7 +5,7 @@ export const CUSTOM_THEME_KEY = "mono.customThemes";
 export const CUSTOM_THEME_ACTIVE_KEY = "mono.customThemeId";
 export const SHORTCUTS_KEY = "mono.tabShortcuts";
 
-/** Built-in looks. Mono (black & white) is the default. */
+                                                           
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "mono",
@@ -166,7 +166,7 @@ export function readableInk(hex: string): string {
   return luminance > 0.62 ? "#090b0f" : "#ffffff";
 }
 
-/** Inline CSS variables applied while a custom theme is active. */
+                                                                   
 export function customThemeVars(theme: CustomTheme): Record<string, string> {
   const first = normalizeHex(theme.accent, "#f2f2ef");
   const second = normalizeHex(theme.accent2, blendHex(first, "#000000", 0.3));
@@ -191,7 +191,7 @@ export interface ThemeState {
   custom: CustomTheme | null;
 }
 
-/** Applies data attributes + custom CSS variables to the root element. */
+                                                                          
 export function applyThemeState(root: HTMLElement, state: ThemeState) {
   root.dataset.theme = state.theme;
   root.dataset.themeStyle = state.themeStyle;

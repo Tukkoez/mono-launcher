@@ -12,7 +12,7 @@
         const stored = localStorage.getItem("mono-theme");
         const light = window.matchMedia("(prefers-color-scheme: light)").matches;
         document.documentElement.dataset.theme = stored || (light ? "light" : "dark");
-      } catch { /* keep the default dark theme */ }
+      } catch { }
     })();
   </script>
   <link rel="icon" href="assets/icon.png" type="image/png" />
@@ -114,7 +114,7 @@
     if (themeToggle) themeToggle.addEventListener("click", () => {
       const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
-      try { localStorage.setItem("mono-theme", next); } catch { /* storage blocked */ }
+      try { localStorage.setItem("mono-theme", next); } catch { }
     });
   </script>
 </body>

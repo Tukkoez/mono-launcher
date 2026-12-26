@@ -2,17 +2,16 @@ package dev.friendsmod.ui;
 
 import dev.friendsmod.Store;
 
-/** Persistent preferences for the in-game Mono UI. */
 public final class UiConfig {
     public enum Accent {
         MONO("mono", "Monochrome", "Mono", 0xFFF2F4F2),
-        BLUE("blue", "Mono Blue", "Blue", 0xFF3D6FD6),
-        GREEN("green", "Mono Green", "Green", 0xFF25B45F),
-        AQUA("aqua", "Aqua", "Aqua", 0xFF3CC6D6),
-        VIOLET("violet", "Violet", "Violet", 0xFF8F72EE),
-        AMBER("amber", "Amber", "Amber", 0xFFE0A13D),
-        ROSE("rose", "Rose", "Rose", 0xFFE8739B),
-        ORANGE("orange", "Orange", "Orange", 0xFFE58A4A);
+        BLUE("blue", "Mono Blue", "Blue", 0xFF405DFF),
+        GREEN("green", "Mono Green", "Green", 0xFF42C97A),
+        AQUA("aqua", "Aqua", "Aqua", 0xFF42CFDE),
+        VIOLET("violet", "Violet", "Violet", 0xFF9A83F2),
+        AMBER("amber", "Amber", "Amber", 0xFFE8AD4E),
+        ROSE("rose", "Rose", "Rose", 0xFFEE85AA),
+        ORANGE("orange", "Orange", "Orange", 0xFFEC9460);
 
         public final String id;
         public final String label;
@@ -27,10 +26,9 @@ public final class UiConfig {
         }
     }
 
-    /** Colour system presets: Mono black & white or frosted Mono Glass. */
     public enum Theme {
-        MONO("mono", "Mono", "Black glass · white accents"),
-        MONOGLASS("monoglass", "Mono Glass", "Frosted monochrome glass");
+        MONO("mono", "Mono", "Polyfrost dark glass"),
+        MONOGLASS("monoglass", "Mono Glass", "Frosted translucent glass");
 
         public final String id;
         public final String label;
@@ -62,7 +60,7 @@ public final class UiConfig {
         for (Accent a : Accent.values()) {
             if (a.id.equals(id)) return a;
         }
-        return Accent.MONO;
+        return Accent.BLUE;
     }
 
     public static void setAccent(Accent accent) {
@@ -75,12 +73,10 @@ public final class UiConfig {
         return Math.max(30, Math.min(90, v));
     }
 
-    /** Updates the backdrop dim value without touching disk (saved on release/close). */
     public static void setDimValue(int value) {
         Store.data.uiDim = Math.max(30, Math.min(90, value));
     }
 
-    /** Whether menus enforce a frosted backdrop blur (Mono Glass style). */
     public static boolean blur() {
         return !Boolean.FALSE.equals(Store.data.uiBlur);
     }

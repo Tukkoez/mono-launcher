@@ -23,7 +23,7 @@ async function freePort() {
   return port;
 }
 
-// Profiles returned by the mock Google tokeninfo endpoint.
+                                                           
 const PROFILES = {
   "tok-alice": { sub: "sub-alice", email: "alice@example.com", email_verified: "true", aud: CLIENT_ID },
   "tok-bob": { sub: "sub-bob", email: "bob@example.com", email_verified: true, aud: CLIENT_ID },
@@ -35,7 +35,7 @@ const PROFILES = {
   "tok-noemail": { sub: "sub-noemail", email_verified: "true", aud: CLIENT_ID },
 };
 
-// Authorization codes issued by the mock Google OAuth server.
+                                                              
 const CODES = {
   alice: "tok-alice",
   aliceAgain: "tok-alice",
@@ -154,7 +154,7 @@ try {
   assert.equal(r.status, 200);
   assert.deepEqual(r.data, { googleClientId: CLIENT_ID, googleEnabled: true });
 
-  // Password routes are retired and old password-only sessions/accounts are gone.
+                                                                                  
   for (const route of ["/register", "/login", "/password"]) {
     r = await call(base, "POST", route, null, { username: "alice", password: "secret1" });
     assert.equal(r.status, 410);
@@ -162,7 +162,7 @@ try {
   r = await call(base, "GET", "/me", legacyToken);
   assert.equal(r.status, 401);
 
-  // Google exchange input validation and upstream failures.
+                                                            
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "alice", redirectUri: "https://evil.example/callback" });
   assert.equal(r.status, 400);
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "unknown-code", redirectUri });
@@ -172,11 +172,12 @@ try {
     assert.equal(r.status, 401, `expected 401 for ${code}`);
   }
 
-  // First Google sign-in creates an account from the email local part.
+                                                                       
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "alice", redirectUri });
   assert.equal(r.status, 200);
   assert.equal(r.data.username, "alice");
   assert.equal(r.data.minecraftName, "alice");
+  assert.equal(r.data.email, "alice@example.com");
   assert.ok(r.data.token);
   const alice = r.data;
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "aliceAgain", redirectUri });
@@ -185,7 +186,7 @@ try {
   assert.notEqual(r.data.token, alice.token);
   const aliceLatest = r.data;
 
-  // Moving/restoring a specific username requires the matching Google account.
+                                                                               
   r = await call(base, "POST", "/auth/google/exchange", null, {
     code: "bob", redirectUri, username: "custom_bob",
   });
@@ -204,7 +205,7 @@ try {
   });
   assert.equal(r.status, 409);
 
-  // Two Google accounts with the same email local part get distinct usernames.
+                                                                               
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "carol", redirectUri });
   assert.equal(r.status, 200);
   assert.equal(r.data.username, "carol");
@@ -214,11 +215,12 @@ try {
   assert.equal(r.status, 200);
   assert.match(r.data.username, /^carol\d{4}$/);
 
-  // Session status endpoint reports Google as the provider.
+                                                            
   r = await call(base, "GET", "/me", aliceLatest.token);
   assert.equal(r.status, 200);
   assert.equal(r.data.username, "alice");
   assert.equal(r.data.minecraftName, "alice");
+  assert.equal(r.data.email, "alice@example.com");
   assert.equal(r.data.provider, "google");
   assert.equal(r.data.online, true);
   assert.equal(r.data.hosting, false);
@@ -227,8 +229,8 @@ try {
   assert.equal(r.data.skinUpdatedAt, 0);
   assert.equal(r.data.hasSkin, false);
 
-  // Minecraft player names are separate from immutable Mono usernames and may
-  // not collide with another Mono user's username or Minecraft name.
+                                                                              
+                                                                     
   r = await call(base, "POST", "/me/minecraft", null, { name: "NoAuth" });
   assert.equal(r.status, 401);
   r = await call(base, "POST", "/me/minecraft", bob.token, { name: "SkyMiner" });
@@ -250,13 +252,13 @@ try {
   assert.deepEqual(r.data, { ok: true, username: "carol", minecraftName: "CarolMC" });
   r = await call(base, "POST", "/me/minecraft", aliceLatest.token, { name: "CarolMC" });
   assert.equal(r.status, 409);
-  // Keeping your own Mono username as your Minecraft name is allowed.
+                                                                      
   r = await call(base, "POST", "/me/minecraft", carol.token, { name: "carol" });
   assert.equal(r.status, 200);
   assert.deepEqual(r.data, { ok: true, username: "carol", minecraftName: "carol" });
 
-  // Signing in restores both names; a Mono username cannot take another user's
-  // Minecraft name either.
+                                                                               
+                           
   r = await call(base, "POST", "/auth/google/exchange", null, { code: "carol", redirectUri });
   assert.equal(r.status, 200);
   assert.equal(r.data.username, "carol");
@@ -270,7 +272,7 @@ try {
   });
   assert.equal(r.status, 409);
 
-  // Canonical FriendsMod friend flow by name.
+                                              
   r = await call(base, "POST", "/friends/add", aliceLatest.token, { name: "custom_bob" });
   assert.equal(r.status, 200);
   assert.deepEqual(r.data, { status: "requested" });
@@ -289,7 +291,7 @@ try {
     capeUpdatedAt: 0,
   }]);
 
-  // Host publishing + online presence.
+                                       
   r = await call(base, "POST", "/host", bob.token, { address: "bob.example.com:25565" });
   assert.deepEqual(r.data, { address: "bob.example.com:25565" });
   friends = await call(base, "GET", "/friends", aliceLatest.token);
@@ -299,7 +301,7 @@ try {
   friends = await call(base, "GET", "/friends", aliceLatest.token);
   assert.equal(friends.data.friends[0].host, null);
 
-  // Legacy mod message still lands in bob's destructive inbox.
+                                                               
   r = await call(base, "POST", "/messages", aliceLatest.token, { to: "custom_bob", text: "hello from the mod" });
   assert.equal(r.status, 200);
   assert.equal(r.data.ok, true);
@@ -312,7 +314,7 @@ try {
   inbox = await call(base, "GET", "/messages", bob.token);
   assert.deepEqual(inbox.data.messages, []);
 
-  // Rich text and voice messages stay in non-destructive history.
+                                                                  
   r = await call(base, "POST", "/messages", aliceLatest.token, {
     to: "custom_bob", kind: "text", body: "rich from launcher",
   });
@@ -331,7 +333,7 @@ try {
   r = await call(base, "POST", "/messages", aliceLatest.token, { to: "custom_bob", kind: "text", body: "   " });
   assert.equal(r.status, 400);
 
-  // The rich text is queued for the mod too; voice is not.
+                                                           
   inbox = await call(base, "GET", "/messages", bob.token);
   assert.equal(inbox.data.messages.length, 1);
   assert.equal(inbox.data.messages[0].text, "rich from launcher");
@@ -344,7 +346,7 @@ try {
   assert.equal(r.data.messages[0].from, "alice");
   assert.equal(r.data.messages[0].to, "custom_bob");
   assert.equal(r.data.messages[2].durationMs, 1500);
-  // Calling history again does not consume it.
+                                               
   let again = await call(base, "GET", historyUrl, bob.token);
   assert.equal(again.data.messages.length, 3);
   const newest = r.data.messages[2].createdAt;
@@ -358,7 +360,7 @@ try {
   r = await call(base, "GET", "/messages/unread", bob.token);
   assert.deepEqual(r.data, { counts: {}, total: 0 });
 
-  // Custom skins are 64x64 PNGs up to 128 KB, public by Minecraft/Mono name.
+                                                                             
   r = await call(base, "POST", "/me/skin", null, { data: skinPng(), model: "slim" });
   assert.equal(r.status, 401);
   for (const bad of [
@@ -444,7 +446,7 @@ try {
   assert.equal(friends.data.friends[0].skinModel, "classic");
   assert.equal(friends.data.friends[0].skinUpdatedAt, 0);
 
-  // Custom capes are 64x32 PNGs up to 128 KB, public by Minecraft/Mono name.
+                                                                             
   r = await call(base, "POST", "/me/cape", null, { data: skinPng(64, 32) });
   assert.equal(r.status, 401);
   for (const bad of [
@@ -496,7 +498,7 @@ try {
   assert.equal(r.data.hasCape, false);
   assert.equal(r.data.capeUpdatedAt, 0);
 
-  // Logout invalidates that session.
+                                     
   r = await call(base, "POST", "/logout", aliceLatest.token);
   assert.deepEqual(r.data, { ok: true });
   r = await call(base, "GET", "/friends", aliceLatest.token);

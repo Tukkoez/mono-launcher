@@ -9,7 +9,7 @@ function loadCached<T>(cache: Map<string, Promise<T | null>>, key: string, loade
   if (!pending) {
     pending = loader().catch(() => null);
     cache.set(key, pending);
-    // A failed lookup is retried next time.
+                                            
     pending.then((value) => {
       if (!value) cache.delete(key);
     });
@@ -23,7 +23,7 @@ export function skinDataUrl(data: string) {
 
 export const capeDataUrl = skinDataUrl;
 
-/** Cached skin for a Mono Account, keyed by id + revision. */
+                                                              
 export function useAccountSkin(account?: Account | null) {
   const key = account?.hasSkin ? `account:${account.id}:${account.skinUpdatedAt}` : "";
   const [skin, setSkin] = useState<SkinView | null>(null);
@@ -42,7 +42,7 @@ export function useAccountSkin(account?: Account | null) {
   return skin;
 }
 
-/** Cached cape for a Mono Account, keyed by id + revision. */
+                                                              
 export function useAccountCape(account?: Account | null) {
   const key = account?.hasCape ? `account-cape:${account.id}:${account.capeUpdatedAt}` : "";
   const [cape, setCape] = useState<CapeView | null>(null);
@@ -61,7 +61,7 @@ export function useAccountCape(account?: Account | null) {
   return cape;
 }
 
-/** Public skin for a friend, keyed by Minecraft name + revision. */
+                                                                    
 export function useFriendSkin(friend?: Friend | null) {
   const lookup = friend?.minecraftName || friend?.name || "";
   const key = friend && friend.skinUpdatedAt > 0 && lookup ? `friend:${lookup.toLowerCase()}:${friend.skinUpdatedAt}` : "";
@@ -80,7 +80,7 @@ export function useFriendSkin(friend?: Friend | null) {
   return skin;
 }
 
-/** Public cape for a friend, keyed by Minecraft name + revision. */
+                                                                    
 export function useFriendCape(friend?: Friend | null) {
   const lookup = friend?.minecraftName || friend?.name || "";
   const updatedAt = friend?.capeUpdatedAt ?? 0;

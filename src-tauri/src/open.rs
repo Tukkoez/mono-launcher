@@ -6,7 +6,7 @@ fn valid_web_url(url: &str) -> bool {
         && !url.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
-/// Opens a web link in the user's default browser without invoking a shell.
+                                                                            
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
     let link = url.trim();
@@ -16,7 +16,7 @@ pub fn open_url(url: String) -> Result<(), String> {
     open_web(link)
 }
 
-/// Opens a folder in the system file manager without invoking a shell.
+                                                                       
 pub(crate) fn open_path(path: &Path) -> Result<(), String> {
     if !path.is_dir() {
         return Err("That folder does not exist yet.".into());
@@ -68,8 +68,8 @@ pub(crate) fn open_path(path: &Path) -> Result<(), String> {
 pub(crate) fn open_web(link: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        // rundll32 receives the URL as a single argument, so characters like &
-        // in query strings cannot be interpreted by cmd.exe.
+                                                                               
+                                                             
         Command::new("rundll32.exe")
             .args(["url.dll,FileProtocolHandler", link])
             .status()
@@ -105,7 +105,7 @@ pub(crate) fn open_web(link: &str) -> Result<(), String> {
             ("gio", vec!["open", link]),
             ("kde-open5", vec![link]),
         ];
-        // Desktop environments vary; try the common handlers in order.
+                                                                       
         let mut last = String::from("No URL handler was found");
         for (program, args) in attempts.drain(..) {
             match Command::new(program).args(args).status() {

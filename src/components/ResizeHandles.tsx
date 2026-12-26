@@ -15,10 +15,10 @@ const EDGES: { dir: Direction; className: string }[] = [
   { dir: "SouthWest", className: "rz-sw" },
 ];
 
-/**
- * The window uses native decorations off, so these invisible strips restore
- * edge/corner resizing. They sit above page content but below dialogs.
- */
+   
+                                                                            
+                                                                       
+   
 export function ResizeHandles() {
   const win = getCurrentWindow();
   return (

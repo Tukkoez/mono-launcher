@@ -1,4 +1,4 @@
-//! Filesystem helpers shared by the backend: atomic writes and cross-platform replaces.
+                                                                                        
 use std::{
     fs,
     io::Write,
@@ -13,8 +13,8 @@ fn tmp_path(dest: &Path) -> PathBuf {
     dest.with_file_name(format!(".{name}.{}.tmp", uuid::Uuid::new_v4()))
 }
 
-/// Write to a sibling temp file and rename into place so a crash can never leave
-/// a half-written config, manifest or texture behind.
+                                                                                 
+                                                      
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Could not create {}: {e}", parent.display()))?;
@@ -33,8 +33,8 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     result.map_err(|e| format!("Could not write {}: {e}", path.display()))
 }
 
-/// Rename `tmp` onto `dest`. Windows refuses to rename over an existing file,
-/// so remove the old file first and retry. On Unix the rename is atomic.
+                                                                              
+                                                                         
 pub fn replace(tmp: &Path, dest: &Path) -> std::io::Result<()> {
     match fs::rename(tmp, dest) {
         Ok(()) => Ok(()),

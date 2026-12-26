@@ -1,5 +1,5 @@
-//! Small disk cache for launcher metadata. The cache lives in the app data
-//! directory, never in the webview, so the UI keeps no large JSON in memory.
+                                                                           
+                                                                             
 use crate::{fsutil, paths::root};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
