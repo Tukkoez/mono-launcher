@@ -12,16 +12,18 @@ export const THEME_STYLE_IDS: ThemeStyle[] = ["mono", "monoglass"];
 
 export function parseAccent(value: string | null): Accent {
   if (value && (ACCENT_IDS as string[]).includes(value)) return value as Accent;
-  return "blue";
+  return "mono";
 }
 
 export function readStoredAccent(): Accent {
   const stored = localStorage.getItem("accent");
-  if (!localStorage.getItem("mono.accentV2")) {
+  if (!localStorage.getItem("mono.accentV3")) {
+    localStorage.setItem("mono.accentV3", "1");
     localStorage.setItem("mono.accentV2", "1");
-    if (!stored || stored === "mono") {
-      localStorage.setItem("accent", "blue");
-      return "blue";
+    const style = localStorage.getItem("themeStyle");
+    if (!stored || (stored === "blue" && (!style || style === "mono"))) {
+      localStorage.setItem("accent", "mono");
+      return "mono";
     }
   }
   return parseAccent(stored);

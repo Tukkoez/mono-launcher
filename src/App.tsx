@@ -317,10 +317,10 @@ export default function App() {
     if (customThemeId === id) {
       clearCustomTheme();
       setThemeStyleState("mono");
-      setAccentState("blue");
+      setAccentState("mono");
       setAccentsState(true);
       localStorage.setItem("themeStyle", "mono");
-      localStorage.setItem("accent", "blue");
+      localStorage.setItem("accent", "mono");
       localStorage.setItem("accents", "on");
     }
   };

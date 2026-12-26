@@ -356,9 +356,9 @@ function initPreview() {
 
   const PRESETS = {
     mono: { base: "dark", style: "mono", accent: "mono", label: "Mono B&W" },
-    monoglass: { base: "dark", style: "monoglass", accent: "mono", label: "Mono Glass" },
+    "polyglass-dark": { base: "dark", style: "monoglass", accent: "blue", label: "PolyGlass Blue" },
     "mono-light": { base: "light", style: "mono", accent: "mono", label: "Mono Light" },
-    ocean: { base: "dark", style: "mono", accent: "aqua", label: "Ocean" },
+    "polyglass-light": { base: "light", style: "monoglass", accent: "blue", label: "PolyGlass Light" },
   };
   const ACCENTS = ["mono", "blue", "green", "aqua", "violet", "amber", "rose", "orange"];
 

@@ -69,7 +69,7 @@ export function SplashScreen({ visible, error }: { visible: boolean; error?: boo
       </div>
 
       <div className="splash-foot">
-        <span>PolyGlass</span>
+        <span>Mono B&amp;W</span>
         <span className="splash-foot-dot" aria-hidden="true" />
         <span>Mono Accounts</span>
         <span className="splash-foot-dot" aria-hidden="true" />

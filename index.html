@@ -6,44 +6,46 @@
     <title>Mono Launcher</title>
     <style>
       html, body { height: 100%; margin: 0; }
-      body { background: #0e1319; color: #f2f5f9; overflow: hidden; }
+      body { background: #070708; color: #f5f5f3; overflow: hidden; }
       .boot {
         position: fixed; inset: 0; z-index: 999; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 26px;
-        background: #0e1319;
+        background: #070708;
         font-family: "Inter", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
         animation: boot-in .3s ease both;
       }
       .boot-card {
         position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px;
         width: min(340px, calc(100vw - 48px)); padding: 30px 28px 24px;
-        border: 1px solid rgba(255, 255, 255, .08); border-radius: 18px;
-        background: #161e27;
-        box-shadow: 0 24px 70px rgba(0, 0, 0, .45);
+        border: 1px solid rgba(255, 255, 255, .09); border-radius: 18px;
+        background: #111112;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, .55), 0 0 60px rgba(255, 255, 255, .06);
       }
       .boot-mark {
         display: grid; place-items: center; width: 48px; height: 48px;
-        border-radius: 14px; background: rgba(38, 75, 255, .14); color: #264BFF;
+        border-radius: 14px; background: rgba(255, 255, 255, .1); color: #ffffff;
+        box-shadow: 0 0 28px rgba(255, 255, 255, .18);
       }
       .boot-word { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
       .boot-word strong {
-        color: #264BFF; font-family: "Outfit", "Inter", "Segoe UI", system-ui, sans-serif;
+        color: #ffffff; font-family: "Outfit", "Inter", "Segoe UI", system-ui, sans-serif;
         font-size: 24px; font-weight: 700; letter-spacing: .12em;
       }
-      .boot-word span { color: #8b95a5; font-size: 9px; font-weight: 600; letter-spacing: .34em; margin-top: 5px; }
+      .boot-word span { color: #9a9a97; font-size: 9px; font-weight: 600; letter-spacing: .34em; margin-top: 5px; }
       .boot-track {
         position: relative; width: 100%; height: 4px; overflow: hidden; border-radius: 99px;
         background: rgba(255, 255, 255, .08);
       }
       .boot-track span {
         position: absolute; left: -40%; top: 0; bottom: 0; width: 42%; border-radius: inherit;
-        background: linear-gradient(90deg, transparent, #264BFF, #3155FB, transparent);
+        background: linear-gradient(90deg, transparent, #ffffff, #d4d4d0, transparent);
+        box-shadow: 0 0 14px rgba(255, 255, 255, .35);
         animation: boot-slide 1.25s cubic-bezier(.4, 0, .2, 1) infinite;
       }
-      .boot-note { color: #8b95a5; font-size: 12px; letter-spacing: .01em; }
+      .boot-note { color: #9a9a97; font-size: 12px; letter-spacing: .01em; }
       .boot-foot {
         position: absolute; bottom: 24px; display: flex; align-items: center; gap: 9px;
-        color: #6f7a8b; font-size: 9px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+        color: #777772; font-size: 9px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
       }
       .boot-foot i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .7; }
       @keyframes boot-slide { 0% { left: -45%; } 100% { left: 105%; } }
@@ -66,7 +68,7 @@
           <div class="boot-track" aria-hidden="true"><span></span></div>
           <span class="boot-note">Preparing your instances…</span>
         </div>
-        <div class="boot-foot"><span>PolyGlass</span><i></i><span>Mono Accounts</span><i></i><span>OneClient</span></div>
+        <div class="boot-foot"><span>Mono B&amp;W</span><i></i><span>Mono Accounts</span><i></i><span>OneClient</span></div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

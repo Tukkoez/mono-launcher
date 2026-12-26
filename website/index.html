@@ -10,8 +10,7 @@
     (() => {
       try {
         const stored = localStorage.getItem("mono-theme");
-        const light = window.matchMedia("(prefers-color-scheme: light)").matches;
-        document.documentElement.dataset.theme = stored || (light ? "light" : "dark");
+        document.documentElement.dataset.theme = stored || "dark";
       } catch { }
     })();
   </script>
@@ -85,7 +84,9 @@
           <div class="mock-body">
             <aside class="mock-side">
               <div class="mock-brand">
-                <span class="mock-brand-mark" aria-hidden="true">M</span>
+                <span class="mock-brand-mark" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 1.5c.7 5.6 4.9 9.8 10.5 10.5-5.6.7-9.8 4.9-10.5 10.5C11.3 16.9 7.1 12.7 1.5 12 7.1 11.3 11.3 7.1 12 1.5z"/></svg>
+                </span>
                 <span class="mock-brand-copy"><strong>MONO</strong><small>LAUNCHER</small></span>
               </div>
               <div class="mock-search" aria-hidden="true">
@@ -94,6 +95,7 @@
                 <kbd>Ctrl K</kbd>
               </div>
               <nav class="mock-nav" role="tablist" aria-label="Launcher preview sections" aria-orientation="vertical">
+                <span class="mock-nav-label" aria-hidden="true">Play</span>
                 <button type="button" class="mock-tab is-active" role="tab" id="pv-tab-home" aria-controls="pv-home" aria-selected="true" data-pv-tab="home">
                   <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1v-8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
                   <span>Home</span>
@@ -102,11 +104,13 @@
                   <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 0v9m8-4.5L12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
                   <span>Instances</span>
                 </button>
+                <span class="mock-nav-label" aria-hidden="true">Social</span>
                 <button type="button" class="mock-tab" role="tab" id="pv-tab-friends" aria-controls="pv-friends" aria-selected="false" tabindex="-1" data-pv-tab="friends">
                   <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="9" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 20c.6-3 3-4.7 6-4.7s5.4 1.7 6 4.7M16 5.5a3 3 0 0 1 0 5.5m2 8.8c-.2-1.7-.8-3.1-1.8-4.2 2.7.1 4.5 1.7 4.8 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
                   <span>Friends</span>
                   <span class="mock-tab-badge">2</span>
                 </button>
+                <span class="mock-nav-label" aria-hidden="true">Personalization</span>
                 <button type="button" class="mock-tab" role="tab" id="pv-tab-skin" aria-controls="pv-skin" aria-selected="false" tabindex="-1" data-pv-tab="skin">
                   <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M9 4 5 6l-2 5 4 2 1-2v9h8v-9l1 2 4-2-2-5-4-2a4 4 0 0 1-6 0Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
                   <span>Skin</span>
@@ -115,6 +119,7 @@
                   <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><circle cx="12" cy="8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 20c.8-3.4 3.6-5.5 7-5.5s6.2 2.1 7 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
                   <span>Accounts</span>
                 </button>
+                <span class="mock-nav-label" aria-hidden="true">Launcher</span>
                 <button type="button" class="mock-tab" role="tab" id="pv-tab-settings" aria-controls="pv-settings" aria-selected="false" tabindex="-1" data-pv-tab="settings">
                   <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
                   <span>Settings</span>
@@ -434,41 +439,41 @@
                   <div>
                     <span class="pv-kicker">Appearance</span>
                     <h3 class="pv-title">Settings</h3>
-                    <p class="pv-sub">Themes, accents and glass.</p>
+                    <p class="pv-sub">Black &amp; white with white glows by default.</p>
                   </div>
                   <span class="pv-count" id="pv-theme-current">Mono B&amp;W</span>
                 </div>
                 <div class="pv-theme-grid" role="group" aria-label="Theme presets">
                   <button type="button" class="pv-theme is-active" data-pv-preset="mono" aria-pressed="true">
-                    <span class="pv-swatch" style="--a:#18181a;--b:#f3f3f0" aria-hidden="true"></span>
-                    <span><strong>Mono B&amp;W</strong><small>Black glass</small></span>
+                    <span class="pv-swatch" style="--a:#070708;--b:#ffffff" aria-hidden="true"></span>
+                    <span><strong>Mono B&amp;W</strong><small>White glow · default</small></span>
                   </button>
-                  <button type="button" class="pv-theme" data-pv-preset="monoglass" aria-pressed="false">
-                    <span class="pv-swatch" style="--a:#10151d;--b:#dbe6f5" aria-hidden="true"></span>
-                    <span><strong>Mono Glass</strong><small>Frosted navy</small></span>
+                  <button type="button" class="pv-theme" data-pv-preset="polyglass-dark" aria-pressed="false">
+                    <span class="pv-swatch" style="--a:#0e1319;--b:#264BFF" aria-hidden="true"></span>
+                    <span><strong>PolyGlass Blue</strong><small>OneClient navy · blue</small></span>
                   </button>
                   <button type="button" class="pv-theme" data-pv-preset="mono-light" aria-pressed="false">
-                    <span class="pv-swatch" style="--a:#f4f4f2;--b:#18181a" aria-hidden="true"></span>
-                    <span><strong>Mono Light</strong><small>Paper white</small></span>
+                    <span class="pv-swatch" style="--a:#f3f3f0;--b:#141413" aria-hidden="true"></span>
+                    <span><strong>Mono Light</strong><small>Paper white · ink</small></span>
                   </button>
-                  <button type="button" class="pv-theme" data-pv-preset="ocean" aria-pressed="false">
-                    <span class="pv-swatch" style="--a:#0d1214;--b:#56dbe8" aria-hidden="true"></span>
-                    <span><strong>Ocean</strong><small>Aqua accent</small></span>
+                  <button type="button" class="pv-theme" data-pv-preset="polyglass-light" aria-pressed="false">
+                    <span class="pv-swatch" style="--a:#eef1f6;--b:#264BFF" aria-hidden="true"></span>
+                    <span><strong>PolyGlass Light</strong><small>Ice glass · blue</small></span>
                   </button>
                 </div>
                 <div class="pv-settings-block">
                   <span class="pv-kicker">Accent</span>
                   <div class="pv-accents" role="group" aria-label="Accent colours">
-                    <button type="button" class="pv-accent is-active" data-pv-accent="mono" style="--c:#f2f2ef" aria-label="Monochrome" title="Monochrome" aria-pressed="true"></button>
-                    <button type="button" class="pv-accent" data-pv-accent="blue" style="--c:#6c9bff" aria-label="Blue" title="Blue" aria-pressed="false"></button>
-                    <button type="button" class="pv-accent" data-pv-accent="green" style="--c:#4ee287" aria-label="Green" title="Green" aria-pressed="false"></button>
-                    <button type="button" class="pv-accent" data-pv-accent="aqua" style="--c:#56dbe8" aria-label="Aqua" title="Aqua" aria-pressed="false"></button>
-                    <button type="button" class="pv-accent" data-pv-accent="violet" style="--c:#b79cff" aria-label="Violet" title="Violet" aria-pressed="false"></button>
-                    <button type="button" class="pv-accent" data-pv-accent="amber" style="--c:#f4bd5f" aria-label="Amber" title="Amber" aria-pressed="false"></button>
-                    <button type="button" class="pv-accent" data-pv-accent="rose" style="--c:#ff9bb5" aria-label="Rose" title="Rose" aria-pressed="false"></button>
-                    <button type="button" class="pv-accent" data-pv-accent="orange" style="--c:#ffa66b" aria-label="Orange" title="Orange" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent is-active" data-pv-accent="mono" style="--c:#ffffff" aria-label="Monochrome" title="Monochrome" aria-pressed="true"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="blue" style="--c:#264BFF" aria-label="Blue" title="Blue" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="green" style="--c:#22c55e" aria-label="Green" title="Green" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="aqua" style="--c:#22d3ee" aria-label="Aqua" title="Aqua" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="violet" style="--c:#8b5cf6" aria-label="Violet" title="Violet" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="amber" style="--c:#f59e0b" aria-label="Amber" title="Amber" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="rose" style="--c:#fb7185" aria-label="Rose" title="Rose" aria-pressed="false"></button>
+                    <button type="button" class="pv-accent" data-pv-accent="orange" style="--c:#fb923c" aria-label="Orange" title="Orange" aria-pressed="false"></button>
                   </div>
-                  <p class="pv-settings-note">The full launcher has 10 presets, 8 accents and custom themes saved locally. These controls restyle this preview only.</p>
+                  <p class="pv-settings-note">The full launcher has 4 presets, 8 accents, any custom hex color and saved custom themes. These controls restyle this preview only.</p>
                 </div>
                 <div class="pv-settings-block">
                   <span class="pv-kicker">Also in the full launcher</span>
@@ -627,7 +632,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9 6.3 6.3m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>
           <h3>Themes</h3>
-          <button class="info" type="button" data-tip="Mono black glass with white accents by default. 10 presets including Mono Glass, Mono Light, Ocean, Forest, Violet Glass, Rose Glass and Amber Light, 8 accents, custom themes saved locally, sidebar tab shortcuts with Alt + 1…9, Ctrl K command palette and an interactive first-run tour." aria-label="More about themes and customization" aria-describedby="tip-layer" aria-expanded="false">
+          <button class="info" type="button" data-tip="Mono B&amp;W is the default: neutral black surfaces with white glows. Switch to PolyGlass Blue for the OneClient navy and blue look, PolyGlass Light or Mono Light, pick any of 8 accents or a custom hex color, and save custom themes locally. Includes sidebar tab shortcuts with Alt + 1…9, Ctrl K command palette, Lucide icons, Motion animations and an interactive first-run tour." aria-label="More about themes and customization" aria-describedby="tip-layer" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#info-icon"></use></svg>
           </button>
         </article>

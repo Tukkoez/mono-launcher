@@ -8,50 +8,50 @@ export const SHORTCUTS_KEY = "mono.tabShortcuts";
                                                            
 export const THEME_PRESETS: ThemePreset[] = [
   {
-    id: "polyglass-dark",
-    name: "PolyGlass Dark",
-    detail: "Navy glass · blue",
+    id: "mono-dark",
+    name: "Mono B&W",
+    detail: "Black & white · white glow",
     base: "dark",
     style: "mono",
+    accent: "mono",
+    swatch: ["#070708", "#ffffff"],
+    mode: "dark",
+  },
+  {
+    id: "polyglass-dark",
+    name: "PolyGlass Blue",
+    detail: "OneClient navy · blue glow",
+    base: "dark",
+    style: "monoglass",
     accent: "blue",
     swatch: ["#0e1319", "#264BFF"],
     mode: "dark",
   },
   {
+    id: "mono-light",
+    name: "Mono Light",
+    detail: "Paper white · ink",
+    base: "light",
+    style: "mono",
+    accent: "mono",
+    swatch: ["#f3f3f0", "#141413"],
+    mode: "light",
+  },
+  {
     id: "polyglass-light",
     name: "PolyGlass Light",
-    detail: "Ice glass · blue",
+    detail: "Ice glass · blue glow",
     base: "light",
     style: "monoglass",
     accent: "blue",
     swatch: ["#eef1f6", "#264BFF"],
     mode: "light",
   },
-  {
-    id: "mono-dark",
-    name: "Mono Dark",
-    detail: "Navy glass · mono",
-    base: "dark",
-    style: "mono",
-    accent: "mono",
-    swatch: ["#0e1319", "#f2f5f9"],
-    mode: "dark",
-  },
-  {
-    id: "mono-light",
-    name: "Mono Light",
-    detail: "Paper · ink",
-    base: "light",
-    style: "mono",
-    accent: "mono",
-    swatch: ["#eef1f6", "#111827"],
-    mode: "light",
-  },
 ];
 
 export const ACCENT_OPTIONS: { id: Accent; label: string; color: string }[] = [
+  { id: "mono", label: "Monochrome", color: "#ffffff" },
   { id: "blue", label: "Blue", color: "#264BFF" },
-  { id: "mono", label: "Monochrome", color: "#f2f5f9" },
   { id: "green", label: "Green", color: "#22c55e" },
   { id: "aqua", label: "Aqua", color: "#22d3ee" },
   { id: "violet", label: "Violet", color: "#8b5cf6" },
@@ -108,7 +108,7 @@ export function readableInk(hex: string): string {
 
                                                                    
 export function customThemeVars(theme: CustomTheme): Record<string, string> {
-  const first = normalizeHex(theme.accent, "#264BFF");
+  const first = normalizeHex(theme.accent, "#f5f5f3");
   const second = normalizeHex(theme.accent2, blendHex(first, "#000000", 0.3));
   const light = theme.base === "light";
   return {
@@ -157,7 +157,7 @@ export function parseCustomThemes(raw: string | null): CustomTheme[] {
       const name = typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 28) : "Custom theme";
       const base: Theme = item.base === "light" ? "light" : "dark";
       const style: ThemeStyle = item.style === "monoglass" ? "monoglass" : "mono";
-      const accent = normalizeHex(typeof item.accent === "string" ? item.accent : "", "#264BFF");
+      const accent = normalizeHex(typeof item.accent === "string" ? item.accent : "", "#f5f5f3");
       const accent2 = normalizeHex(typeof item.accent2 === "string" ? item.accent2 : "", blendHex(accent, "#000000", 0.3));
       out.push({ id, name, base, style, accent, accent2 });
     }

@@ -14,9 +14,14 @@ import { EmptyState, Icon, PageHeader, Select, Toggle } from "../components/ui";
 const DISTANCE_OPTIONS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32];
 
 const THEME_STYLES: { id: ThemeStyle; label: string; detail: string }[] = [
-  { id: "mono", label: "PolyGlass", detail: "Flat navy glass · crisp borders" },
-  { id: "monoglass", label: "PolyGlass Frosted", detail: "Frosted ice glass · soft depth" },
+  { id: "mono", label: "Mono", detail: "Flat black & white · neutral surfaces" },
+  { id: "monoglass", label: "PolyGlass", detail: "OneClient navy glass · crisp borders" },
 ];
+
+const DEFAULT_CUSTOM_ACCENTS: Record<Theme, { accent: string; accent2: string }> = {
+  dark: { accent: "#f5f5f3", accent2: "#d4d4d0" },
+  light: { accent: "#141413", accent2: "#33332f" },
+};
 
 function newThemeId() {
   return `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -42,8 +47,8 @@ export function Settings({ c }: { c: Ctx }) {
   const [themeName, setThemeName] = useState("My theme");
   const [themeBase, setThemeBase] = useState<Theme>("dark");
   const [themeStyleDraft, setThemeStyleDraft] = useState<ThemeStyle>("mono");
-  const [themeAccent, setThemeAccent] = useState("#264BFF");
-  const [themeAccent2, setThemeAccent2] = useState("#1e3fe0");
+  const [themeAccent, setThemeAccent] = useState(DEFAULT_CUSTOM_ACCENTS.dark.accent);
+  const [themeAccent2, setThemeAccent2] = useState(DEFAULT_CUSTOM_ACCENTS.dark.accent2);
 
   useEffect(() => {
     let dead = false;
@@ -171,13 +176,13 @@ export function Settings({ c }: { c: Ctx }) {
       setThemeName("My theme");
       setThemeBase("dark");
       setThemeStyleDraft("mono");
-      setThemeAccent("#264BFF");
-      setThemeAccent2("#1e3fe0");
+      setThemeAccent(DEFAULT_CUSTOM_ACCENTS.dark.accent);
+      setThemeAccent2(DEFAULT_CUSTOM_ACCENTS.dark.accent2);
     }
   };
 
   const saveCustomTheme = () => {
-    const accent = normalizeHex(themeAccent, "#264BFF");
+    const accent = normalizeHex(themeAccent, DEFAULT_CUSTOM_ACCENTS[themeBase].accent);
     const accent2 = normalizeHex(themeAccent2, blendHex(accent, "#000000", 0.35));
     const theme: CustomTheme = {
       id: editingThemeId ?? newThemeId(),
@@ -227,7 +232,7 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>Appearance</h2>
-              <p className="muted small-text">PolyGlass Dark with OneClient blue is the default. Pick a theme tile, tune the accent, or build your own theme.</p>
+              <p className="muted small-text">Mono B&amp;W with white glows is the default. Pick a theme tile, tune the accent, or build your own theme.</p>
             </div>
           </div>
 
@@ -291,8 +296,8 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="setting-row">
             <span className="setting-icon"><Icon name="sparkles" size={18} /></span>
             <div className="col setting-copy">
-              <strong>Accent colors</strong>
-              <p className="muted small-text">Colored launch actions and loader-tinted badges. Pick a palette or turn off for strict monochrome.</p>
+              <strong>Color accents</strong>
+              <p className="muted small-text">Monochrome gives black &amp; white with white glows. Pick any palette, create a theme with any hex color, or turn off for strict monochrome.</p>
             </div>
             <Toggle checked={c.accents} onChange={c.setAccents} label="Toggle accent colors" />
           </div>
@@ -368,15 +373,22 @@ export function Settings({ c }: { c: Ctx }) {
                       placeholder="My custom theme" />
                   </label>
                   <label className="field">Base
-                    <Select value={themeBase} onChange={(e) => setThemeBase(e.target.value as Theme)}>
+                    <Select value={themeBase} onChange={(e) => {
+                      const next = e.target.value as Theme;
+                      const from = next === "light" ? DEFAULT_CUSTOM_ACCENTS.dark : DEFAULT_CUSTOM_ACCENTS.light;
+                      const to = DEFAULT_CUSTOM_ACCENTS[next];
+                      setThemeBase(next);
+                      if (themeAccent.toLowerCase() === from.accent) setThemeAccent(to.accent);
+                      if (themeAccent2.toLowerCase() === from.accent2) setThemeAccent2(to.accent2);
+                    }}>
                       <option value="dark">Dark</option>
                       <option value="light">Light</option>
                     </Select>
                   </label>
                   <label className="field">Style
                     <Select value={themeStyleDraft} onChange={(e) => setThemeStyleDraft(e.target.value as ThemeStyle)}>
-                      <option value="mono">PolyGlass</option>
-                      <option value="monoglass">PolyGlass Frosted</option>
+                      <option value="mono">Mono</option>
+                      <option value="monoglass">PolyGlass</option>
                     </Select>
                   </label>
                 </div>
@@ -386,8 +398,8 @@ export function Settings({ c }: { c: Ctx }) {
                       <input type="color" value={themeAccent} onChange={(e) => setThemeAccent(e.target.value)} />
                       <input value={themeAccent} maxLength={7} spellCheck={false}
                         onChange={(e) => setThemeAccent(e.target.value)}
-                        onBlur={() => setThemeAccent(normalizeHex(themeAccent, "#264BFF"))} />
-                      <code>{normalizeHex(themeAccent, "#264BFF")}</code>
+                        onBlur={() => setThemeAccent(normalizeHex(themeAccent, DEFAULT_CUSTOM_ACCENTS[themeBase].accent))} />
+                      <code>{normalizeHex(themeAccent, DEFAULT_CUSTOM_ACCENTS[themeBase].accent)}</code>
                     </span>
                   </label>
                   <label className="field">Gradient end
@@ -396,8 +408,8 @@ export function Settings({ c }: { c: Ctx }) {
                         onChange={(e) => setThemeAccent2(e.target.value)} />
                       <input value={themeAccent2} maxLength={7} spellCheck={false}
                         onChange={(e) => setThemeAccent2(e.target.value)}
-                        onBlur={() => setThemeAccent2(normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#264BFF"), "#000000", 0.35)))} />
-                      <code>{normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#264BFF"), "#000000", 0.35))}</code>
+                        onBlur={() => setThemeAccent2(normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, DEFAULT_CUSTOM_ACCENTS[themeBase].accent), "#000000", 0.35)))} />
+                      <code>{normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, DEFAULT_CUSTOM_ACCENTS[themeBase].accent), "#000000", 0.35))}</code>
                     </span>
                   </label>
                 </div>
@@ -420,7 +432,7 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>About</h2>
-              <p className="muted small-text">PolyGlass, OneClient blue and isolated instances.</p>
+              <p className="muted small-text">Mono B&amp;W, PolyGlass blue and isolated instances.</p>
             </div>
           </div>
           <div className="about-mark"><span>M</span><div><strong>MONO</strong><span>LAUNCHER</span></div></div>
