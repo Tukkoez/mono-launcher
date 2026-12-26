@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Icon, type IconName } from "./ui";
 
 export type ToastTone = "success" | "error" | "info";
@@ -50,15 +51,26 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={push}>
       {children}
       <div className="toast-stack" aria-live="polite" aria-atomic="false">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.tone}`} role="status">
-            <span className="toast-icon"><Icon name={TONE_ICON[t.tone]} size={16} /></span>
-            <span className="toast-message">{t.message}</span>
-            <button className="toast-close" onClick={() => dismiss(t.id)} aria-label="Dismiss notification">
-              <Icon name="x" size={14} />
-            </button>
-          </div>
-        ))}
+        <AnimatePresence initial={false}>
+          {toasts.map((t) => (
+            <motion.div
+              key={t.id}
+              layout
+              initial={{ opacity: 0, y: 16, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 28, scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 460, damping: 34 }}
+              className={`toast toast-${t.tone}`}
+              role="status"
+            >
+              <span className="toast-icon"><Icon name={TONE_ICON[t.tone]} size={16} /></span>
+              <span className="toast-message">{t.message}</span>
+              <button className="toast-close" onClick={() => dismiss(t.id)} aria-label="Dismiss notification">
+                <Icon name="x" size={14} />
+              </button>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
     </ToastCtx.Provider>
   );

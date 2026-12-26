@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { api, type AccountStore, type FriendsView, type Instance, type LauncherSettings, type UpdateInfo } from "./lib/api";
 import { TAB_IDS, parseThemeStyle, readStoredAccent, type Accent, type Ctx, type CustomTheme, type Tab, type Theme, type ThemeStyle } from "./lib/ctx";
 import {
@@ -510,6 +511,13 @@ export default function App() {
                   return (
                     <button key={t.name} className={on ? "tab on" : "tab"} onClick={() => setTab(t.name)}
                       aria-current={on ? "page" : undefined} aria-label={t.name} title={t.name}>
+                      {on && (
+                        <motion.span
+                          layoutId="nav-pill"
+                          className="tab-pill"
+                          transition={{ type: "spring", stiffness: 520, damping: 38, mass: 0.7 }}
+                        />
+                      )}
                       <AnyIcon name={t.icon} />
                       <span className="tab-label">{t.name}</span>
                       {badge > 0 && t.name !== tab && <span className="tab-badge" aria-label={`${badge} friend updates`}>{badge}</span>}
@@ -646,16 +654,27 @@ export default function App() {
 
         <main ref={mainRef} id="main">
           <div className="page">
-            <ErrorBoundary key={tab}>
-              <Suspense fallback={<PageFallback />}>
-                {tab === "Home" && <Home c={ctx} />}
-                {tab === "Instances" && <Instances c={ctx} />}
-                {tab === "Friends" && <Friends c={ctx} />}
-                {tab === "Skin" && <Skin c={ctx} />}
-                {tab === "Accounts" && <Accounts c={ctx} />}
-                {tab === "Settings" && <Settings c={ctx} />}
-              </Suspense>
-            </ErrorBoundary>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={tab}
+                className="page-motion"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <ErrorBoundary key={tab}>
+                  <Suspense fallback={<PageFallback />}>
+                    {tab === "Home" && <Home c={ctx} />}
+                    {tab === "Instances" && <Instances c={ctx} />}
+                    {tab === "Friends" && <Friends c={ctx} />}
+                    {tab === "Skin" && <Skin c={ctx} />}
+                    {tab === "Accounts" && <Accounts c={ctx} />}
+                    {tab === "Settings" && <Settings c={ctx} />}
+                  </Suspense>
+                </ErrorBoundary>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </main>
 

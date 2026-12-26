@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import type { Friend, Instance } from "../lib/api";
 import type { Tab } from "../lib/ctx";
 import { loaderName } from "../lib/palette";
@@ -126,8 +127,6 @@ export function CommandPalette({ open, onClose, navigate, instances, activeId, o
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
-
   const run = (r?: Result) => {
     if (!r) return;
     onClose();
@@ -135,8 +134,28 @@ export function CommandPalette({ open, onClose, navigate, instances, activeId, o
   };
 
   return (
-    <div className="cmdk-backdrop" role="presentation" onMouseDown={onClose}>
-      <div className="cmdk" role="dialog" aria-modal="true" aria-label="Search Mono Launcher" onMouseDown={(e) => e.stopPropagation()}>
+    <AnimatePresence>
+      {open && (
+    <motion.div
+      className="cmdk-backdrop"
+      role="presentation"
+      onMouseDown={onClose}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.15 }}
+    >
+      <motion.div
+        className="cmdk"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search Mono Launcher"
+        onMouseDown={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, scale: 0.96, y: -10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: -6 }}
+        transition={{ type: "spring", stiffness: 480, damping: 36, mass: 0.8 }}
+      >
         <div className="cmdk-input-row">
           <AnyIcon name="search" size={16} />
           <input
@@ -195,8 +214,10 @@ export function CommandPalette({ open, onClose, navigate, instances, activeId, o
           <span><kbd>Enter</kbd> Open</span>
           <span><kbd>Ctrl</kbd><kbd>K</kbd> Toggle search</span>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

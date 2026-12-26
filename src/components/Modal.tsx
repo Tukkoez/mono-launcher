@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { motion } from "motion/react";
 import { Icon } from "./ui";
 
 interface ModalProps {
@@ -45,7 +46,12 @@ export function Modal({ open, onClose, title, sub, children, footer, size = "md"
       }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="modal-card">
+      <motion.div
+        className="modal-card"
+        initial={false}
+        animate={open ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ type: "spring", stiffness: 440, damping: 34, mass: 0.8 }}
+      >
         <header className="modal-head">
           <div>
             <h2 id={titleId}>{title}</h2>
@@ -57,7 +63,7 @@ export function Modal({ open, onClose, title, sub, children, footer, size = "md"
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
-      </div>
+      </motion.div>
     </dialog>
   );
 }

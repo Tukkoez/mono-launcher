@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { api } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 import { errorText } from "../lib/format";
@@ -196,6 +197,15 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
         </ol>
 
         <div className="intro-stage">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={step}
+              className="intro-stage-motion"
+              initial={{ opacity: 0, x: 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -14 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            >
           {step === 0 && (
             <div className="intro-welcome oc-welcome">
               <div className="oc-welcome-head">
@@ -385,6 +395,8 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
               {added && <p className="muted tiny">Your new Mono Account is saved on this PC and stays signed in across restarts.</p>}
             </div>
           )}
+            </motion.div>
+          </AnimatePresence>
         </div>
 
         <div className="intro-dots" role="tablist" aria-label="Introduction steps">
