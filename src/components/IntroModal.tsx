@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import type { Ctx } from "../lib/ctx";
 import { errorText } from "../lib/format";
 import { loaderName } from "../lib/palette";
+import { LINKS } from "../lib/links";
 import { Modal } from "./Modal";
 import { AnyIcon } from "./icons-extra";
 import { AccountAvatar } from "./SkinnedAvatar";
@@ -118,7 +119,7 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
     "You're ready to play";
 
   const sub =
-    step === 0 ? "A small, monochrome launcher for Minecraft — v0.3 Beta" :
+    step === 0 ? "OneClient on Fabric, friends, skins and every Minecraft version — v0.3 Beta" :
     step === 1 ? "Three things Mono does well." :
     step === 2 ? "One Google sign-in creates your permanent Mono Account and opens everything." :
     "Everything is set. Jump straight in.";
@@ -132,7 +133,7 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
       size="lg"
       footer={
         <>
-          <button type="button" className="ghost intro-skip" onClick={onClose}>
+          <button type="button" className="soft intro-skip" onClick={onClose}>
             Skip intro
           </button>
           <span className="grow" />
@@ -143,7 +144,7 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
           )}
           {step === 0 && (
             <button type="button" className="solid with-icon" onClick={() => setStep(1)}>
-              Show me around<Icon name="arrowRight" size={15} />
+              Next: Enjoy your stay<Icon name="arrowRight" size={15} />
             </button>
           )}
           {step === 1 && (
@@ -196,29 +197,30 @@ export function IntroModal({ open, onClose, c }: { open: boolean; onClose: () =>
 
         <div className="intro-stage">
           {step === 0 && (
-            <div className="intro-welcome">
-              <div className="intro-hero-art" aria-hidden="true">
-                <span className="intro-pixel p1" />
-                <span className="intro-pixel p2" />
-                <span className="intro-pixel p3" />
-                <span className="intro-pixel p4" />
-                <span className="intro-ring r1" />
-                <span className="intro-ring r2" />
-                <span className="intro-ring r3" />
-                <span className="intro-logo">M<span /></span>
-              </div>
-              <div className="intro-welcome-copy">
-                <span className="tag tinted"><span className="tag-dot" />v0.3.0 Beta</span>
-                <h3>Mono just left Alpha behind.</h3>
-                <p>
-                  Hosted Mono Accounts, friends with chat and voice, direct world hosting, MonoOptimise and a curated
-                  performance modpack — wrapped in a launcher that stays out of your way.
-                </p>
-                <div className="intro-pill-row">
-                  {["Google sign-in", "Custom skins", "FriendsMod", "MonoOptimise", "Signed updates"].map((item) => (
-                    <span key={item} className="intro-pill"><Icon name="check" size={12} />{item}</span>
-                  ))}
+            <div className="intro-welcome oc-welcome">
+              <div className="oc-welcome-head">
+                <span className="oc-welcome-kicker">Welcome to</span>
+                <div className="oc-welcome-brand">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
+                    <path d="M12 1.5c.7 5.6 4.9 9.8 10.5 10.5-5.6.7-9.8 4.9-10.5 10.5C11.3 16.9 7.1 12.7 1.5 12 7.1 11.3 11.3 7.1 12 1.5z" />
+                  </svg>
+                  <strong>MONO</strong>
                 </div>
+              </div>
+              <p className="oc-welcome-lead">
+                A fast, clean launcher for Minecraft — OneClient on Fabric, friends, chat, skins and every version in one place.
+              </p>
+              <p className="oc-welcome-terms muted small-text">
+                By continuing you agree to the{" "}
+                <button type="button" className="link-btn" onClick={() => void api.openUrl(LINKS.terms).catch(() => {})}>Terms of Service</button>
+                {" "}and{" "}
+                <button type="button" className="link-btn" onClick={() => void api.openUrl(LINKS.privacy).catch(() => {})}>Privacy Policy</button>
+                {" "}to use online features. You can replay this tour any time from Settings.
+              </p>
+              <div className="intro-pill-row oc-welcome-pills">
+                {["OneClient 26.3", "Every version", "Friends & chat", "Skins & capes", "Mono Boost"].map((item) => (
+                  <span key={item} className="intro-pill"><Icon name="check" size={12} />{item}</span>
+                ))}
               </div>
             </div>
           )}

@@ -1,6 +1,6 @@
 # Mono Launcher
 
-A monochrome Minecraft launcher that stays out of the way.
+A clean PolyGlass Minecraft launcher that stays out of the way.
 
 Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (FriendsMod + MonoOptimise)
 
@@ -41,8 +41,8 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   player's live avatar, hosting controls plus friend requests and online/offline
   friends with actions. The dedicated Skin tab has a live player preview,
   front/back flip, classic/slim toggle and 64x64 skin + 64x32 cape import from a
-  file picker, drag-and-drop or path. Appearance includes Mono B&W / Mono Glass
-  themes, eight accents, backdrop dim, blur, rounded panels and HUD widgets, and a
+  file picker, drag-and-drop or path. Appearance includes PolyGlass Dark / Light
+  and Mono Dark / Light themes, eight accents, backdrop dim, blur, rounded panels and HUD widgets, and a
   first-run setup replays from there. Both mods are skipped when
   the instance's `mods` folder already supplies the same mod id. Unsupported
   versions and loaders launch normally with Mono's in-game features disabled and
@@ -143,14 +143,15 @@ Tauri 2 (Rust) · React · TypeScript · two bundled first-party Fabric mods (Fr
   connections pass through Mono's backend; hosted worlds connect directly between
   players. Modrinth's API and CDN are contacted only when you create or
   import/export a modpack.
-- **Monochrome UI, customizable.** Black glass with white accents is the default.
-  Pick from presets (Mono B&W, Mono Glass, Mono Light, Glass Light, Ocean,
-  Forest, Violet, Rose, Amber Light, Blue), toggle accents and choose one of
-  eight palettes, or build and save your own theme locally. A custom themed
-  title bar, skin/cape editor with 3D viewer, sidebar tab shortcuts
-  (Alt+1…9), first-run onboarding whose completed steps collapse to check marks
-  and disappears once all four are done, Minecraft Ten/Five typography, a
-  Minecraft news feed, an error boundary and keyboard focus states round it out.
+- **PolyGlass UI, customizable.** Dark navy glass with OneClient blue is the
+  default. Pick from PolyGlass Dark, PolyGlass Light, Mono Dark and Mono Light
+  presets, toggle accents and choose one of eight palettes, or build and save
+  your own theme locally. A custom themed title bar, Inter and Outfit
+  typography, On/Off toggles, blue active navigation, a skin/cape editor with
+  3D viewer, sidebar tab shortcuts (Alt+1…9), first-run onboarding whose
+  completed steps collapse to check marks and disappears once all four are done,
+  a Minecraft news feed, an error boundary and keyboard focus states round it
+  out.
 
 ## Requirements
 

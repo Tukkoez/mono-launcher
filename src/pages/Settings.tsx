@@ -14,8 +14,8 @@ import { EmptyState, Icon, PageHeader, Select, Toggle } from "../components/ui";
 const DISTANCE_OPTIONS = [4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32];
 
 const THEME_STYLES: { id: ThemeStyle; label: string; detail: string }[] = [
-  { id: "mono", label: "Mono", detail: "Black glass · white accent" },
-  { id: "monoglass", label: "Mono Glass", detail: "Frosted navy glass · ice text" },
+  { id: "mono", label: "PolyGlass", detail: "Flat navy glass · crisp borders" },
+  { id: "monoglass", label: "PolyGlass Frosted", detail: "Frosted ice glass · soft depth" },
 ];
 
 function newThemeId() {
@@ -42,8 +42,8 @@ export function Settings({ c }: { c: Ctx }) {
   const [themeName, setThemeName] = useState("My theme");
   const [themeBase, setThemeBase] = useState<Theme>("dark");
   const [themeStyleDraft, setThemeStyleDraft] = useState<ThemeStyle>("mono");
-  const [themeAccent, setThemeAccent] = useState("#f2f2ef");
-  const [themeAccent2, setThemeAccent2] = useState("#9a9a97");
+  const [themeAccent, setThemeAccent] = useState("#264BFF");
+  const [themeAccent2, setThemeAccent2] = useState("#1e3fe0");
 
   useEffect(() => {
     let dead = false;
@@ -171,13 +171,13 @@ export function Settings({ c }: { c: Ctx }) {
       setThemeName("My theme");
       setThemeBase("dark");
       setThemeStyleDraft("mono");
-      setThemeAccent("#f2f2ef");
-      setThemeAccent2("#9a9a97");
+      setThemeAccent("#264BFF");
+      setThemeAccent2("#1e3fe0");
     }
   };
 
   const saveCustomTheme = () => {
-    const accent = normalizeHex(themeAccent, "#f2f2ef");
+    const accent = normalizeHex(themeAccent, "#264BFF");
     const accent2 = normalizeHex(themeAccent2, blendHex(accent, "#000000", 0.35));
     const theme: CustomTheme = {
       id: editingThemeId ?? newThemeId(),
@@ -227,7 +227,7 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>Appearance</h2>
-              <p className="muted small-text">Mono’s black-and-white glass is the default. Pick a preset, tune the style and accent, or build your own theme.</p>
+              <p className="muted small-text">PolyGlass Dark with OneClient blue is the default. Pick a theme tile, tune the accent, or build your own theme.</p>
             </div>
           </div>
 
@@ -257,11 +257,6 @@ export function Settings({ c }: { c: Ctx }) {
                 );
               })}
             </div>
-          </div>
-
-          <div className="theme-options">
-            <ThemeCard mode="dark" current={c.theme} onPick={c.setTheme} />
-            <ThemeCard mode="light" current={c.theme} onPick={c.setTheme} />
           </div>
 
           <div className="appearance-block">
@@ -380,8 +375,8 @@ export function Settings({ c }: { c: Ctx }) {
                   </label>
                   <label className="field">Style
                     <Select value={themeStyleDraft} onChange={(e) => setThemeStyleDraft(e.target.value as ThemeStyle)}>
-                      <option value="mono">Mono</option>
-                      <option value="monoglass">Mono Glass</option>
+                      <option value="mono">PolyGlass</option>
+                      <option value="monoglass">PolyGlass Frosted</option>
                     </Select>
                   </label>
                 </div>
@@ -391,8 +386,8 @@ export function Settings({ c }: { c: Ctx }) {
                       <input type="color" value={themeAccent} onChange={(e) => setThemeAccent(e.target.value)} />
                       <input value={themeAccent} maxLength={7} spellCheck={false}
                         onChange={(e) => setThemeAccent(e.target.value)}
-                        onBlur={() => setThemeAccent(normalizeHex(themeAccent, "#f2f2ef"))} />
-                      <code>{normalizeHex(themeAccent, "#f2f2ef")}</code>
+                        onBlur={() => setThemeAccent(normalizeHex(themeAccent, "#264BFF"))} />
+                      <code>{normalizeHex(themeAccent, "#264BFF")}</code>
                     </span>
                   </label>
                   <label className="field">Gradient end
@@ -401,8 +396,8 @@ export function Settings({ c }: { c: Ctx }) {
                         onChange={(e) => setThemeAccent2(e.target.value)} />
                       <input value={themeAccent2} maxLength={7} spellCheck={false}
                         onChange={(e) => setThemeAccent2(e.target.value)}
-                        onBlur={() => setThemeAccent2(normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#f2f2ef"), "#000000", 0.35)))} />
-                      <code>{normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#f2f2ef"), "#000000", 0.35))}</code>
+                        onBlur={() => setThemeAccent2(normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#264BFF"), "#000000", 0.35)))} />
+                      <code>{normalizeHex(themeAccent2, blendHex(normalizeHex(themeAccent, "#264BFF"), "#000000", 0.35))}</code>
                     </span>
                   </label>
                 </div>
@@ -425,7 +420,7 @@ export function Settings({ c }: { c: Ctx }) {
           <div className="panel-head">
             <div>
               <h2>About</h2>
-              <p className="muted small-text">Monochrome glass, custom themes and isolated instances.</p>
+              <p className="muted small-text">PolyGlass, OneClient blue and isolated instances.</p>
             </div>
           </div>
           <div className="about-mark"><span>M</span><div><strong>MONO</strong><span>LAUNCHER</span></div></div>
@@ -758,23 +753,3 @@ export function Settings({ c }: { c: Ctx }) {
   );
 }
 
-function ThemeCard({ mode, current, onPick }: {
-  mode: "dark" | "light";
-  current: "dark" | "light";
-  onPick: (t: "dark" | "light") => void;
-}) {
-  const on = current === mode;
-  return (
-    <button className={on ? "theme-card on" : "theme-card"} onClick={() => onPick(mode)} aria-pressed={on}>
-      <span className={`theme-swatch ${mode}`}>
-        <span className="swatch-side" />
-        <span className="swatch-main"><i /><i /><i /></span>
-      </span>
-      <span className="theme-label">
-        <Icon name={mode === "dark" ? "moon" : "sun"} size={16} />
-        <strong>{mode === "dark" ? "Dark" : "Light"}</strong>
-        {on && <Icon name="check" size={15} className="theme-check" />}
-      </span>
-    </button>
-  );
-}

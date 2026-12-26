@@ -172,7 +172,8 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label}
       className={checked ? "toggle on" : "toggle"} onClick={() => onChange(!checked)}>
-      <span className="toggle-knob" />
+      <span className="toggle-label">{checked ? "On" : "Off"}</span>
+      <span className="toggle-track"><span className="toggle-knob" /></span>
     </button>
   );
 }

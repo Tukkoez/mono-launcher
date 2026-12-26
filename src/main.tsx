@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ToastProvider } from "./components/Toasts";
-import { parseAccent, parseThemeStyle } from "./lib/ctx";
+import { parseThemeStyle, readStoredAccent } from "./lib/ctx";
 import {
   CUSTOM_THEME_ACTIVE_KEY,
   CUSTOM_THEME_KEY,
@@ -12,6 +12,7 @@ import {
 import "./styles.css";
 import "./extras.css";
 import "./theme.css";
+import "./oneclient.css";
 
 const customs = parseCustomThemes(localStorage.getItem(CUSTOM_THEME_KEY));
 const activeCustomId = localStorage.getItem(CUSTOM_THEME_ACTIVE_KEY);
@@ -20,7 +21,7 @@ applyThemeState(document.documentElement, {
   theme: activeCustom?.base ?? (localStorage.getItem("theme") === "light" ? "light" : "dark"),
   themeStyle: activeCustom?.style ?? parseThemeStyle(localStorage.getItem("themeStyle")),
   accents: localStorage.getItem("accents") !== "off",
-  accent: parseAccent(localStorage.getItem("accent")),
+  accent: readStoredAccent(),
   custom: activeCustom,
 });
 

@@ -8,116 +8,56 @@ export const SHORTCUTS_KEY = "mono.tabShortcuts";
                                                            
 export const THEME_PRESETS: ThemePreset[] = [
   {
-    id: "mono",
-    name: "Mono B&W",
-    detail: "Black glass · white accent",
+    id: "polyglass-dark",
+    name: "PolyGlass Dark",
+    detail: "Navy glass · blue",
     base: "dark",
     style: "mono",
-    accent: "mono",
-    swatch: ["#18181a", "#f3f3f0"],
+    accent: "blue",
+    swatch: ["#0e1319", "#264BFF"],
     mode: "dark",
   },
   {
-    id: "monoglass",
-    name: "Mono Glass",
-    detail: "Frosted navy glass · ice white",
-    base: "dark",
+    id: "polyglass-light",
+    name: "PolyGlass Light",
+    detail: "Ice glass · blue",
+    base: "light",
     style: "monoglass",
+    accent: "blue",
+    swatch: ["#eef1f6", "#264BFF"],
+    mode: "light",
+  },
+  {
+    id: "mono-dark",
+    name: "Mono Dark",
+    detail: "Navy glass · mono",
+    base: "dark",
+    style: "mono",
     accent: "mono",
-    swatch: ["#10151d", "#dbe6f5"],
+    swatch: ["#0e1319", "#f2f5f9"],
     mode: "dark",
   },
   {
     id: "mono-light",
     name: "Mono Light",
-    detail: "Paper white · ink black",
+    detail: "Paper · ink",
     base: "light",
     style: "mono",
     accent: "mono",
-    swatch: ["#f4f4f2", "#18181a"],
+    swatch: ["#eef1f6", "#111827"],
     mode: "light",
-  },
-  {
-    id: "glass-light",
-    name: "Glass Light",
-    detail: "Frosted ice glass · graphite",
-    base: "light",
-    style: "monoglass",
-    accent: "mono",
-    swatch: ["#dfe7f1", "#1c2430"],
-    mode: "light",
-  },
-  {
-    id: "ocean",
-    name: "Ocean",
-    detail: "Black glass · aqua accent",
-    base: "dark",
-    style: "mono",
-    accent: "aqua",
-    swatch: ["#0d1214", "#56dbe8"],
-    mode: "dark",
-  },
-  {
-    id: "forest",
-    name: "Forest",
-    detail: "Black glass · green accent",
-    base: "dark",
-    style: "mono",
-    accent: "green",
-    swatch: ["#0d120f", "#4ee287"],
-    mode: "dark",
-  },
-  {
-    id: "violet",
-    name: "Violet Glass",
-    detail: "Frosted glass · violet accent",
-    base: "dark",
-    style: "monoglass",
-    accent: "violet",
-    swatch: ["#12101c", "#b79cff"],
-    mode: "dark",
-  },
-  {
-    id: "rose",
-    name: "Rose Glass",
-    detail: "Frosted glass · rose accent",
-    base: "dark",
-    style: "monoglass",
-    accent: "rose",
-    swatch: ["#190f14", "#ff9bb5"],
-    mode: "dark",
-  },
-  {
-    id: "amber-light",
-    name: "Amber Light",
-    detail: "Paper white · amber accent",
-    base: "light",
-    style: "mono",
-    accent: "amber",
-    swatch: ["#f5f1e8", "#b26d0a"],
-    mode: "light",
-  },
-  {
-    id: "blue",
-    name: "Ocean Blue",
-    detail: "Black glass · blue accent",
-    base: "dark",
-    style: "mono",
-    accent: "blue",
-    swatch: ["#0c1017", "#6c9bff"],
-    mode: "dark",
   },
 ];
 
 export const ACCENT_OPTIONS: { id: Accent; label: string; color: string }[] = [
-  { id: "mono", label: "Monochrome", color: "#f2f2ef" },
-  { id: "blue", label: "Blue", color: "#6c9bff" },
-  { id: "green", label: "Green", color: "#4ee287" },
-  { id: "aqua", label: "Aqua", color: "#56dbe8" },
-  { id: "violet", label: "Violet", color: "#b79cff" },
-  { id: "amber", label: "Amber", color: "#f4bd5f" },
-  { id: "rose", label: "Rose", color: "#ff9bb5" },
-  { id: "orange", label: "Orange", color: "#ffa66b" },
+  { id: "blue", label: "Blue", color: "#264BFF" },
+  { id: "mono", label: "Monochrome", color: "#f2f5f9" },
+  { id: "green", label: "Green", color: "#22c55e" },
+  { id: "aqua", label: "Aqua", color: "#22d3ee" },
+  { id: "violet", label: "Violet", color: "#8b5cf6" },
+  { id: "amber", label: "Amber", color: "#f59e0b" },
+  { id: "rose", label: "Rose", color: "#fb7185" },
+  { id: "orange", label: "Orange", color: "#fb923c" },
 ];
 
 export function themePreset(id: string | null | undefined): ThemePreset | null {
@@ -168,7 +108,7 @@ export function readableInk(hex: string): string {
 
                                                                    
 export function customThemeVars(theme: CustomTheme): Record<string, string> {
-  const first = normalizeHex(theme.accent, "#f2f2ef");
+  const first = normalizeHex(theme.accent, "#264BFF");
   const second = normalizeHex(theme.accent2, blendHex(first, "#000000", 0.3));
   const light = theme.base === "light";
   return {
@@ -217,7 +157,7 @@ export function parseCustomThemes(raw: string | null): CustomTheme[] {
       const name = typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 28) : "Custom theme";
       const base: Theme = item.base === "light" ? "light" : "dark";
       const style: ThemeStyle = item.style === "monoglass" ? "monoglass" : "mono";
-      const accent = normalizeHex(typeof item.accent === "string" ? item.accent : "", "#f2f2ef");
+      const accent = normalizeHex(typeof item.accent === "string" ? item.accent : "", "#264BFF");
       const accent2 = normalizeHex(typeof item.accent2 === "string" ? item.accent2 : "", blendHex(accent, "#000000", 0.3));
       out.push({ id, name, base, style, accent, accent2 });
     }

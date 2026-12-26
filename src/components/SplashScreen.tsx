@@ -36,7 +36,11 @@ export function SplashScreen({ visible, error }: { visible: boolean; error?: boo
       <div className="splash-grid" aria-hidden="true" />
 
       <div className="splash-card">
-        <span className="splash-mark" aria-hidden="true">M<i /></span>
+        <span className="splash-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor">
+            <path d="M12 1.5c.7 5.6 4.9 9.8 10.5 10.5-5.6.7-9.8 4.9-10.5 10.5C11.3 16.9 7.1 12.7 1.5 12 7.1 11.3 11.3 7.1 12 1.5z" />
+          </svg>
+        </span>
         <div className="splash-word">
           <strong>MONO</strong>
           <span>LAUNCHER</span>
@@ -59,7 +63,7 @@ export function SplashScreen({ visible, error }: { visible: boolean; error?: boo
       </div>
 
       <div className="splash-foot">
-        <span>Mono glass</span>
+        <span>PolyGlass</span>
         <span className="splash-foot-dot" aria-hidden="true" />
         <span>Mono Accounts</span>
         <span className="splash-foot-dot" aria-hidden="true" />

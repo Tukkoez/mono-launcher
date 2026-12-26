@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AccountStore, type FriendsView, type Instance, type LauncherSettings, type UpdateInfo } from "./lib/api";
-import { TAB_IDS, parseAccent, parseThemeStyle, type Accent, type Ctx, type CustomTheme, type Tab, type Theme, type ThemeStyle } from "./lib/ctx";
+import { TAB_IDS, parseThemeStyle, readStoredAccent, type Accent, type Ctx, type CustomTheme, type Tab, type Theme, type ThemeStyle } from "./lib/ctx";
 import {
   CUSTOM_THEME_ACTIVE_KEY,
   CUSTOM_THEME_KEY,
@@ -14,6 +14,7 @@ import {
 import { errorText, maskEmail } from "./lib/format";
 import { useGame } from "./lib/game";
 import { markInstanceUsed } from "./lib/recent";
+import { loaderName } from "./lib/palette";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { IntroModal } from "./components/IntroModal";
 import { AccountAvatar, FriendAvatarView } from "./components/SkinnedAvatar";
@@ -46,6 +47,13 @@ const TABS: { name: Tab; icon: IconName | ExtraIconName }[] = [
 
 const TAB_BY_NAME = new Map(TABS.map((t) => [t.name, t]));
 
+const NAV_GROUPS: { label: string; tabs: Tab[] }[] = [
+  { label: "PLAY", tabs: ["Home", "Instances"] },
+  { label: "SOCIAL", tabs: ["Friends"] },
+  { label: "PERSONALIZATION", tabs: ["Skin", "Accounts"] },
+  { label: "LAUNCHER", tabs: ["Settings"] },
+];
+
 const FRIEND_POLL_MS = 25_000;
 
 function readInitialTheme() {
@@ -54,7 +62,7 @@ function readInitialTheme() {
   const custom = customs.find((theme) => theme.id === activeId) ?? null;
   const storedTheme: Theme = localStorage.getItem("theme") === "light" ? "light" : "dark";
   const style = parseThemeStyle(localStorage.getItem("themeStyle"));
-  const accent = parseAccent(localStorage.getItem("accent"));
+  const accent = readStoredAccent();
   const accounts = localStorage.getItem("accents") !== "off";
                                                                      
   localStorage.setItem("themeStyle", style);
@@ -308,10 +316,10 @@ export default function App() {
     if (customThemeId === id) {
       clearCustomTheme();
       setThemeStyleState("mono");
-      setAccentState("mono");
+      setAccentState("blue");
       setAccentsState(true);
       localStorage.setItem("themeStyle", "mono");
-      localStorage.setItem("accent", "mono");
+      localStorage.setItem("accent", "blue");
       localStorage.setItem("accents", "on");
     }
   };
@@ -473,7 +481,11 @@ export default function App() {
       <div className="app">
         <aside className="sidebar">
           <div className="brand">
-            <span className="brand-mark">M<span className="brand-dot" /></span>
+            <span className="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+                <path d="M12 1.5c.7 5.6 4.9 9.8 10.5 10.5-5.6.7-9.8 4.9-10.5 10.5C11.3 16.9 7.1 12.7 1.5 12 7.1 11.3 11.3 7.1 12 1.5z" />
+              </svg>
+            </span>
             <span className="brand-text"><strong>MONO</strong><span>LAUNCHER</span></span>
           </div>
 
@@ -484,27 +496,34 @@ export default function App() {
           </button>
 
           <nav className="nav-list" aria-label="Main navigation">
-            {TABS.map((t) => {
-              const on = t.name === tab;
-              const unreadTotal = Object.values(unread).reduce((sum, n) => sum + n, 0);
-              const badge = t.name === "Friends"
-                ? (friends ? friends.incoming.length + friends.friends.filter((f) => f.hosting).length : 0) + unreadTotal
-                : 0;
-              return (
-                <button key={t.name} className={on ? "tab on" : "tab"} onClick={() => setTab(t.name)}
-                  aria-current={on ? "page" : undefined} aria-label={t.name} title={t.name}>
-                  <AnyIcon name={t.icon} />
-                  <span className="tab-label">{t.name}</span>
-                  {badge > 0 && t.name !== tab && <span className="tab-badge" aria-label={`${badge} friend updates`}>{badge}</span>}
-                  {on && <span className="tab-mark" />}
-                </button>
-              );
-            })}
+            {NAV_GROUPS.map((group) => (
+              <div key={group.label} className="nav-group">
+                <span className="nav-label">{group.label}</span>
+                {group.tabs.map((name) => {
+                  const t = TAB_BY_NAME.get(name);
+                  if (!t) return null;
+                  const on = t.name === tab;
+                  const unreadTotal = Object.values(unread).reduce((sum, n) => sum + n, 0);
+                  const badge = t.name === "Friends"
+                    ? (friends ? friends.incoming.length + friends.friends.filter((f) => f.hosting).length : 0) + unreadTotal
+                    : 0;
+                  return (
+                    <button key={t.name} className={on ? "tab on" : "tab"} onClick={() => setTab(t.name)}
+                      aria-current={on ? "page" : undefined} aria-label={t.name} title={t.name}>
+                      <AnyIcon name={t.icon} />
+                      <span className="tab-label">{t.name}</span>
+                      {badge > 0 && t.name !== tab && <span className="tab-badge" aria-label={`${badge} friend updates`}>{badge}</span>}
+                      {on && <span className="tab-mark" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           <div className="side-social">
             <div className="side-social-head">
-              <span>SOCIAL</span>
+              <span>ONLINE</span>
               {player && friends && <span className="side-social-count">{onlineFriends.length} online</span>}
             </div>
             {player ? (
@@ -616,7 +635,7 @@ export default function App() {
                 <AnyIcon name={activeRunning ? "terminal" : "play"} size={15} />
               </button>
             </div>
-            <p className="side-version"><span className="status-dot" />v0.3.0 Beta{activeRunning ? " · game running" : ""}</p>
+            <p className="side-version"><span className="status-dot" />{active ? `${loaderName(active.loader)} ${active.mcVersion}` : "v0.3.0 Beta"}{activeRunning ? " · running" : ""}</p>
             {updateNotice && (
               <button type="button" className="side-update" onClick={() => setTab("Settings")}>
                 <AnyIcon name="download" size={12} />Mono {updateNotice.latest} available

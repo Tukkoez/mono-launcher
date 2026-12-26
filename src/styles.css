@@ -1,31 +1,45 @@
 @font-face {
-  font-family: "Minecraft Ten";
-  src: url("./assets/fonts/Minecraft-Tenv2.woff2") format("woff2");
+  font-family: "Inter";
+  src: url("./assets/fonts/Inter-Regular.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
-  font-family: "Minecraft Five";
-  src: url("./assets/fonts/MinecraftFive-Regular.woff2") format("woff2");
+  font-family: "Inter";
+  src: url("./assets/fonts/Inter-Medium.ttf") format("truetype");
   font-style: normal;
-  font-weight: 400;
+  font-weight: 500;
   font-display: swap;
 }
 @font-face {
-  font-family: "Minecraft Five";
-  src: url("./assets/fonts/MinecraftFive-Bold.woff") format("woff");
+  font-family: "Inter";
+  src: url("./assets/fonts/Inter-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("./assets/fonts/Inter-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Outfit";
+  src: url("./assets/fonts/Outfit-Bold.ttf") format("truetype");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
 }
 
 :root {
-  --sans: "Minecraft Five", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
-  --title: "Minecraft Ten", "Minecraft Five", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
-  --mono: "Minecraft Five", ui-monospace, "SFMono-Regular", Consolas, monospace;
-  --radius: 12px;
-  --radius-lg: 18px;
+  --sans: "Inter", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --title: "Outfit", "Inter", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --mono: "Inter", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --radius: 10px;
+  --radius-lg: 16px;
   --ease: cubic-bezier(.2, .8, .2, 1);
 }
 
